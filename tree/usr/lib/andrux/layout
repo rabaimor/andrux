@@ -34,7 +34,6 @@ usr/bin                             d base base 755  prog
 usr/sbin                            d base base 755  prog
 usr/lib                             d base base 755  prog
 usr/lib/andrux                      d base base 755  prog
-usr/lib/andrux/view.d               d base base 755  prog
 usr/local                           d base base 755  data
 bin                                 l base base -    data usr/bin
 sbin                                l base base -    data usr/sbin
@@ -62,7 +61,6 @@ usr/sbin/andrux-layout              f base base 755  prog
 usr/sbin/andrux-put                 f base base 755  prog
 usr/bin/su                          f base base 755  prog
 usr/lib/andrux/layout               f base base 644  prog
-usr/lib/andrux/oneway.sh            f base base 644  prog
 usr/lib/andrux/environ.sh           f base base 644  prog
 usr/lib/andrux/users.sh             f base base 644  prog
 usr/lib/andrux/sshd-start           f base base 755  prog

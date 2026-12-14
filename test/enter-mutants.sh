@@ -28,20 +28,18 @@ row() { # row <name> <case> <sed program> [the file under tree/, the door withou
 		echo "caught: $1, by $rig's case $2: $(/usr/bin/grep -c '^FAIL' "$M.out") checks failed"
 	fi
 }
-row "the check that the new view is not init's" 16 '/\[ "\$vnow" != "\$vinit" \] ||/,+1d'
-row "the check that the new view is not the caller's" 2 '/\[ "\$vnow" != "\$from" \] ||/,+1d'
+row "the check that the door stands in init's view" 1 '/\[ "\$vnow" = "\$vinit" \] ||/,+1d'
+row "the door goes into init's view from another" 6 's/^\tif \[ "\$vme" = "\$vinit" \]; then$/\tif true; then/'
 # The door's own names are kept out of the session by stage 3's env -i, its row
 # below; the line that unsets them there is no guard of its own since.
 row "HOME set again after the drop" 5 '/^\tHOME=\$ENTER_HOME$/d'
 row "PATH set again after the drop" 5 '/^\tPATH=\$ENTER_PATH$/d'
 row "the refusal of any caller but root" 10 '/^if \[ "\$guide" = 0 \] && \[ "\$me" != 0 \]; then$/,+2d'
-row "a command not run in a view half made" 13 '/^\tif \[ "\$viewbad" = 1 \] && \[ "\$hasc" = 1 \]; then$/,+2d'
 row "the caller's environment left behind before any tool runs" 5 's/exec "\$BB" env -i ENTER_DOOR=clean "\$@"/exec "$BB" env ENTER_DOOR=clean "$@"/'
 row "the door's proof of its own path in init's view" 20 '/^\t\[ "\/proc\/1\/root\$self" -ef "\$self" \] ||$/,+1d'
 row "the boot entry's proof of its own path" 21 '/^\t\[ "\/proc\/1\/root\$self" -ef "\$self" \] || die/d' usr/sbin/initrc
 row "the boot entry's refusal of any caller but root" 19 '/^\[ "\$me" = 0 \] || die "as root only/d' usr/sbin/initrc
 row "the boot entry's one umask" 18 '/^umask "\$um"$/d' usr/sbin/initrc
-row "the caller's view measured against a hand-typed word" 24 '/^\t\tvpar=\$(/,+4d'
 row "a half-made home taken away again" 25 '/^\t\t\t"\$BB" rmdir "\$H"/d'
 row "the boot entry's own word proven in init's view" 27 '/^\t\[ "\$ininit" = 0 \] || die/d' usr/sbin/initrc
 row "a number is digits alone" 29 '/^\tcase \$user in 0?\*|\[0-9\]\*\[!0-9\]\*) die/d'
@@ -112,7 +110,7 @@ row "any other user: the folder kept by device and inode" 2 's/^\t\[ -z "\$dirid
 row "the door's root from its real path, through a link under another name" 41 's/\[ ! -x "\$cl_b" \] || self=/: || self=/'
 row "TMPDIR the tree's own tmp" 5 '/^\tset -- "\$@" "TMPDIR=\$R\/tmp"$/d' usr/lib/andrux/environ.sh
 row "the session enters su's folder" 37 's/^\t\tif ! cd "\$dir" 2>\/dev\/null; then$/\t\tif true; then/'
-row "--dir handed to the new view" 37 '/^\[ -z "\$dir" \] || set -- "\$@" --dir "\$dir" --dir-id "\$dirid"$/d'
+row "--dir handed into init's view" 37 '/^\[ -z "\$dir" \] || set -- "\$@" --dir "\$dir" --dir-id "\$dirid"$/d'
 row "--dir handed to the user's part" 37 '/^\t\t\[ -z "\$dir" \] || set -- "\$@" "ENTER_DIR=\$dir" "ENTER_DIRID=\$dirid"$/d'
 row "--dir a full path alone" 37 's/case \$dir in \/\*) ;; \*) die/case $dir in *) ;; \/*) die/'
 row "the same folder by device and inode, or home" 37 's/^\t\telif \[ "\$("\$BB" stat -c %d:%i \. 2>\/dev\/null)" != "\$dirid" \]; then$/\t\telif false; then/'

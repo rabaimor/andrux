@@ -76,7 +76,7 @@ fresh() {
 	/usr/bin/mkdir -p "$RIG/bin" "$RIG/proc/self/ns" "$RIG/proc/1/ns" "$RIG/views" "$RIG/t" "$RIG/tu/projects" "$RIG/tu/res"
 	/usr/bin/cp -R "$TREE" "$RIG/root"
 	local f
-	for f in usr/sbin/enter usr/sbin/initrc usr/lib/andrux/oneway.sh usr/lib/andrux/environ.sh usr/lib/andrux/users.sh usr/sbin/andrux-layout; do
+	for f in usr/sbin/enter usr/sbin/initrc usr/lib/andrux/environ.sh usr/lib/andrux/users.sh usr/sbin/andrux-layout; do
 		/usr/bin/sed -i -e "s|^#!/data/andrux/usr/bin/busybox sh|#!$RIG/root/usr/bin/busybox sh|" -e "s|/system/bin|$RIG/bin|g" -e "s|/proc/|$RIG/proc/|g" "$RIG/root/$f"
 	done
 	# the base's busybox: each applet handed to the stand-in of its name
@@ -128,34 +128,7 @@ if [ ! -e "$RIG/mutant-nsenter" ]; then
 	/usr/bin/ln -sfn "$(/usr/bin/readlink "$RIG/proc/1/ns/mnt")" "$RIG/proc/caller-ns"
 fi
 exec "$@"'
-	standin unshare 'echo "unshare $*" >> "$RIG/log"
-[ "$1 $2 $3" = "-m --propagation slave" ] || { echo "unshare stand-in: other words than -m --propagation slave" >&2; exit 97; }
-shift 3
-# a view of its own each time, as the kernel numbers them, every mount of it
-# set to receive only; unshare-keeps-shared stands for an unshare that sets
-# none, so oneway.sh has its work
-n=0; [ ! -r "$RIG/ns-count" ] || read -r n < "$RIG/ns-count"; n=$((n + 1)); echo "$n" > "$RIG/ns-count"
-if [ ! -e "$RIG/mutant-unshare" ]; then
-	/usr/bin/ln -sfn "mnt:[$((4026536000 + n))]" "$RIG/proc/self/ns/mnt"
-	[ -e "$RIG/unshare-keeps-shared" ] || /usr/bin/sed -i "s/ shared:/ master:/" "$RIG/proc/self/mountinfo"
-fi
-exec "$@"'
-	standin mount 'echo "mount $*" >> "$RIG/log"
-case " $* " in
-" --make-rslave / ")
-	[ ! -e "$RIG/mutant-rslave-fails" ] || exit 1
-	[ -e "$RIG/mutant-rslave-noop" ] || /usr/bin/sed -i "s/ shared:/ master:/" "$RIG/proc/self/mountinfo"
-	exit 0 ;;
-*" -t tmpfs "*)
-	[ ! -e "$RIG/mutant-tmpfs-fails" ] || exit 1
-	# a view in which the other name of the covered folder is the same link: its home is another folder now
-	if [ -e "$RIG/mutant-covers-home" ]; then /usr/bin/mv "$RIG/tu" "$RIG/tu.was"; /usr/bin/mkdir "$RIG/tu"; fi
-	# a folder in memory starts empty at every entry
-	t=${@: -1}
-	case $t in "$RIG/t") /usr/bin/rm -rf "$t/files" "$t/cache" ;; esac ;;
-esac
-echo "$*" >> "$RIG/mounts"
-exit 0'
+	standin mount 'echo "mount $*" >> "$RIG/log"; echo "$*" >> "$RIG/mounts"; exit 0'
 	standin env 'i=0; [ "${1-}" != "-i" ] || i=1
 n=0; for a in "${@:$((i + 1))}"; do case $a in *=*) n=$((n + 1)) ;; *) break ;; esac; done
 if [ "$i" = 1 ]; then echo "env -i <$n values> ${*:$((i + n + 1))}" >> "$RIG/log"; else echo "env <$n values> ${*:$((n + 1))}" >> "$RIG/log"; fi
@@ -264,7 +237,7 @@ door() { # door <view> <uid> <words...>
 		/usr/bin/ln -sfn "$(/usr/bin/readlink "$RIG/proc/self/ns/mnt")" "$RIG/proc/$BASHPID/ns/mnt"
 		cd /
 		umask "${CALLER_UMASK:-022}"
-		# no exec: this subshell stays the door's parent, the caller whose view oneway.sh reads
+		# no exec: this subshell stays the door's parent, the caller
 		/usr/bin/env -i TERM=xterm-256color COLORTERM=truecolor MY_OWN_NAME=1 LD_LIBRARY_PATH=/evil-dir FROM_CALLER=leak ENTER_C=stale ENTER_DIR=/stale \
 			"${DOORPATH:-$RIG/root/usr/sbin/$PROG}" "$@"
 		exit $?
@@ -273,19 +246,13 @@ door() { # door <view> <uid> <words...>
 }
 # A line of root's that acts: the door's first start of itself again by env
 # acts on nothing, and the name asked of chpst as a number drops nothing.
-acted() { /usr/bin/grep -E '^(mount|mkdir|chmod|chown|setfattr|cp|chpst|nsenter|unshare|ln|mv|rm|setsid) ' "$RIG/log" | /usr/bin/grep -cv ' id -un$'; }
+acted() { /usr/bin/grep -E '^(mount|mkdir|chmod|chown|setfattr|cp|chpst|nsenter|ln|mv|rm|setsid) ' "$RIG/log" | /usr/bin/grep -cv ' id -un$'; }
 # a drop into the user's part
 drops() { /usr/bin/grep -c '^chpst .* --landed' "$RIG/log"; }
 exact() { /usr/bin/grep -qxF -- "$2" "$1"; }
 # the users' files: no lock left, and nothing beside them but what $1 names
 nolock() { [ ! -e "$R/etc/passwd.lock" ] && [ ! -e "$R/etc/group.lock" ]; }
 nobeside() { [ -z "$(/usr/bin/find "$R/etc" -maxdepth 1 \( -name 'passwd?*' -o -name 'group?*' \) ! -name "${1:-none}" -print)" ]; }
-
-# A part of the view, the rig's own, since the release ships none: one mount
-# by the door's doit, which the tmpfs mutant makes fail.
-rigpart() {
-	printf '%s\n' "doit mount -t tmpfs -o mode=0755 tmpfs $RIG/t || exit 1" > "$R/usr/lib/andrux/view.d/50-rig.sh"
-}
 
 run_case() {
 	case_n=$1
@@ -294,39 +261,21 @@ run_case() {
 	return 0
 }
 
-# 1. Mutants first: each must make the door mount nothing and enter nothing.
+# 1. A nsenter that leaves the door outside init's view: nothing entered.
 if run_case 1; then
-	: > "$RIG/mutant-unshare"
-	door init 0
-	want "a view that was not split: exit 1" [ "$rc" = 1 ]
-	want "its line says init's own view" has "$RIG/err" "init's own view"
-	want "nothing mounted" [ "$(lines "$RIG/log" 'mount ')" = 0 ]
+	: > "$RIG/mutant-nsenter"
+	door app 0
+	want "not in init's view: exit 1" [ "$rc" = 1 ]
+	want "its line says so" has "$RIG/err" "does not stand in init's own view"
+	want "nothing made" [ "$(lines "$RIG/log" 'mkdir ')" = 0 ]
 	want "no drop" [ "$(drops)" = 0 ]
 	want "no shell" [ ! -e "$RIG/final.args" ]
 fi
+# 2. The door's own word typed by hand outside init's view: nothing entered.
 if run_case 2; then
-	: > "$RIG/mutant-unshare"; : > "$RIG/mutant-nsenter"
-	door app 0
-	want "neither joined nor split: exit 1" [ "$rc" = 1 ]
-	want "its line names the view it was started in" has "$RIG/err" "the view the door was started in"
-	want "nothing mounted" [ "$(lines "$RIG/log" 'mount ')" = 0 ]
-	want "no drop" [ "$(drops)" = 0 ]
-fi
-if run_case 3; then
-	: > "$RIG/unshare-keeps-shared"
-	: > "$RIG/mutant-rslave-fails"
-	door init 0
-	want "the cut fails: exit 1" [ "$rc" = 1 ]
-	want "one mount line, the cut's own" [ "$(lines "$RIG/log" 'mount ')" = 1 ]
-	want "nothing mounted after it" [ ! -s "$RIG/mounts" ]
-	want "no drop" [ "$(drops)" = 0 ]
-fi
-if run_case 4; then
-	: > "$RIG/unshare-keeps-shared"
-	: > "$RIG/mutant-rslave-noop"
-	door init 0
-	want "the cut changes nothing: exit 1" [ "$rc" = 1 ]
-	want "nothing mounted after it" [ ! -s "$RIG/mounts" ]
+	door app 0 --in-init bin
+	want "exit 1" [ "$rc" = 1 ]
+	want "its line says so" has "$RIG/err" "does not stand in init's own view"
 	want "no drop" [ "$(drops)" = 0 ]
 fi
 
@@ -335,13 +284,11 @@ if run_case 5; then
 	door init 0
 	want "exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
 	want "silent" [ ! -s "$RIG/err" ]
-	want "the join and the split, one line" has "$RIG/log" "nsenter --mount=$RIG/proc/1/ns/mnt -- $BBX unshare -m --propagation slave $BBX sh $RIG/root/usr/sbin/enter --in-view $INIT bin"
-	want "no cut needed: unshare set every mount to receive only" [ "$(lines "$RIG/log" 'mount ')" = 0 ]
+	want "in init's view already: no nsenter" [ "$(lines "$RIG/log" 'nsenter ')" = 0 ]
+	want "no view of its own: nothing mounted" [ "$(lines "$RIG/log" 'mount ')" = 0 ]
 	want "the door started again with an empty environment" has "$RIG/log" "env -i <4 values> $BBX sh $RIG/root/usr/sbin/enter"
-	want "no part of the view in the release: nothing mounted" [ ! -s "$RIG/mounts" ]
 	want "the drop, with the groups of its file" has "$RIG/log" "chpst -u :2:2:3003:1023 $BBX sh $R/usr/sbin/enter --landed"
 	want "the door started by the rig's shell" has "$RIG/shells" "$SH_FORM $RIG/root/usr/sbin/enter"
-	want "its part in the new view by the rig's shell" has "$RIG/shells" "$SH_FORM $RIG/root/usr/sbin/enter --in-view $INIT bin"
 	want "the user's part by the rig's shell" has "$RIG/shells" "$SH_FORM $RIG/root/usr/sbin/enter --landed"
 	want "the shell, as a login" [ "$(/usr/bin/cat "$RIG/final.args")" = "-l" ]
 	want "HOME" has "$RIG/final.env" "HOME=$R/home/bin"
@@ -375,13 +322,13 @@ if run_case 5; then
 	/usr/bin/cp "$RIG/log" /tmp/enter-rig.login.log
 fi
 
-# 6. The same from a root shell in another view, as a terminal app's su: the same lines.
+# 6. The same from a root shell in another view, as a terminal app's su: into init's view, nothing of its own.
 if run_case 6; then
-	: > "$RIG/unshare-keeps-shared"
 	door app 0
-	want "exit 0" [ "$rc" = 0 ]
-	want "the join and the split, the caller's view named" has "$RIG/log" "--in-view $APPV bin"
-	want "where unshare left a mount shared, oneway.sh's cut, word for word" has "$RIG/log" "mount --make-rslave /"
+	want "exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
+	want "into init's view, one line" has "$RIG/log" "nsenter --mount=$RIG/proc/1/ns/mnt -- $BBX sh $RIG/root/usr/sbin/enter --in-init bin"
+	want "its part in init's view by the rig's shell" has "$RIG/shells" "$SH_FORM $RIG/root/usr/sbin/enter --in-init bin"
+	want "no view of its own: nothing mounted" [ "$(lines "$RIG/log" 'mount ')" = 0 ]
 	want "the drop" has "$RIG/log" "chpst -u :2:2:3003:1023"
 	want "the shell" [ "$(/usr/bin/cat "$RIG/final.args")" = "-l" ]
 fi
@@ -436,7 +383,6 @@ if run_case 9; then
 	door init 0 root
 	want "exit 0" [ "$rc" = 0 ]
 	want "no su" [ "$(drops)" = 0 ]
-	want "root's part in the new view by the rig's shell" has "$RIG/shells" "$SH_FORM $RIG/root/usr/sbin/enter --in-view $INIT root"
 	want "root's own part by the rig's shell" has "$RIG/shells" "$SH_FORM $RIG/root/usr/sbin/enter --landed"
 	want "HOME" has "$RIG/final.env" "HOME=$R/root"
 	want "usr/sbin on PATH" has "$RIG/final.env" "PATH=$R/usr/bin:$R/usr/sbin:"
@@ -453,7 +399,7 @@ if run_case 10; then
 	want "its line" has "$RIG/err" "it is run by root, and this shell is uid 2000"
 	want "one line only" [ "$(/usr/bin/wc -l < "$RIG/err")" = 1 ]
 	want "no line of root's ran" [ "$(acted)" = 0 ]
-	door app 2000 --in-view "$INIT" bin
+	door app 2000 --in-init bin
 	want "the door's own word, not root: exit 1" [ "$rc" = 1 ]
 	want "nothing ran" [ "$(acted)" = 0 ]
 fi
@@ -482,8 +428,8 @@ if run_case 12; then
 	n=0
 	while IFS= read -r ln; do
 		case $ln in
-		"nsenter "*) g="$BBX nsenter ${ln#nsenter }"; g=${g/--in-view "$INIT"/--in-view <this view>} ;;
-		"mount "*|"mkdir "*|"chmod "*|"chown "*|"setfattr "*) g="${ln%% *} ${ln#* }"; case $ln in "mount --make-rslave"*) g="$BBX $ln" ;; "mkdir $R/home"*|"chmod 700 $R/home"*|"chown 9999:9999 $R/home"*|"setfattr "*) g="$BBX $ln" ;; esac ;;
+		"nsenter "*) g="$BBX nsenter ${ln#nsenter }" ;;
+		"mkdir "*|"chmod "*|"chown "*|"setfattr "*) g="${ln%% *} ${ln#* }"; case $ln in "mkdir $R/home"*|"chmod 700 $R/home"*|"chown 9999:9999 $R/home"*|"setfattr "*) g="$BBX $ln" ;; esac ;;
 		# the users' files written anew and renamed: each rename by its own line
 		"mv "*) g="$BBX $ln" ;;
 		*) continue ;;
@@ -493,26 +439,10 @@ if run_case 12; then
 	done < "$RIG/log"
 	want "lines compared: $n" [ "$n" -ge 12 ]
 	: > "$RIG/log"
-	rigpart
-	door init 2000 --guide
-	want "the guide from a view whose mounts are shared: exit 0" [ "$rc" = 0 ]
-	want "it still shows the view's lines" has "$RIG/err" "mount -t tmpfs -o mode=0755 tmpfs $RIG/t"
-	want "and calls no part half made" hasnt "$RIG/err" "half there"
+	door app 2000 --guide
+	want "the guide shows the way into init's view" has "$RIG/err" "$BBX nsenter --mount=$RIG/proc/1/ns/mnt -- $BBX sh $R/usr/sbin/enter --in-init"
 	want "and ran nothing" [ "$(acted)" = 0 ]
 	want "the guide names the drop" has "$RIG/guide.lines" "$BBX chpst -u :9999:9999:3003 $BBX sh $R/usr/sbin/enter --landed"
-fi
-
-# 13. A part of the view that fails: a login goes on and says so; a command does not run.
-if run_case 13; then
-	rigpart
-	: > "$RIG/mutant-tmpfs-fails"
-	door init 0
-	want "a login still enters" [ "$rc" = 0 ]
-	want "and says so" has "$RIG/err" "half there"
-	door init 0 -c 'echo ran'
-	want "a command: exit 1" [ "$rc" = 1 ]
-	want "it did not run" [ ! -s "$RIG/out" ]
-	want "no drop for it" [ "$(/usr/bin/tail -n 3 "$RIG/log" | /usr/bin/grep -c '^chpst .* --landed')" = 0 ]
 fi
 
 # 14. Fallbacks that never lock the way in.
@@ -546,19 +476,6 @@ if run_case 15; then
 	want "system takes no ceiling from every user's file" [ "$(/usr/bin/cat "$RIG/final.nproc")" = "$before" ]
 	door init 0 root -c true
 	want "root none" [ "$(/usr/bin/cat "$RIG/final.nproc")" = "$before" ]
-fi
-
-# 16. A view that was not split, on a system where no mount of init's is shared:
-# oneway.sh has nothing to refuse there, so the door's own check must.
-if run_case 16; then
-	: > "$RIG/mutant-unshare"
-	/usr/bin/cp "$RIG/views/app.mountinfo" "$RIG/views/init.mountinfo"
-	# the caller in another view than init's, so the check against the caller's view can't stand in for it
-	door app 0
-	want "not split, nothing shared: exit 1" [ "$rc" = 1 ]
-	want "its line says init's own view" has "$RIG/err" "init's own view"
-	want "nothing mounted" [ "$(lines "$RIG/log" 'mount ')" = 0 ]
-	want "no drop" [ "$(drops)" = 0 ]
 fi
 
 # 17. This entry's shell, as su's -s.
@@ -657,7 +574,7 @@ fi
 # 20 and 21. A path that does not name this same file in init's own view: nothing runs, the door's or the boot entry's.
 if run_case 20; then
 	/usr/bin/rm "$RIG/proc/1/root"; /usr/bin/mkdir "$RIG/empty"; /usr/bin/ln -s "$RIG/empty" "$RIG/proc/1/root"
-	door init 0
+	door app 0
 	want "the door: exit 1" [ "$rc" = 1 ]
 	want "its line" has "$RIG/err" "does not name it in init's own view"
 	want "nothing ran" [ "$(acted)" = 0 ]
@@ -671,15 +588,6 @@ if run_case 21; then
 	want "its line" has "$RIG/err" "does not name this file in init's own view"
 	want "nothing started" [ ! -e "$RIG/dinit.args" ]
 	want "no line of root's" [ "$(acted)" = 0 ]
-fi
-
-# 24. The door's own word typed by hand, in a view that is not new: the caller's view is measured, not taken from the word.
-if run_case 24; then
-	door app 0 --in-view "$INIT" bin
-	want "exit 1" [ "$rc" = 1 ]
-	want "its line" has "$RIG/err" "the view of the shell that started it"
-	want "nothing mounted" [ ! -s "$RIG/mounts" ]
-	want "no drop" [ "$(drops)" = 0 ]
 fi
 
 # 25. A home that can't be finished is taken away again, so the next entry makes it whole.
@@ -952,7 +860,7 @@ fi
 if run_case 37; then
 	/usr/bin/mkdir -p "$RIG/somewhere"
 	sid=$(/usr/bin/stat -c %d:%i "$RIG/somewhere")
-	door init 0 --dir "$RIG/somewhere" bin -c true
+	door app 0 --dir "$RIG/somewhere" bin -c true
 	want "--dir: exit 0, got $rc" [ "$rc" = 0 ]
 	want "the session starts there" [ "$(/usr/bin/cat "$RIG/final.pwd")" = "$RIG/somewhere" ]
 	want "the folder read in the caller's view, handed on" has "$RIG/log" "--dir $RIG/somewhere --dir-id $sid"
@@ -1091,10 +999,10 @@ fi
 if run_case 41; then
 	/usr/bin/mkdir -p "$RIG/elsewhere"
 	/usr/bin/ln -s "$R/usr/sbin/enter" "$RIG/elsewhere/e"
-	DOORPATH=$RIG/elsewhere/e door init 0 -c 'echo "$USER $HOME"'
+	DOORPATH=$RIG/elsewhere/e door app 0 -c 'echo "$USER $HOME"'
 	want "by a link elsewhere: exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
 	want "the default user, its home under the real root" [ "$(/usr/bin/cat "$RIG/out")" = "bin $R/home/bin" ]
-	want "the view's part started by its real path" has "$RIG/log" "$BBX sh $R/usr/sbin/enter --in-view"
+	want "its part in init's view started by its real path" has "$RIG/log" "$BBX sh $R/usr/sbin/enter --in-init"
 	/usr/bin/ln -s ../root/usr/sbin/enter "$RIG/elsewhere/rel"
 	DOORPATH=$RIG/elsewhere/rel door init 0 root -c 'echo "$USER $HOME"'
 	want "by a relative link: exit 0, got $rc" [ "$rc" = 0 ]

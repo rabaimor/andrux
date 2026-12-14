@@ -1,7 +1,7 @@
 # environ.sh: the environment every entry starts from, built by root and
 # handed on whole, so nothing of the caller's, of init's or of the root
 # solution's reaches a session unless it is named here. Read as root by
-# usr/sbin/enter, in the new view before the drop, and by usr/sbin/initrc
+# usr/sbin/enter, in init's view before the drop, and by usr/sbin/initrc
 # for its root parts, with four words: R, the system's root; E, etc/andrux;
 # U, the entering user's number; BB, the base's busybox, its one tool. Sourced, it adds NAME=VALUE words to the
 # positional parameters of the shell that reads it, and leaves ev_names, the

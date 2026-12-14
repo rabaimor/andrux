@@ -31,20 +31,19 @@
 #   3. The user, from etc/passwd, else Android's own id: its number, its
 #      name, its home and its shell, under this system's root, which is
 #      found from this file's own place.
-#   4. Into init's own view of the mounts, then a new view split off it, so
-#      every way in gives the same result: busybox's nsenter
-#      --mount=/proc/1/ns/mnt, then its unshare -m --propagation slave, which
-#      sets every mount of the new view to receive only as it makes it.
-#   5. In the new view: it is checked to be a new one, and that no mount of
-#      it is shared, usr/lib/andrux/oneway.sh, so nothing mounted here shows
-#      in any other view; the home is made if this is the user's first entry,
-#      and the user's lines are written if etc/passwd lists it not.
+#   4. Into init's own view of the mounts, the system's one view, as a Linux
+#      login lands in it, so every way in gives the same result: busybox's
+#      nsenter --mount=/proc/1/ns/mnt, unless the caller stands in it
+#      already. The door makes no view of its own: a mount made in a session
+#      is the system's, as root's mounts are on Linux.
+#   5. In init's view, checked to be it: the home is made if this is the
+#      user's first entry, and the user's lines are written if etc/passwd
+#      lists it not.
 #   6. The session's environment, built whole by root, usr/lib/andrux/environ.sh:
 #      Android's own variables, each by its name, read from Android; PATH;
 #      the caller's terminal and ssh session; nothing else of the caller's,
-#      of init's or of the root solution's. Then each part of
-#      usr/lib/andrux/view.d/ mounts what it shows, and the drop to the user
-#      by busybox's chpst, the base's own, with the user's groups.
+#      of init's or of the root solution's. Then the drop to the user by
+#      busybox's chpst, the base's own, with the user's groups.
 #   7. As the user: first the drop read back, its numbers and groups from
 #      /proc/self/status against the ones asked, so a drop that kept root or a
 #      group of root's ends the entry; then what root handed on, then
@@ -89,19 +88,16 @@
 # read only after it, by that user. The base, this file, its parts and
 # etc/andrux, etc/passwd and etc/group, is root's, unless the table's one
 # value, base, names another user: that user then changes what root runs at
-# every entry. What the drop takes, Android's values, the groups and the
-# ceiling, root reads before any part of view.d mounts, since a part may
-# mount a folder a user owns; after
-# the parts root still runs busybox's env and chpst, and an entry as root, which has no
-# drop, reads etc/andrux/env, its umask and its shell as root. A value that
+# every entry. An entry as root, which has no drop, reads etc/andrux/env, its
+# umask and its shell as root. A value that
 # names a folder a user owns, a shell, a PATH folder or a library of env/,
 # hands that user what runs in the sessions that read it, root's among them.
 #
-# Four words are its own, for the lines it starts itself: --in-view, the
-# part that runs as root in the new view; --landed, the part that runs as the
+# Four words are its own, for the lines it starts itself: --in-init, the
+# part that runs as root in init's view; --landed, the part that runs as the
 # user; --has-c, the command taken from ENTER_C; --dir-id DEV:INO, the
-# device and inode of --dir's folder as su read them in the view it was typed
-# in, which the ssh landing hands on, since the door's own view is another. Variables named ENTER_*
+# device and inode of --dir's folder as read in the view it was typed in,
+# since init's view, where the session runs, may be another than the caller's. Variables named ENTER_*
 # carry values between those parts and reach no session; ENTER_DOOR=clean
 # marks a part started by the door itself, with the environment it built.
 
@@ -178,7 +174,6 @@ verbose=0
 user=
 hasc=0
 cmd=
-from=
 shell=
 dir=
 dirid=
@@ -274,11 +269,7 @@ while [ $# -gt 0 ]; do
 	-h|--help) usage; exit 0 ;;
 	--verbose) verbose=1 ;;
 	--guide) guide=1; verbose=1 ;;
-	--in-view)
-		stage=2
-		from=${2-}
-		[ $# -ge 2 ] || die "--in-view is the door's own word and takes a view's name; nothing was done"
-		shift ;;
+	--in-init) stage=2 ;;
 	--landed) stage=3 ;;
 	--shell)
 		[ $# -ge 2 ] || die "--shell needs a shell's full path after it; nothing was done"
@@ -592,46 +583,21 @@ fi
 umask 077
 resolve
 
-# 5 and 6. --in-view: root, in the new view. In --guide the same lines are
-# only shown, from the view the guide was started in.
-in_view() {
+# 5 and 6. --in-init: root, in init's own view. In --guide the same lines
+# are only shown, from the view the guide was started in.
+in_init() {
 	if [ "$guide" = 0 ]; then
-		# The new view must be a new one: neither init's nor the caller's.
+		# This shell must stand in init's own view: a nsenter that left it
+		# elsewhere, or the word typed by hand in another view, ends here.
 		vnow=$("$BB" readlink /proc/self/ns/mnt 2>/dev/null)
 		vinit=$("$BB" readlink /proc/1/ns/mnt 2>/dev/null)
-		view_ok "$vnow" && view_ok "$vinit" && view_ok "$from" ||
-			die "this view, init's or the caller's can't be told by name ('$vnow', '$vinit', '$from'): nothing mounted, nothing entered"
-		[ "$vnow" != "$vinit" ] ||
-			die "this shell stands in init's own view, $vinit, not in a new one: nothing mounted, nothing entered"
-		[ "$vnow" != "$from" ] ||
-			die "this shell stands in the view the door was started in, $from, not in a new one: nothing mounted, nothing entered"
-		# The caller's view once more, measured: this part keeps the pid of
-		# the part that started it, so its parent is the door's caller. A
-		# word typed by hand, --in-view with any name, can't stand in for it.
-		vpar=$("$BB" readlink "/proc/$PPID/ns/mnt" 2>/dev/null)
-		view_ok "$vpar" ||
-			die "the view of the shell that started this, pid $PPID, can't be told by name: nothing mounted, nothing entered"
-		[ "$vnow" != "$vpar" ] ||
-			die "this shell stands in the view of the shell that started it, $vpar, not in a new one: nothing mounted, nothing entered"
-		note "[+] 5. a new view, $vnow: neither init's, $vinit, nor the caller's, $from"
-		# the caller's view, held open by the part before, let go
-		exec 9<&-
-		# Its mounts receive only, unshare's slave, checked, and set so by
-		# oneway.sh where one is still shared, before anything is mounted.
-		[ -r "$L/oneway.sh" ] || die "$L/oneway.sh is not there: the new view's mounts can't be set to receive only, so nothing mounted, nothing entered"
-		ow=$(. "$L/oneway.sh" 2>&1)
-		owr=$?
-		if [ "$owr" != 0 ]; then
-			[ -z "$ow" ] || say "$ow"
-			die "the new view could not be cut loose from the others: nothing mounted, nothing entered"
-		fi
-		[ -z "$ow" ] || note "$ow"
-		while IFS= read -r ln; do
-			case $ln in *" shared:"*) die "a mount of the new view is still shared with other views: nothing mounted, nothing entered" ;; esac
-		done < /proc/self/mountinfo
+		view_ok "$vnow" && view_ok "$vinit" ||
+			die "this view or init's can't be told by name ('$vnow', '$vinit'): nothing entered"
+		[ "$vnow" = "$vinit" ] ||
+			die "this shell does not stand in init's own view, $vinit, but in $vnow: nothing entered"
+		note "[+] 5. in init's own view, $vnow"
 	else
-		note "[*] 5. in the new view, only when one of its mounts is shared with other views, $L/oneway.sh's line:"
-		note "    $BB mount --make-rslave /"
+		note "[*] 5. in init's own view"
 	fi
 
 	# The home, on a first entry: its mode and label from the table.
@@ -687,11 +653,9 @@ in_view() {
 	fi
 
 	# 6. The session's environment, built here by root, whole, and with it the
-	# groups and the ceiling, before any part of view.d has mounted anything,
-	# since a part may mount a folder a user owns: what the drop takes is read
-	# before. After the parts root still runs busybox's env and chpst, and an entry as
-	# root, which has no drop, reads etc/andrux/env, its umask and its shell
-	# as root in --landed. Android's own variables by name,
+	# groups and the ceiling. An entry as root, which has no drop, reads
+	# etc/andrux/env, its umask and its shell as root in --landed. Android's
+	# own variables by name,
 	# and PATH, usr/lib/andrux/environ.sh; the caller's terminal and ssh
 	# session, and the names of conf/pass; nothing else of the caller's, of
 	# init's or of the root solution's: the user's part hands on these names
@@ -744,34 +708,6 @@ in_view() {
 	esac
 	case $lim in *[!0-9]*) say "[!] the ceiling on $N's processes, '$lim', is no number: none is set"; lim= ;; esac
 
-	# What each part of view.d shows, in the parts' own order.
-	viewbad=0
-	for part in "$L/view.d"/*.sh; do
-		[ -f "$part" ] && [ -r "$part" ] || continue
-		note "[*] the view's part ${part##*/}"
-		po=$(. "$part" 2>&1)
-		pr=$?
-		if [ "$pr" != 0 ]; then
-			[ -z "$po" ] || say "$po"
-			say "[!] the view's part ${part##*/} ended with $pr: what it shows is missing or half there"
-			viewbad=1
-		else
-			[ -z "$po" ] || note "$po"
-			# what a part could not show is said, since it needs the user
-			if [ "$verbose" = 0 ]; then
-				prest=$po
-				while [ -n "$prest" ]; do
-					pln=${prest%%"$NL"*}
-					case $prest in *"$NL"*) prest=${prest#*"$NL"} ;; *) prest= ;; esac
-					case $pln in "    not shown"*) say "[!] ${pln#    }" ;; esac
-				done
-			fi
-		fi
-	done
-	if [ "$viewbad" = 1 ] && [ "$hasc" = 1 ]; then
-		die "the command was not run in a view that is half made"
-	fi
-
 	# A normal process: the kernel may pick it when memory runs out, as any
 	# other, whatever the caller was set to.
 	if [ "$guide" = 0 ]; then
@@ -811,24 +747,28 @@ in_view() {
 }
 
 if [ "$stage" = 2 ]; then
-	[ "$me" = 0 ] || die "--in-view is the door's own word, for root: this shell is uid ${me:-unknown}; nothing was done"
-	in_view
+	[ "$me" = 0 ] || die "--in-init is the door's own word, for root: this shell is uid ${me:-unknown}; nothing was done"
+	in_init
 	exit 1
 fi
 
-# 4. From any root shell: init's own view, then a new one split off it.
+# 4. From any root shell: init's own view, the system's one.
 note "[*] 3. the user: $N, uid $U, home $H"
 [ -z "$dir" ] || note "    the session starts in $dir, when $N may enter it and it is the same folder, ${dirid:-unread}"
 if [ "$guide" = 0 ]; then
+	vme=$("$BB" readlink /proc/self/ns/mnt 2>/dev/null)
+	vinit=$("$BB" readlink /proc/1/ns/mnt 2>/dev/null)
+	view_ok "$vme" && view_ok "$vinit" || die "this shell's own view of the mounts or init's can't be told by name: nothing was done"
+	if [ "$vme" = "$vinit" ]; then
+		note "[*] 4. in init's own view already"
+		in_init
+		exit 1
+	fi
 	# This file must be this same file in init's view, where it goes on.
 	[ "/proc/1/root$self" -ef "$self" ] ||
 		die "this file's path, $self, does not name it in init's own view, where the door goes on: nothing was done"
-	vme=$("$BB" readlink /proc/self/ns/mnt 2>/dev/null)
-	view_ok "$vme" || die "this shell's own view of the mounts can't be told by name: nothing was done"
-else
-	vme='<this view>'
 fi
-set -- --in-view "$vme"
+set -- --in-init
 [ "$verbose" = 0 ] || [ "$guide" = 1 ] || set -- "$@" --verbose
 if [ "$hasc" = 1 ]; then
 	ENTER_C=$cmd
@@ -838,19 +778,13 @@ fi
 [ -z "$shell" ] || set -- "$@" --shell "$shell"
 [ -z "$dir" ] || set -- "$@" --dir "$dir" --dir-id "$dirid"
 set -- "$@" "$user"
-note "[*] 4. into init's own view, and a new view split off it"
-note "    $BB nsenter --mount=/proc/1/ns/mnt -- $BB unshare -m --propagation slave $BB sh $self $*"
+note "[*] 4. into init's own view"
+note "    $BB nsenter --mount=/proc/1/ns/mnt -- $BB sh $self $*"
 [ "$hasc" = 0 ] || note "    ENTER_C holds the command: $cmd"
 if [ "$guide" = 1 ]; then
-	in_view
+	in_init
 	say "[*] guide: nothing was run"
 	exit 0
 fi
-# The caller's view held open on 9 until the new view's checks are done: a
-# view whose last process leaves is freed, and the kernel may give its number
-# to the next new view, as it did on the a53 on 2026-12-14 when the door ran
-# alone in a view an unshare had made, so the new view looked like the
-# caller's by its name.
-[ ! -r /proc/self/ns/mnt ] || exec 9< /proc/self/ns/mnt
-exec "$BB" nsenter --mount=/proc/1/ns/mnt -- "$BB" unshare -m --propagation slave "$BB" sh "$self" "$@"
+exec "$BB" nsenter --mount=/proc/1/ns/mnt -- "$BB" sh "$self" "$@"
 die "the entry could not be started: $BB is missing"

@@ -11,7 +11,7 @@ Why andrux's `su` is its own, and how it works; started 2026-11-26, its way buil
 ## 2. The door
 
 - `su` is `usr/bin/su`, for Android's own sh. Typed by root, it enters the door itself, `usr/sbin/enter`, which root alone may run.
-- Without a dash, the session starts in the folder `su` was typed in, when the user may enter it and it is the same folder by its device and inode, since every session has a view of its own, where the same path can name another folder; else in its home.
+- Without a dash, the session starts in the folder `su` was typed in, when the user may enter it and it is the same folder by its device and inode, since the session runs in init's view, where the same path can name another folder than in the caller's; else in its home.
 - Typed by any other user, it goes through sshd: a stock OpenSSH, built against bionic, which finds andrux's users through andrux's lookup library and drops to each user by itself. `su B` typed by A runs `ssh B@127.0.0.1` with A's own key, which B's `~/.ssh/authorized_keys` must hold, as a password on Linux.
 - With a dash, sshd's own login shell in B's home; without it, the folder `su` was typed in when it is the same folder there by its device and inode, else the home, then B's shell, whatever shell that is. With `-c`, the command goes to B's shell whole, and its exit code is `su`'s.
 - The phone's own host keys are listed in `etc/ssh/ssh_known_hosts` for `127.0.0.1`, as Linux's system-wide known hosts, so `su` never asks about them.
