@@ -64,6 +64,5 @@ usr/lib/andrux/layout               f base base 644  prog
 usr/lib/andrux/environ.sh           f base base 644  prog
 usr/lib/andrux/users.sh             f base base 644  prog
 usr/lib/andrux/sshd-start           f base base 755  prog
-usr/lib/andrux/tmpfiles-boot       f base base 755  prog
 etc/passwd                          u base base 644  data
 etc/group                           u base base 644  data

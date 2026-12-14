@@ -87,7 +87,7 @@ fresh() {
 	R=$RIG/root
 	BBX=$R/usr/bin/busybox
 	# the system as a phone would hold it
-	/usr/bin/mkdir -p "$R/tmp" "$R/home/bin/projects" "$R/home/bin/res" "$R/home/bin/.config/andrux/env" "$R/root" \
+	/usr/bin/mkdir -p "$R/tmp" "$R/run" "$R/home/bin/projects" "$R/home/bin/res" "$R/home/bin/.config/andrux/env" "$R/root" \
 		"$R/etc/andrux/env" "$R/etc/skel"
 	printf '%s\n' "$RIG/bin/fakeshell" > "$R/etc/andrux/conf/shell"
 	printf '%s\n' "$RIG/t/files/usr/bin" > "$R/etc/andrux/conf/path"
@@ -128,7 +128,8 @@ if [ ! -e "$RIG/mutant-nsenter" ]; then
 	/usr/bin/ln -sfn "$(/usr/bin/readlink "$RIG/proc/1/ns/mnt")" "$RIG/proc/caller-ns"
 fi
 exec "$@"'
-	standin mount 'echo "mount $*" >> "$RIG/log"; echo "$*" >> "$RIG/mounts"; exit 0'
+	standin mount 'echo "mount $*" >> "$RIG/log"; [ ! -e "$RIG/fail-mount" ] || exit 1; echo "$*" >> "$RIG/mounts"; exit 0'
+	standin umount 'echo "umount $*" >> "$RIG/log"; exit 0'
 	standin env 'i=0; [ "${1-}" != "-i" ] || i=1
 n=0; for a in "${@:$((i + 1))}"; do case $a in *=*) n=$((n + 1)) ;; *) break ;; esac; done
 if [ "$i" = 1 ]; then echo "env -i <$n values> ${*:$((i + n + 1))}" >> "$RIG/log"; else echo "env <$n values> ${*:$((n + 1))}" >> "$RIG/log"; fi
@@ -503,7 +504,8 @@ dinitstand() {
 	printf '%s\n' '#!/bin/bash' "RIG=$RIG" 'case ${1-} in --version) echo "dinit stand-in"; exit 0 ;; esac
 printf "%s\n" "$@" > "$RIG/dinit.args"; /usr/bin/env > "$RIG/dinit.env"; umask > "$RIG/dinit.umask"; : > "$RIG/dinit-up"' > "$R/usr/bin/dinit"
 	printf '%s\n' '#!/bin/bash' "RIG=$RIG" 'echo "dinitctl $*" >> "$RIG/log"; [ -e "$RIG/dinit-up" ]' > "$R/usr/bin/dinitctl"
-	/usr/bin/chmod 755 "$R/usr/bin/dinit" "$R/usr/bin/dinitctl"
+	printf '%s\n' '#!/bin/bash' "RIG=$RIG" 'echo "tmpfiles $*" >> "$RIG/log"; /usr/bin/env > "$RIG/tmpfiles.env"' > "$R/usr/bin/tmpfiles"
+	/usr/bin/chmod 755 "$R/usr/bin/dinit" "$R/usr/bin/dinitctl" "$R/usr/bin/tmpfiles"
 	# a real wait in the loop that waits for dinit, which starts in the background
 	standin sleep 'echo "sleep $*" >> "$RIG/log"; [ "${1-}" != 0.5 ] || /usr/bin/sleep 0.05; exit 0'
 }
@@ -515,6 +517,13 @@ if run_case 18; then
 	want "started again with an empty environment" has "$RIG/log" "env -i <1 values> $BBX sh $R/usr/sbin/initrc"
 	want "it went on in init's view" has "$RIG/log" "nsenter --mount=$RIG/proc/1/ns/mnt -- $BBX sh $R/usr/sbin/initrc --in-init boot"
 	want "dinit in its own session" has "$RIG/log" "setsid $R/usr/bin/dinit -s -o -q -l $R/var/log/dinit.log -t boot"
+	want "run a RAM folder, its mode from the table" exact "$RIG/log" "mount -t tmpfs -o mode=755,nosuid,nodev tmpfs $R/run"
+	want "tmp a RAM folder, its mode from the table" exact "$RIG/log" "mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs $R/tmp"
+	want "run's owner from the table" exact "$RIG/log" "chown 0:0 $R/run"
+	want "tmp's label from the table" exact "$RIG/log" "setfattr -n security.selinux -v u:object_r:media_rw_data_file:s0 $R/tmp"
+	want "a new boot: tmpfiles' rules with --boot" exact "$RIG/log" "tmpfiles --create --remove --boot"
+	want "tmpfiles in dinit's own environment" has "$RIG/tmpfiles.env" "PATH=$R/usr/bin:$R/usr/sbin:"
+	want "tmpfiles before dinit" [ "$(/usr/bin/grep -n '^tmpfiles \|^setsid ' "$RIG/log" | /usr/bin/head -n 1 | /usr/bin/cut -d' ' -f1)" = "$(/usr/bin/grep -n '^tmpfiles ' "$RIG/log" | /usr/bin/cut -d' ' -f1)" ]
 	want "its first service boot" [ "$(/usr/bin/tr '\n' ' ' < "$RIG/dinit.args")" = "-s -o -q -l $R/var/log/dinit.log -t boot " ]
 	want "said" has "$RIG/out" "dinit runs; its services"
 	want "the one umask, not the caller's" umask_is "$(/usr/bin/cat "$RIG/dinit.umask")" 022
@@ -533,6 +542,7 @@ if run_case 18; then
 	want "a second call: exit 0" [ "$rc" = 0 ]
 	want "says dinit runs" has "$RIG/out" "dinit runs already: nothing started"
 	want "and starts nothing" [ "$(lines "$RIG/log" 'setsid ')" = 0 ]
+	want "nor mounts anything" [ "$(lines "$RIG/log" 'mount ')" = 0 ]
 fi
 
 # 19. The boot entry refuses with one line where it can't go on, and starts
@@ -588,6 +598,41 @@ if run_case 21; then
 	want "its line" has "$RIG/err" "does not name this file in init's own view"
 	want "nothing started" [ ! -e "$RIG/dinit.args" ]
 	want "no line of root's" [ "$(acted)" = 0 ]
+fi
+
+# 43. The boot entry when dinit ended in the same boot: run and tmp are
+# mounted, so they and what they hold are left, and no rule of the boot runs
+# again; a mount or a label that fails stops it, nothing started.
+if run_case 43; then
+	dinitstand
+	PROG=initrc
+	printf '%s\n' "31 22 0:40 / $R/run rw - tmpfs tmpfs rw" "32 22 0:41 / $R/tmp rw - tmpfs tmpfs rw" >> "$RIG/views/init.mountinfo"
+	door init 0
+	want "the same boot: exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
+	want "nothing mounted again" [ "$(lines "$RIG/log" 'mount ')" = 0 ]
+	want "no rule of the boot again" [ "$(lines "$RIG/log" 'tmpfiles ')" = 0 ]
+	want "said" has "$RIG/out" "$R/tmp is a RAM folder already: left as it is"
+	want "dinit started" has "$RIG/log" "setsid $R/usr/bin/dinit"
+	/usr/bin/rm -f "$RIG/dinit-up"
+	/usr/bin/sed -i '/ 0:4[01] /d' "$RIG/views/init.mountinfo"
+	: > "$RIG/log"
+	: > "$RIG/fail-mount"
+	door init 0
+	want "a mount that fails: exit 1, got $rc" [ "$rc" = 1 ]
+	want "said" has "$RIG/err" "$R/run could not be mounted as a RAM folder"
+	want "nothing started" [ "$(lines "$RIG/log" 'setsid ')" = 0 ]
+	/usr/bin/rm "$RIG/fail-mount"
+	: > "$RIG/log"
+	: > "$RIG/fail-setfattr"
+	door init 0
+	want "a label that fails: exit 1, got $rc" [ "$rc" = 1 ]
+	want "unmounted again" exact "$RIG/log" "umount $R/run"
+	want "nothing started" [ "$(lines "$RIG/log" 'setsid ')" = 0 ]
+	/usr/bin/rm "$RIG/fail-setfattr" "$R/usr/bin/tmpfiles"
+	: > "$RIG/log"
+	door init 0
+	want "no tmpfiles: still started, exit $rc" [ "$rc" = 0 ]
+	want "said" has "$RIG/out" "no tmpfiles"
 fi
 
 # 25. A home that can't be finished is taken away again, so the next entry makes it whole.

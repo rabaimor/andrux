@@ -19,8 +19,8 @@ The tree under `/data/andrux`; started 2026-11-26, merged into `usr` on 2026-11-
   etc/andrux/conf/    one file per looked-up value
   etc/skel/           the template of a new home
   var/      state, logs, the package database
-  run/      sockets and pid files
-  tmp/      open to every user, sticky
+  run/      sockets and pid files, a RAM folder mounted by initrc at each boot
+  tmp/      open to every user, sticky, a RAM folder mounted by initrc at each boot
   root/     root's home
   home/     every other user's home, made on its first entry
   sysroot/  the tree of an optional overlay of the system partition; not the

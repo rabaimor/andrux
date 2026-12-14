@@ -36,7 +36,8 @@
 #              config files changed by hand, etc/passwd, etc/group and the ssh
 #              host keys are kept there as copies; then the rest is taken
 #              away. It refuses while anything runs from the tree or is
-#              mounted in it.
+#              mounted in it but run and tmp, the RAM folders initrc mounts
+#              at boot, which --undo, with or without --keep, unmounts first.
 #   --restore  the users' data of a --keep moved back from PATH,
 #              @ROOT@.data without one, each path to its place, the
 #              host keys and the users' lines of etc/passwd and etc/group with
@@ -558,6 +559,7 @@ undoall() {
 		exit 1
 	fi
 	say "[*] $np paths there, each one this installer makes"
+	ramout
 	backread || { say "[-] its way back is not this list's while its read shows anything else: nothing was taken back"; exit 1; }
 	if [ "$mode" = run ] && [ -z "$renew" ]; then
 		ask "    Take them away now, the last made first? y runs it, anything else leaves the phone as it is: "
@@ -595,6 +597,25 @@ busy() {
 	done
 	[ -n "$bz" ]
 }
+# run and tmp, the RAM folders initrc mounts at boot, unmounted before the
+# tree is read for its way back, once nothing runs from it: what they hold
+# goes, as at a restart. With --guide, the lines shown alone.
+ramout() {
+	rm_m=
+	for rm_p in "$R/run" "$R/tmp"; do
+		while read -r rm_a rm_b rm_c rm_d rm_q rm_rest; do
+			[ "$rm_q" != "$rm_p" ] || { rm_m="$rm_m $rm_p"; break; }
+		done < /proc/self/mountinfo
+	done
+	[ -n "$rm_m" ] || return 0
+	busy && { say "[-] programs run from $R, pids$bz: end them first, as dinitctl shutdown and every session of the door; nothing was taken"; exit 1; }
+	for rm_p in $rm_m; do
+		say "[*] $rm_p is a RAM folder initrc mounted at boot: unmounted first, what it holds gone, as at a restart"
+		say "    /system/bin/umount $rm_p"
+		[ "$mode" != guide ] || continue
+		/system/bin/umount "$rm_p" || { say "[-] $rm_p could not be unmounted: nothing was taken"; exit 1; }
+	done
+}
 # a move by rename alone: mv, then the same inode at the target and nothing
 # at the source, else it stops
 rmove() {
@@ -605,6 +626,7 @@ rmove() {
 keepout() {
 	knownset
 	busy && { say "[-] programs run from $R, pids$bz: end them first, as dinitctl shutdown and every session of the door; nothing was moved"; exit 1; }
+	ramout
 	backread || { say "[-] nothing was moved"; exit 1; }
 	runit "/system/bin/find $R -xdev"
 	[ "$RC" = 0 ] || { showout "$RO"; say "[-] find ended with $RC: nothing was moved"; exit 1; }

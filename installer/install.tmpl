@@ -181,5 +181,5 @@ fails the default user's home, made by the door at its first entry, is not as th
 @read
 
 == The way back
-back  ! grep -q ' {ROOT}[ /]' /proc/self/mountinfo && echo nothing mounted in it
-show  nothing mounted in it
+back  ! awk '($5 == "{ROOT}" || index($5, "{ROOT}/") == 1) && $5 != "{ROOT}/run" && $5 != "{ROOT}/tmp" { f = 1 } END { exit !f }' /proc/self/mountinfo && echo nothing mounted in it but run and tmp
+show  nothing mounted in it but run and tmp
