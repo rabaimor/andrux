@@ -18,7 +18,7 @@ Read before touching anything of andrux's. The current direction, short; its rec
 - **The environment is set whole by design,** every value a Linux program expects written to its correct value from Linux's standards, never added after something fails.
 - **su is a small root service under dinit** handing busybox's `chpst` to any caller without root; never through ssh.
 - **The project's name stays out of the core.** No `andrux` in non-optional system internals (the entries are `enter` and `initrc`); the name only on optional tools. `/data/andrux` is only the default root.
-- **What Android forces is fixed once, below the packages,** never patched in each package. The only programs of andrux's own design are the replacers Android forces: su, useradd, chsh, enter.
+- **What Android forces is fixed once, below the packages,** never patched in each package. The only programs of andrux's own design are the replacers Android forces: su and its service sud, and enter; users are shadow's own tools, stock.
 - **No hardcoded paths in build scripts;** built binaries carry their system's paths compiled in, and nothing resolves paths at run time.
 - **One patch on purpose:** busybox's `chpst` group list, until upstream decides. No runit.
 - **Every opinionated choice is one value,** changeable in one place.
