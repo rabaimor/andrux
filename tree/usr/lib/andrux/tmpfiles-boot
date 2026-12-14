@@ -6,7 +6,7 @@
 # differs from the one saved in var/lib/tmpfiles-boot/boot-id, this program's
 # own state, as Linux keeps a program's in var/lib/<program>; then it saves it. So
 # dinit starting again in the same boot, after a crash or by hand, never
-# empties /data/andrux/tmp under running programs.
+# empties the root's tmp under running programs.
 case $0 in
 */usr/lib/andrux/tmpfiles-boot) R=${0%/usr/lib/andrux/tmpfiles-boot} ;;
 *) echo "tmpfiles-boot: not started as <root>/usr/lib/andrux/tmpfiles-boot, but as $0" >&2; exit 2 ;;
