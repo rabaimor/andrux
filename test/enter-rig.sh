@@ -1,5 +1,5 @@
 #!/bin/bash
-# door-rig.sh: the door's own logic, on a Linux machine, never a phone. A copy
+# enter-rig.sh: the door's own logic, on a Linux machine, never a phone. A copy
 # of tree/ under /tmp whose every /system/bin and /proc names a scratch folder
 # of stand-ins: nothing here is root, nothing mounts, and each stand-in writes
 # the line it was handed into a log, which the cases read.
@@ -13,10 +13,10 @@
 # Inside a stand-in only shell builtins and full paths: a stand-in that names
 # a tool bare, with the stand-ins first in PATH, starts itself without end.
 # So the rig refuses to run outside a scope that caps its tasks and memory:
-#   systemd-run --user --scope -q -p TasksMax=300 -p MemoryMax=1G timeout 600 bash test/door-rig.sh
-# One case alone: add its number, as  bash test/door-rig.sh 2
+#   systemd-run --user --scope -q -p TasksMax=300 -p MemoryMax=1G timeout 600 bash test/enter-rig.sh
+# One case alone: add its number, as  bash test/enter-rig.sh 2
 # Under another shell than bash: RIG_SH, its full path, as
-#   RIG_SH=$HOME/tmp/andrux-switch/bin/ash bash test/door-rig.sh
+#   RIG_SH=$HOME/tmp/andrux-switch/bin/ash bash test/enter-rig.sh
 # a busybox's ash, the shell the door runs under on a phone. The rig reads it once and writes the path into
 # the stand-ins' text, since the door's own env -i would wipe a variable.
 set -u
@@ -29,7 +29,7 @@ esac
 ulimit -u $(( $(/usr/bin/ps -L -u "$(/usr/bin/id -u)" --no-headers | /usr/bin/wc -l) + 300 ))
 HERE=$(cd "$(/usr/bin/dirname "$0")/.." && pwd -P)
 TREE=${RIG_TREE:-$HERE/tree}
-RIG=/tmp/door-rig.$$
+RIG=/tmp/enter-rig.$$
 only=${1:-all}
 SH_FORM=${RIG_SH:-/bin/bash}
 case $SH_FORM in
@@ -71,7 +71,7 @@ zygote() {
 }
 
 fresh() {
-	case $RIG in /tmp/door-rig.[0-9]*) ;; *) echo "the rig's folder has no name of its own: $RIG"; exit 2 ;; esac
+	case $RIG in /tmp/enter-rig.[0-9]*) ;; *) echo "the rig's folder has no name of its own: $RIG"; exit 2 ;; esac
 	/usr/bin/rm -rf "$RIG"
 	/usr/bin/mkdir -p "$RIG/bin" "$RIG/proc/self/ns" "$RIG/proc/1/ns" "$RIG/views" "$RIG/t" "$RIG/tu/projects" "$RIG/tu/res"
 	/usr/bin/cp -R "$TREE" "$RIG/root"
@@ -372,7 +372,7 @@ if run_case 5; then
 	want "umask 022" [ "$(/usr/bin/cat "$RIG/final.umask")" = 0022 ]
 	want "a normal process for the kernel's pick" [ "$(/usr/bin/cat "$RIG/proc/self/oom_score_adj")" = 0 ]
 	want "no home made" [ "$(lines "$RIG/log" 'mkdir '"$R/home")" = 0 ]
-	/usr/bin/cp "$RIG/log" /tmp/door-rig.login.log
+	/usr/bin/cp "$RIG/log" /tmp/enter-rig.login.log
 fi
 
 # 6. The same from a root shell in another view, as a terminal app's su: the same lines.
@@ -1114,7 +1114,7 @@ if run_case 42; then
 	want "no tmp, no TMPDIR" [ "$(/usr/bin/cat "$RIG/out")" = unset ]
 fi
 
-if [ -n "${RIG_KEEP:-}" ]; then echo "kept: $RIG"; else case $RIG in /tmp/door-rig.[0-9]*) /usr/bin/rm -rf "$RIG" ;; esac; fi
-echo "door-rig: $pass passed, $fail failed, under $SH_FORM, $(/usr/bin/date '+%F %T')"
+if [ -n "${RIG_KEEP:-}" ]; then echo "kept: $RIG"; else case $RIG in /tmp/enter-rig.[0-9]*) /usr/bin/rm -rf "$RIG" ;; esac; fi
+echo "enter-rig: $pass passed, $fail failed, under $SH_FORM, $(/usr/bin/date '+%F %T')"
 [ "$pass" -gt 0 ] || { echo "no check ran: no case is called '$only'"; exit 2; }
 [ "$fail" = 0 ]

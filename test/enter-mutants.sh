@@ -1,9 +1,9 @@
 #!/bin/bash
-# door-mutants.sh: a case of door-rig.sh, or of sshd-rig.sh, counts only once
+# enter-mutants.sh: a case of enter-rig.sh, or of sshd-rig.sh, counts only once
 # a tree with its guarding line taken out fails it. Each row: a line taken out
-# of a copy of the tree, the case that must then fail, and its rig, door-rig
+# of a copy of the tree, the case that must then fail, and its rig, enter-rig
 # without a word. Run inside the same capped scope as the rigs:
-#   systemd-run --user --scope -q -p TasksMax=300 -p MemoryMax=1G timeout 600 bash test/door-mutants.sh
+#   systemd-run --user --scope -q -p TasksMax=300 -p MemoryMax=1G timeout 600 bash test/enter-mutants.sh
 # Under another shell than bash, as the rig: RIG_SH, its full path, handed to
 # the rig and parsing each mutant, as RIG_SH=/usr/bin/mksh.
 set -u
@@ -12,11 +12,11 @@ export PATH
 HERE=$(cd "$(/usr/bin/dirname "$0")/.." && pwd -P)
 SH_FORM=${RIG_SH:-/bin/bash}
 [ -f "$SH_FORM" ] && [ -x "$SH_FORM" ] || { echo "the shell $SH_FORM is not there or can't be run: nothing ran"; exit 2; }
-M=/tmp/door-mutant.$$
+M=/tmp/enter-mutant.$$
 bad=0
-row() { # row <name> <case> <sed program> [the file under tree/, the door without it] [the rig, door-rig without it]
+row() { # row <name> <case> <sed program> [the file under tree/, the door without it] [the rig, enter-rig without it]
 	f=${4:-usr/sbin/enter}
-	rig=${5:-door-rig}
+	rig=${5:-enter-rig}
 	/usr/bin/rm -rf "$M"
 	/usr/bin/cp -R "$HERE/tree" "$M"
 	/usr/bin/sed -i -e "$3" "$M/$f"
@@ -118,5 +118,5 @@ row "--dir a full path alone" 37 's/case \$dir in \/\*) ;; \*) die/case $dir in 
 row "the same folder by device and inode, or home" 37 's/^\t\telif \[ "\$("\$BB" stat -c %d:%i \. 2>\/dev\/null)" != "\$dirid" \]; then$/\t\telif false; then/'
 row "--dir's folder read in the caller's view" 37 's/^\tdirid=\$("\$BB" stat -c %d:%i "\$dir" 2>\/dev\/null) || dirid=$/\tdirid=/'
 /usr/bin/rm -rf "$M" "$M.out"
-[ "$bad" = 0 ] && echo "door-mutants: every mutant caught, under $SH_FORM" || echo "door-mutants: a mutant went through, under $SH_FORM"
+[ "$bad" = 0 ] && echo "enter-mutants: every mutant caught, under $SH_FORM" || echo "enter-mutants: a mutant went through, under $SH_FORM"
 [ "$bad" = 0 ]
