@@ -1,0 +1,23 @@
+# AGENTS.md
+
+Read before touching anything of andrux's. The current direction, short; its record is [docs/direction.md](docs/direction.md). Where work disagrees with a line here, this file wins.
+
+## The goal
+
+- Complete Android toward a full Linux system: no chroot, no container, no virtual machine; Android's own tools stay first-class.
+- Universal Android packages, built from source against bionic, are the focus; musl only for a program that exists for nothing else.
+
+## The stance
+
+- **Every non-standard part is done the way a proper Linux system does it.** A workaround that a proper solution would one day replace is replaced now, while it is cheap; nothing leans on a shaky foundation.
+- **As on a regular Linux distribution,** Arch the reference: stock upstream, stock config, installed but not started until its owner enables it. A question is answered from Arch, never by designing an andrux version.
+- **Minimal and self-contained, the fewest moving parts.** The base stands on dinit and busybox, both static, and nothing else: no ssh, no network, no library, no environment variable required.
+- **Any root, in any state, gets a complete system:** early boot, an exploit's bare shell, recovery, or su in a booted phone. Nothing assumes its caller.
+- **The environment is set whole by design,** every value a Linux program expects written to its correct value from Linux's standards, never added after something fails.
+- **su is a small root service under dinit** handing busybox's `chpst` to any caller without root; never through ssh.
+- **The project's name stays out of the core.** No `andrux` in non-optional system internals (the entries are `enter` and `initrc`); the name only on optional tools. `/data/andrux` is only the default root.
+- **What Android forces is fixed once, below the packages,** never patched in each package. The only programs of andrux's own design are the replacers Android forces: su, useradd, chsh, enter.
+- **No hardcoded paths in build scripts;** built binaries carry their system's paths compiled in, and nothing resolves paths at run time.
+- **One patch on purpose:** busybox's `chpst` group list, until upstream decides. No runit.
+- **Every opinionated choice is one value,** changeable in one place.
+- **What any user benefits from ships in the installer and the release,** never set up by hand on one phone. The installer is generated from its list, never edited by hand, and proven by its rig before it ships.

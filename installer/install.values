@@ -1,0 +1,9 @@
+# install.values: the installer's words, read by installer/lines.py script.
+# A line: NAME GRADE VALUE; run means the installer fills it itself when it
+# runs, and the value says from where.
+
+# ROOT and STAGE come from the layout file, by lines.py, never from here.
+
+# the release folder, the installer's own, found from its own place: a folder
+# a processor in it, each pacman, its bootstrap.conf and the base's packages
+SRC       run       the installer's own folder

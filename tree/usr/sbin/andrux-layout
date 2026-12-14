@@ -1,0 +1,314 @@
+#!/system/bin/sh
+# andrux-layout: the table usr/lib/andrux/layout, put to work. Every path of
+# the base has its kind, owner, group, mode and label there, and this prints
+# the lines that make a tree so, the lines that read one back, and what those
+# must print; or reads a tree back itself and names each difference.
+#
+#   andrux-layout lines  [--root DIR] [--from DIR]
+#       every line that makes the tree as the table has it, one command a
+#       line, in the table's order; nothing runs. With --from, a folder laid
+#       out as the tree, each file's line that copies it from there.
+#   andrux-layout undo   [--root DIR]
+#       the lines that take such a tree away again, the table's order
+#       turned round: rm for each file and link by its name, rmdir for each
+#       folder, which refuses one that holds anything else; nothing runs
+#   andrux-layout read   [--root DIR]
+#       the lines that read a tree back; nothing runs. A link's own label is
+#       read by ls -Z, one link a time, in the table's order: toybox's stat
+#       reads %C through the link, its target's label.
+#   andrux-layout expect [--root DIR]
+#       what those two lines print for a tree that is as the table has it
+#   andrux-layout check  [--root DIR]
+#       reads the tree back itself, a path at a time, and names each
+#       difference; ends with 1 when there is one. It changes nothing.
+#   andrux-layout passwd [--root DIR]
+#   andrux-layout group  [--root DIR]
+#       a users' file as a new system starts it, from Android's own ids,
+#       read now: root, the default user, the name in etc/andrux/conf/user
+#       under the root, bin without it, then system and shell, each with its
+#       own group, and inet's line naming each but root. Printed whole, or
+#       nothing when Android can't give one of them. The two lines of
+#       `lines` for the file run it on the phone, so the ids are that
+#       phone's, and write the file only when it is missing: it is the
+#       system's from then on, and nothing here writes it again.
+#
+# --root names the tree the lines are for; without it, the tree this file is
+# in. The table is always this file's own, <its root>/usr/lib/andrux/layout.
+# The line home/* is every home's, made by the door at a user's first entry,
+# so it has no line here; nor has a line of kind v, a place for values, which
+# andrux-put fills a file at a time. A users' file, kind u, is made by its two lines,
+# then given its owner, mode and label as any file; its content is never
+# read back, since the door adds each user's lines with its home.
+# Nothing here writes: what makes a tree is the lines, run by whoever reads
+# them first.
+unset LD_PRELOAD LD_LIBRARY_PATH
+set -u
+PATH=/system/bin
+export PATH
+NL='
+'
+put() { if [ -n "${KSH_VERSION:-}" ]; then print -r -- "$1"; else printf '%s\n' "$1"; fi; }
+die() { put "andrux-layout: $*" >&2; exit 2; }
+
+case $0 in
+*/*) self=$(cd "${0%/*}" 2>/dev/null && pwd -P)/${0##*/} ;;
+*) self=$(pwd -P)/$0 ;;
+esac
+case $self in
+*/usr/sbin/"${self##*/}") ;;
+*) die "this file is not in a system's usr/sbin, $self; nothing was done" ;;
+esac
+OWN=${self%/usr/sbin/*}
+TABLE=$OWN/usr/lib/andrux/layout
+[ -r "$TABLE" ] || die "the table, $TABLE, can't be read; nothing was done"
+
+word=
+ROOT=$OWN
+FROM=
+while [ $# -gt 0 ]; do
+	case $1 in
+	-h|--help) word=help ;;
+	--root) [ $# -ge 2 ] || die "--root needs a folder after it"; ROOT=$2; shift ;;
+	--from) [ $# -ge 2 ] || die "--from needs a folder after it"; FROM=$2; shift ;;
+	lines|undo|read|expect|check|passwd|group) [ -z "$word" ] || die "one word at a time: $word and $1"; word=$1 ;;
+	*) die "no word '$1' here: lines, undo, read, expect, check, passwd and group are; -h shows them" ;;
+	esac
+	shift
+done
+for x in "$ROOT" "$FROM"; do
+	[ -n "$x" ] || continue
+	case $x in /*) ;; *) die "'$x' is no full path" ;; esac
+	case $x in */|*//*|*..*|*[!A-Za-z0-9._/-]*) die "'$x' holds a character or a form a line would take apart" ;; esac
+done
+if [ -z "$word" ] || [ "$word" = help ]; then
+	put "andrux-layout: the table $TABLE, put to work."
+	put ""
+	put "usage: $self lines  [--root DIR] [--from DIR]   the lines that make a tree; nothing runs"
+	put "       $self undo   [--root DIR]                the lines that take it away again; nothing runs"
+	put "       $self read   [--root DIR]                the lines that read one back; nothing runs"
+	put "       $self expect [--root DIR]                what those must print"
+	put "       $self check  [--root DIR]                reads the tree back and names each difference"
+	put "       $self passwd [--root DIR]                etc/passwd as a new system starts it, from Android's ids now"
+	put "       $self group  [--root DIR]                etc/group the same way"
+	[ "$word" = help ] && exit 0
+	exit 2
+fi
+
+# A word a line with = set, or the word itself.
+vals=
+lookup() {
+	lv=$1
+	lrest=$vals
+	while [ -n "$lrest" ]; do
+		lln=${lrest%%"$NL"*}
+		lrest=${lrest#*"$NL"}
+		if [ "${lln%% *}" = "$1" ]; then lv=${lln#* }; return 0; fi
+	done
+	return 0
+}
+# The table's rows, each checked, handed to the function named: p its path
+# under the root, k its kind, o and g its owner and group, m its mode, l its
+# label, t a link's target, P its full path.
+n=0
+rows() {
+	while read -r p k o g m l t rest || [ -n "$p" ]; do
+		n=$((n + 1))
+		case $p in ''|'#'*) continue ;; esac
+		if [ "$p" = "=" ]; then
+			case $k in ''|*[!a-z]*) die "line $n of the table sets no plain word" ;; esac
+			[ -n "$o" ] || die "line $n of the table sets $k to nothing"
+			vals="$vals$k $o$NL"
+			continue
+		fi
+		[ "$p" = 'home/*' ] && continue
+		# a place for values, andrux-put's: no path of its own
+		if [ "$k" = v ]; then
+			case $p in */\*) ;; *) die "line $n of the table: a place for values is FOLDER/*, and $p is not" ;; esac
+			continue
+		fi
+		case $p in /*|*/|*//*|*..*|*[!A-Za-z0-9._/-]*) die "line $n of the table: '$p' is no plain path under the root" ;; esac
+		case $k in d|f|l|u) ;; *) die "line $n of the table: the kind of $p is '$k', and d, f, l and u are" ;; esac
+		if [ "$k" = u ]; then
+			case $p in etc/passwd|etc/group) ;; *) die "line $n of the table: a users' file is etc/passwd or etc/group, and $p is neither" ;; esac
+		fi
+		lookup "$o"; o=$lv
+		lookup "$g"; g=$lv
+		lookup "$l"; l=$lv
+		case $o in ''|*[!0-9]*) die "line $n of the table: the owner of $p is no number and no word the table sets" ;; esac
+		case $g in ''|*[!0-9]*) die "line $n of the table: the group of $p is no number and no word the table sets" ;; esac
+		case $l in *:*:*:*) ;; *) die "line $n of the table: the label of $p is no context" ;; esac
+		case $l in *[!A-Za-z0-9_:.]*) die "line $n of the table: the label of $p holds a character a line would take apart" ;; esac
+		if [ "$k" = l ]; then
+			[ "$m" = - ] || die "line $n of the table: a link has - for its mode, and $p has '$m'"
+			case $t in ''|/*|*//*|*[!A-Za-z0-9._/-]*) die "line $n of the table: the link $p names no plain target" ;; esac
+			[ -z "$rest" ] || die "line $n of the table: more words than a link's line has"
+		else
+			case $m in [0-7][0-7][0-7]|[0-7][0-7][0-7][0-7]) ;; *) die "line $n of the table: the mode of $p is '$m'" ;; esac
+			[ -z "$t" ] || die "line $n of the table: more words than the line of $p has"
+		fi
+		if [ "$p" = . ]; then P=$ROOT; else P=$ROOT/$p; fi
+		"$1"
+	done < "$TABLE"
+}
+
+row_lines() {
+	case $k in
+	d) put "mkdir $P" ;;
+	f) [ -z "$FROM" ] || put "cp $FROM/$p $P" ;;
+	u)
+		# only when missing, and nothing through a link; a failed read of the
+		# ids leaves P.new empty, and the second line then moves nothing
+		put "[ -e $P ] || [ -L $P ] || $ROOT/usr/sbin/andrux-layout ${p#etc/} > $P.new"
+		put "[ ! -s $P.new ] || mv -n $P.new $P" ;;
+	l)
+		put "ln -sn $t $P"
+		put "chown -h $o:$g $P"
+		put "chcon -h $l $P"
+		return 0 ;;
+	esac
+	put "chown $o:$g $P"
+	put "chmod $m $P"
+	put "chcon $l $P"
+}
+# The lines that take a row away, kept the other way round.
+back=
+row_undo() {
+	case $k in
+	d) back="rmdir $P$NL$back" ;;
+	*) back="rm $P$NL$back" ;;
+	esac
+}
+all=
+links=
+row_names() {
+	if [ "$k" = l ]; then links="$links $P"; else all="$all $P"; fi
+}
+# What stat prints for a row that is as the table has it.
+want_of() {
+	case $k in
+	d) w="$m $o $g $l directory" ;;
+	f|u) w="$m $o $g $l regular file" ;;
+	l) w="777 $o $g symbolic link" ;;
+	esac
+	# stat prints a mode without the zero some write in front
+	case $w in 0[0-7][0-7][0-7]" "*) w=${w#0} ;; esac
+}
+row_expect() {
+	[ "$k" != l ] || return 0
+	want_of
+	put "$w $P"
+}
+row_expect_link() {
+	[ "$k" = l ] || return 0
+	want_of
+	put "$w $P"
+}
+# A link's own label, as ls -1Zd prints it: the label, then its name.
+row_label() { [ "$k" != l ] || put "$l $P"; }
+row_targets() { [ "$k" != l ] || put "$t"; }
+diffs=0
+row_check() {
+	want_of
+	if [ "$k" = l ]; then
+		is=$(stat -c '%a %u %g %F' "$P" 2>&1)
+	else
+		is=$(stat -c '%a %u %g %C %F' "$P" 2>&1)
+	fi
+	if [ "$is" != "$w" ]; then
+		diffs=$((diffs + 1))
+		put "differs: $P"
+		put "    is:            $is"
+		put "    the table has: $w"
+	fi
+	if [ "$k" = l ]; then
+		is=$(ls -1Zd "$P" 2>&1)
+		if [ "$is" != "$l $P" ]; then
+			diffs=$((diffs + 1))
+			put "differs: the link $P's own label"
+			put "    is:            $is"
+			put "    the table has: $l $P"
+		fi
+		is=$(readlink "$P" 2>&1)
+		if [ "$is" != "$t" ]; then
+			diffs=$((diffs + 1))
+			put "differs: the link $P leads to '$is', and the table has $t"
+		fi
+	fi
+}
+
+# A users' file as a new system starts it, from Android's own ids, read now.
+users_file() {
+	CR=$'\r'
+	D=
+	if [ -r "$ROOT/etc/andrux/conf/user" ]; then read -r D < "$ROOT/etc/andrux/conf/user" || :; fi
+	D=${D%"$CR"}
+	case $D in ''|.*|-*|[0-9]*|*[!A-Za-z0-9._-]*) D=bin ;; esac
+	ufp=
+	ufg=
+	ufgs=" "
+	ufm=
+	for un in root "$D" system shell; do
+		case " $ufseen " in *" $un "*) continue ;; esac
+		ufseen="$ufseen $un"
+		uu=$(id -u "$un" 2>/dev/null) || uu=
+		ug=$(id -g "$un" 2>/dev/null) || ug=
+		ugn=$(id -gn "$un" 2>/dev/null) || ugn=
+		case $uu$ug in ''|*[!0-9]*) die "Android gives no number for '$un': nothing printed" ;; esac
+		[ -n "$uu" ] && [ -n "$ug" ] || die "Android gives no number for '$un': nothing printed"
+		case $ugn in ''|.*|-*|*[!A-Za-z0-9._-]*) die "Android gives no plain name for the group of '$un': nothing printed" ;; esac
+		if [ "$uu" = 0 ]; then uh=$ROOT/root; else uh=$ROOT/home/$un; fi
+		ufp="$ufp$un:x:$uu:$ug::$uh:$NL"
+		case $ufgs in *" $ug "*) ;; *) ufgs="$ufgs$ug "; ufg="$ufg$ugn:x:$ug:$NL" ;; esac
+		[ "$uu" = 0 ] || ufm="$ufm${ufm:+,}$un"
+	done
+	ui=$(id -g inet 2>/dev/null) || ui=
+	uin=$(id -gn inet 2>/dev/null) || uin=
+	case $ui in ''|*[!0-9]*) die "Android gives no number for the group inet: nothing printed" ;; esac
+	case $uin in ''|.*|-*|*[!A-Za-z0-9._-]*) die "Android gives no plain name for the group inet: nothing printed" ;; esac
+	case $ufgs in *" $ui "*) die "the group inet, $ui, is the own group of one of root, $D, system and shell: nothing printed" ;; esac
+	ufg="$ufg$uin:x:$ui:$ufm$NL"
+	if [ "$1" = passwd ]; then put "${ufp%"$NL"}"; else put "${ufg%"$NL"}"; fi
+}
+
+case $word in
+lines) rows row_lines ;;
+undo)
+	rows row_undo
+	back=${back%"$NL"}
+	[ -z "$back" ] || put "$back"
+	;;
+read)
+	rows row_names
+	put "stat -c '%a %u %g %C %F %n'$all"
+	if [ -n "$links" ]; then
+		put "stat -c '%a %u %g %F %n'$links"
+		put "for p in$links; do ls -1Zd \$p; done"
+		put "readlink$links"
+	fi
+	;;
+expect)
+	rows row_expect
+	vals=
+	n=0
+	rows row_expect_link
+	vals=
+	n=0
+	rows row_label
+	vals=
+	n=0
+	rows row_targets
+	;;
+passwd|group)
+	ufseen=
+	users_file "$word" ;;
+check)
+	rows row_check
+	if [ "$diffs" = 0 ]; then
+		put "andrux-layout: $ROOT is as the table has it"
+		exit 0
+	fi
+	put "andrux-layout: $diffs differences in $ROOT"
+	exit 1
+	;;
+esac
+exit 0

@@ -1,0 +1,185 @@
+# install.tmpl: the installer's list: andrux put on a phone at {ROOT}
+# from scratch, beside whatever is there, by anyone, from any root shell.
+# installer/lines.py makes the installer from it and its runner,
+# installer/install.sh.in, and prints it for one phone, as a list or a page.
+#
+# The format, read by installer/lines.py:
+#   == TITLE       a part
+#   do CMD         an entry: one command for a root shell in Android's own
+#                  view of the mounts, init's, as the installer runs it
+#   undo CMD       its undoing, run in the order given. None when an earlier
+#                  entry's undoing takes it away: an rmdir takes a folder's
+#                  owner, mode and label with the folder.
+#   show LINE      what it must print, a line at a time, in order. An entry
+#                  with none must print nothing; every entry must end with 0.
+#   capture NAME   what it prints becomes {NAME} for the entries after it
+#   fails TEXT     what it means when the entry shows anything else
+#   when NAME TEXT the entry runs only when an earlier capture's NAME holds
+#                  TEXT; else it is passed over, said, with nothing to undo
+#   partial        after an entry: it can fail after writing, so on the way
+#                  back its own undoing runs too
+#   back CMD       a read run before the first undoing of this list, with its
+#                  own show lines: the way back is this list's only while it
+#                  prints them
+#   @layout        the base, from andrux-layout's own lines: the root made in
+#                  {STAGE} and renamed up, so it keeps that folder's
+#                  encryption policy; each file copied from {SRC} and checked
+#                  by its sum; the users' files by the tool's own two lines,
+#                  as root, once the sums have read every copy
+#   @read          the base read back: andrux-layout's two read lines, which
+#                  must print what andrux-layout expect prints
+#   @srcsums       the sums of the files @layout copies, read at their source
+#                  before anything is written
+# For a page, rig/phase-lines.py page, passed over everywhere else:
+#   title TEXT, note TEXT, short TEXT, open CMD
+# A word in braces is the phone's value or what a capture kept; {SRC} is the
+# installer's own, the tree beside it, filled when it runs.
+# Part 1 reads everything the list rests on, so a phone that differs stops
+# it before its first write.
+
+title The installer: andrux put on a phone at {ROOT}, from scratch
+note Every step of the installer, as it runs, with what it must show and its undo; the installer is made from this list by `rig/phase-lines.py script`.
+open adb -s <its serial> shell
+open su
+open sh /data/local/tmp/andrux-release/install --walk
+
+== 1. Who, and the names free
+do    id -u
+show  0
+fails this shell is not root
+do    [ "$(readlink /proc/self/ns/mnt)" = "$(readlink /proc/1/ns/mnt)" ] && echo init
+show  init
+fails this shell does not stand in init's own view of the mounts
+do    [ ! -e {ROOT} ] && [ ! -L {ROOT} ] && [ ! -e {STAGE} ] && [ ! -L {STAGE} ] && echo free
+show  free
+fails {ROOT} or {STAGE} is there already: andrux is on this phone, or an earlier run stopped; this installer's --undo takes back what a run of it left
+do    ls -1 /system/bin/awk /system/bin/cat /system/bin/chcon /system/bin/chmod /system/bin/chown /system/bin/cmp /system/bin/cp /system/bin/find /system/bin/getenforce /system/bin/grep /system/bin/id /system/bin/ln /system/bin/ls /system/bin/mkdir /system/bin/mv /system/bin/nsenter /system/bin/printf /system/bin/readlink /system/bin/rm /system/bin/rmdir /system/bin/sed /system/bin/sh /system/bin/sha256sum /system/bin/sleep /system/bin/stat /system/bin/toybox /system/bin/tr /system/bin/uname /system/bin/wc
+show  /system/bin/awk
+show  /system/bin/cat
+show  /system/bin/chcon
+show  /system/bin/chmod
+show  /system/bin/chown
+show  /system/bin/cmp
+show  /system/bin/cp
+show  /system/bin/find
+show  /system/bin/getenforce
+show  /system/bin/grep
+show  /system/bin/id
+show  /system/bin/ln
+show  /system/bin/ls
+show  /system/bin/mkdir
+show  /system/bin/mv
+show  /system/bin/nsenter
+show  /system/bin/printf
+show  /system/bin/readlink
+show  /system/bin/rm
+show  /system/bin/rmdir
+show  /system/bin/sed
+show  /system/bin/sh
+show  /system/bin/sha256sum
+show  /system/bin/sleep
+show  /system/bin/stat
+show  /system/bin/toybox
+show  /system/bin/tr
+show  /system/bin/uname
+show  /system/bin/wc
+fails a tool the steps call is not in /system/bin: the one missing from what it showed; the door and the boot entry need none, they run on the base's busybox
+do    toybox --version
+capture TOYBOX
+do    getenforce
+capture SELINUX
+do    case $(uname -m) in aarch64) echo aarch64 ;; armv7l|armv8l) echo armv7h ;; x86_64) echo x86_64 ;; *) uname -m ;; esac
+capture ARCH
+do    [ -f {SRC}/{ARCH}/pacman ] && echo there
+show  there
+fails this release holds no programs for this phone's processor, {ARCH}: its base programs are built for one processor each
+@relsums
+
+== 2. The base, by pacman
+@root
+do    mkdir {ROOT}/var
+undo  [ ! -d {ROOT}/var ] || rmdir {ROOT}/var
+do    mkdir {ROOT}/var/lib
+undo  [ ! -d {ROOT}/var/lib ] || rmdir {ROOT}/var/lib
+do    mkdir {ROOT}/var/lib/pacman
+undo  [ ! -d {ROOT}/var/lib/pacman ] || rmdir {ROOT}/var/lib/pacman
+do    mkdir {ROOT}/var/cache
+undo  [ ! -d {ROOT}/var/cache ] || rmdir {ROOT}/var/cache
+do    mkdir {ROOT}/var/cache/pacman
+undo  [ ! -d {ROOT}/var/cache/pacman ] || rmdir {ROOT}/var/cache/pacman
+do    mkdir {ROOT}/var/cache/pacman/pkg
+undo  [ ! -d {ROOT}/var/cache/pacman/pkg ] || rmdir {ROOT}/var/cache/pacman/pkg
+do    mkdir {ROOT}/var/log
+undo  [ ! -d {ROOT}/var/log ] || rmdir {ROOT}/var/log
+do    cp {SRC}/{ARCH}/bootstrap.conf {ROOT}/var/lib/pacman/bootstrap.conf
+undo  rm -f {ROOT}/etc/passwd
+undo  rm -f {ROOT}/etc/group
+undo  [ ! -d {ROOT}/etc ] || rmdir {ROOT}/etc
+undo  rm -f {ROOT}/var/lib/pacman/local/ALPM_DB_VERSION
+undo  [ ! -d {ROOT}/var/lib/pacman/local ] || rmdir {ROOT}/var/lib/pacman/local
+undo  rm -f {ROOT}/var/log/pacman.log
+undo  rm -f {ROOT}/var/lib/pacman/bootstrap.conf
+@bootstrap
+do    {SRC}/{ARCH}/pacman --config {ROOT}/var/lib/pacman/bootstrap.conf -Qq
+show  andrux
+show  busybox
+show  filesystem
+show  openssh
+show  pacman
+fails the base's five packages are not all in pacman's database
+do    {SRC}/{ARCH}/pacman --config {ROOT}/var/lib/pacman/bootstrap.conf -Qkq
+fails a file of the base's packages is missing: the one it named
+@tablepass
+do    cat {ROOT}/etc/passwd
+show  root:x:0:0::{ROOT}/root:
+show  bin:x:2:2::{ROOT}/home/bin:
+show  system:x:1000:1000::{ROOT}/home/system:
+show  shell:x:2000:2000::{ROOT}/home/shell:
+show  alpm:x:9990:3003::/:
+fails Android's own names and numbers for root, bin, system and shell are not AOSP's on this phone, or pacman's user alpm is not as its package adds it
+do    cat {ROOT}/etc/group
+show  root:x:0:
+show  bin:x:2:
+show  system:x:1000:
+show  shell:x:2000:
+show  inet:x:3003:bin,system,shell
+fails Android's own groups for root, bin, system, shell and inet are not AOSP's on this phone
+do    {ROOT}/usr/bin/ssh-keygen -A > /dev/null
+undo  rm -f {ROOT}/etc/ssh/sshd_config.d/50-android-environ.conf
+undo  rm -f {ROOT}/etc/ssh/ssh_host_rsa_key
+undo  rm -f {ROOT}/etc/ssh/ssh_host_rsa_key.pub
+undo  rm -f {ROOT}/etc/ssh/ssh_host_ecdsa_key
+undo  rm -f {ROOT}/etc/ssh/ssh_host_ecdsa_key.pub
+undo  rm -f {ROOT}/etc/ssh/ssh_host_ed25519_key
+undo  rm -f {ROOT}/etc/ssh/ssh_host_ed25519_key.pub
+undo  rm -f {ROOT}/etc/ssh/ssh_host_mldsa44_ed25519_key
+undo  rm -f {ROOT}/etc/ssh/ssh_host_mldsa44_ed25519_key.pub
+fails sshd's host keys could not be made
+do    for k in {ROOT}/etc/ssh/ssh_host_*_key.pub; do read -r ty key rest < $k && echo "127.0.0.1 $ty $key"; done > {ROOT}/etc/ssh/ssh_known_hosts
+undo  rm -f {ROOT}/etc/ssh/ssh_known_hosts
+do    chmod 644 {ROOT}/etc/ssh/ssh_known_hosts
+do    wc -l < {ROOT}/etc/ssh/ssh_known_hosts
+show  4
+fails this phone's own host keys are not all in etc/ssh/ssh_known_hosts, so su would ask about them
+
+== 3. The door, from this root shell
+do    {ROOT}/usr/sbin/enter --guide -c 'id -u'
+capture GUIDE
+do    {ROOT}/usr/sbin/enter root -c 'id -u'
+show  0
+fails the door could not enter root's own session
+do    {ROOT}/usr/sbin/enter -c 'id -u'
+undo  [ ! -d {ROOT}/home/bin ] || rmdir {ROOT}/home/bin
+show  2
+fails the door could not enter a session of the default user, bin
+partial
+do    stat -c '%a %u %g %C %F %n' {ROOT}/home/bin
+show  700 2 2 u:object_r:media_rw_data_file:s0 directory {ROOT}/home/bin
+fails the default user's home, made by the door at its first entry, is not as the table's line home/* has it
+
+== 4. The base read back
+@read
+
+== The way back
+back  ! grep -q ' {ROOT}[ /]' /proc/self/mountinfo && echo nothing mounted in it
+show  nothing mounted in it

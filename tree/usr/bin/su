@@ -1,0 +1,183 @@
+#!/data/andrux/usr/bin/busybox sh
+# su: another user's shell, or one command as that user, as on Linux.
+#
+#   su [-] [USER] [-c COMMAND ...]
+#
+#   USER             a name, or a number a line of etc/passwd holds; root
+#                    without it
+#   -, -l, --login   the session starts in the user's home; without it, in
+#                    the folder su was typed in, when the user may enter it,
+#                    else in its home
+#   -c COMMAND ...   every word after it is one command, run by the user's
+#                    shell; the exit code is the command's
+#   --guide          the line su would run, printed; nothing runs
+#
+# The session is the door's, usr/sbin/enter: a view of its own, its
+# environment built whole with nothing of the caller's in it but the
+# terminal's kind, and the shell the user's configuration names.
+#
+# Typed by root, su enters the door itself, which root alone may run. Typed
+# by any other user, it goes through sshd on this phone, ssh USER@127.0.0.1
+# with the caller's own key, which USER's ~/.ssh/authorized_keys must hold, as
+# a password on Linux: sshd checks it and drops to USER itself, so no root
+# code of andrux's runs. With -, sshd's own login shell in the home; without
+# it, the folder su was typed in when it is the same folder there, by its
+# device and inode, else the home. sshd must be running: when nothing listens
+# on port 22, su says so and how root starts it.
+#
+# Its own refusals end with 125, as Linux's su's; through ssh the exit code is
+# the command's, or ssh's own 255.
+unset LD_PRELOAD LD_LIBRARY_PATH
+set -u
+NL='
+'
+put() { printf '%s\n' "$1"; }
+say() { put "$*" >&2; }
+die() { say "su: $*"; exit 125; }
+
+# This file's own place gives the system's root: <root>/usr/bin/<this file>.
+case $0 in
+*/*) self=$(cd "${0%/*}" 2>/dev/null && pwd -P)/${0##*/} ;;
+*) self=$(pwd -P)/$0 ;;
+esac
+case $self in
+*/usr/bin/"${self##*/}") ;;
+*) die "this file is not in a system's usr/bin, $self; nothing was run" ;;
+esac
+R=${self%/usr/bin/*}
+# every tool of its own the base's busybox, static, by its full path
+BB=$R/usr/bin/busybox
+
+usage() {
+	put "su: another user's shell, or one command as that user."
+	put ""
+	put "usage: su [--guide] [-] [USER] [-c COMMAND ...]"
+	put ""
+	put "  USER          a name, or a number a line of $R/etc/passwd holds;"
+	put "                root without it"
+	put "  -, -l         the session starts in the user's home; without it, in"
+	put "                this folder when the user may enter it"
+	put "  -c COMMAND    every word after it is one command, by the user's shell"
+	put "  --guide       the line su would run, and nothing runs"
+	put "  -h, --help    this"
+	put ""
+	put "Typed by root, su enters the door, $R/usr/sbin/enter."
+	put "Typed by another user, it goes through sshd: ssh USER@127.0.0.1 with your"
+	put "key, which USER's ~/.ssh/authorized_keys must hold."
+}
+
+# Words as a line needs them: a word with any character but the plain ones
+# in single quotes.
+quoted() {
+	qo=
+	for qw in "$@"; do
+		case $qw in
+		'' | *[!A-Za-z0-9._/@:=,+-]*)
+			qe=
+			qr=$qw
+			while :; do
+				case $qr in
+				*\'*)
+					qe="$qe${qr%%\'*}'\\''"
+					qr=${qr#*\'} ;;
+				*)
+					qe="$qe$qr"
+					break ;;
+				esac
+			done
+			qw="'$qe'" ;;
+		esac
+		qo="$qo${qo:+ }$qw"
+	done
+	put "$qo"
+}
+
+guide=0
+login=0
+user=
+hasc=0
+cmd=
+while [ $# -gt 0 ]; do
+	case $1 in
+	-h|--help) usage; exit 0 ;;
+	--guide) guide=1 ;;
+	-|-l|--login) login=1 ;;
+	-c|--command)
+		shift
+		[ $# -gt 0 ] || die "-c needs a command after it; nothing was run"
+		hasc=1
+		cmd="$*"
+		break ;;
+	-*) die "no word '$1' here: su -h shows them; nothing was run" ;;
+	*)
+		[ -z "$user" ] || die "one user at a time, and both '$user' and '$1' were named; nothing was run"
+		user=$1 ;;
+	esac
+	shift
+done
+[ -n "$user" ] || user=root
+case $user in ''|.*|-*|*[!A-Za-z0-9._-]*) die "'$user' is no plain name or number of a user; nothing was run" ;; esac
+case $user in 0?*|[0-9]*[!0-9]*) die "'$user' is no user's number as su takes one, digits alone with no zero in front; nothing was run" ;; esac
+
+# Who calls: the real number of this shell's Uid line.
+me=
+while read -r k v rest; do
+	if [ "$k" = Uid: ]; then me=$v; break; fi
+done < /proc/self/status
+here=${PWD-}
+case $here in /*) ;; *) here=$(pwd -P 2>/dev/null) ;; esac
+[ "$login" = 0 ] || here=
+
+# Root: the door itself, which reads the folder's device and inode here.
+if [ "$me" = 0 ]; then
+	set -- "$user"
+	[ -z "$here" ] || set -- --dir "$here" "$@"
+	[ "$hasc" = 0 ] || set -- "$@" -c "$cmd"
+	if [ "$guide" = 1 ]; then
+		quoted "$R/usr/sbin/enter" "$@"
+		exit 0
+	fi
+	exec "$R/usr/sbin/enter" "$@"
+	die "the door could not be started, $R/usr/sbin/enter"
+fi
+
+# Any other user: through sshd on this phone, with the caller's own key.
+ssh=$R/usr/bin/ssh
+[ -f "$ssh" ] && [ -x "$ssh" ] || die "as uid ${me:-unknown}, su reaches another user through ssh, and $ssh is not there; nothing was run"
+# sshd listens on port 22, 0016, state 0A, in either table of the kernel's.
+listening=0
+for t in /proc/net/tcp /proc/net/tcp6; do
+	[ -r "$t" ] || continue
+	while read -r sl local rem st rest; do
+		case $local:$st in *:0016:0A) listening=1; break ;; esac
+	done < "$t"
+	[ "$listening" = 0 ] || break
+done
+if [ "$listening" = 0 ] && [ "$guide" = 0 ]; then
+	die "as uid ${me:-unknown}, su goes through sshd, and nothing listens on port 22: root starts it with $R/usr/sbin/enter root -c $R/usr/lib/andrux/sshd-start; nothing was run"
+fi
+# The remote line, read by the user's own shell, whatever it is: the base's
+# busybox sh keeps the folder when it is the same folder there, by its device and inode,
+# else the home sshd starts in, then hands over to the user's shell, with the
+# command when there is one. With - or no folder of its own, sshd's own login
+# shell, or the command as the user's shell takes it.
+keep=
+if [ -n "$here" ]; then
+	dirid=$("$BB" stat -c %d:%i -- "$here" 2>/dev/null)
+	[ -z "$dirid" ] || keep="if cd -- $(quoted "$here") 2>/dev/null && [ \"\$($BB stat -c %d:%i .)\" = $dirid ]; then :; else cd; fi; "
+fi
+if [ -n "$keep" ] && [ "$hasc" = 1 ]; then
+	set -- "$user@127.0.0.1" "exec $BB sh -c $(quoted "$keep"'exec "$SHELL" -c "$1"') su $(quoted "$cmd")"
+elif [ -n "$keep" ]; then
+	set -- -t "$user@127.0.0.1" "exec $BB sh -c $(quoted "$keep"'exec "$SHELL" -i')"
+elif [ "$hasc" = 1 ]; then
+	set -- "$user@127.0.0.1" "$cmd"
+else
+	set -- -t "$user@127.0.0.1"
+fi
+if [ "$guide" = 1 ]; then
+	quoted "$ssh" "$@"
+	exit 0
+fi
+exec "$ssh" "$@"
+die "ssh could not be started, $ssh"

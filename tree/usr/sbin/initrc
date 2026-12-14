@@ -1,0 +1,167 @@
+#!/data/andrux/usr/bin/busybox sh
+# initrc: dinit, the service manager, started from anything that runs as
+# root: init's own process or a line of an init script, an exploit's payload,
+# a root tool's su in a fully booted phone. It assumes nothing of its caller:
+# no environment, no PATH, no working folder, no view of the mounts, no su.
+#
+# It runs under the base's own busybox, static, so no dynamic linker reads the
+# caller's environment before its first line; it starts itself again with an
+# empty one; it goes on only as root; it enters init's own view of the mounts
+# itself; it checks that its tree can be read, and that its SELinux context may
+# run dinit, and says which is not so and why; with dinit answering already it
+# says so and starts nothing, so a second call, by hand or by a hook, starts
+# dinit again only if it has ended. Then it starts dinit as root in its own
+# session, in its container mode, -o, since Android's init stays the phone's
+# first process, with SERVICE as its first service, boot without one: dinit's
+# own boot starts every service enabled, and a recovery or a minimal mode is
+# only another top service. It does no work of its own past that: what must
+# run once a boot is a service of dinit's.
+#
+# dinit and its services get one umask, the sessions' own,
+# etc/andrux/conf/umask, 022 without it, and one environment, what
+# usr/lib/andrux/environ.sh builds: Android's own variables by name and PATH,
+# and root's HOME, USER, LOGNAME and SHELL.
+#
+# usage: initrc [--guide] [SERVICE]
+#   SERVICE    dinit's first service, boot without one
+#   --guide    what it would start, and nothing runs; any user may start it
+# It ends 0 once dinit answers, 1 when it could not start it, said, 2 when its
+# words are wrong. --in-init and the variable INITRC are its own.
+
+# Its own place, from the path the kernel started it by: the tree's root is
+# the folder above usr/sbin, and busybox is that tree's.
+case $0 in
+/*) self=$0 ;;
+*) echo "[-] initrc: started as '$0', not by its full path: start it as <root>/usr/sbin/initrc; nothing ran" >&2; exit 2 ;;
+esac
+case $self in
+*[!A-Za-z0-9._/-]*) echo "[-] initrc: its path, $self, holds a character a line would have to quote; nothing ran" >&2; exit 2 ;;
+*/usr/sbin/initrc) ;;
+*) echo "[-] initrc: this file is not a system's usr/sbin/initrc, $self; nothing ran" >&2; exit 2 ;;
+esac
+R=${self%/usr/sbin/initrc}
+BB=$R/usr/bin/busybox
+
+# Once, first: the same file started again with nothing of the caller's, its
+# working folder /, which every view holds.
+if [ "${INITRC-}" != clean ]; then
+	cd / 2>/dev/null
+	exec "$BB" env -i INITRC=clean "$BB" sh "$self" "$@"
+	echo "[-] initrc: $BB could not start it again with an empty environment; nothing ran" >&2
+	exit 1
+fi
+cd / || exit 1
+PATH=/system/bin
+export PATH
+say() { printf '%s\n' "$*"; }
+# its SELinux context, read by the shell itself, no tool
+ctx() { c=; { IFS= read -r c < /proc/self/attr/current; } 2>/dev/null; printf '%s' "${c:-unknown}"; }
+die() { printf '[-] initrc: %s\n' "$*" >&2; exit 1; }
+
+mode=run
+ininit=0
+svc=boot
+while [ $# -gt 0 ]; do
+	case $1 in
+	--guide) mode=guide ;;
+	--in-init) ininit=1 ;;
+	-h|--help) say "usage: $self [--guide] [SERVICE]"; say "  SERVICE    dinit's first service, boot without one"; say "  --guide    what it would start, and nothing runs"; exit 0 ;;
+	-*) printf '[-] initrc: no word %s here; %s -h shows them\n' "$1" "$self" >&2; exit 2 ;;
+	*) svc=$1 ;;
+	esac
+	shift
+done
+case $svc in
+''|*[!A-Za-z0-9._@-]*) printf '[-] initrc: %s is no service name; nothing ran\n' "$svc" >&2; exit 2 ;;
+esac
+
+DI=$R/usr/bin/dinit
+CTL=$R/usr/bin/dinitctl
+LOG=$R/var/log/dinit.log
+cmd="$BB setsid $DI -s -o -q -l $LOG -t $svc"
+if [ "$mode" = guide ]; then
+	say "[*] dinit, the service manager, as root, in init's view, its first service $svc:"
+	say "    $cmd"
+	say "[*] initrc: shown, nothing ran"
+	exit 0
+fi
+
+# As root only, read from the kernel, not from a tool.
+me=
+while read -r k v rest; do
+	if [ "$k" = Uid: ]; then me=$v; break; fi
+done < /proc/self/status
+[ "$me" = 0 ] || die "as root only, and this is uid ${me:-unknown}: start it from a root shell; nothing ran"
+
+# Init's own view of the mounts, entered by busybox's nsenter, once it has
+# proven its own path names this same file there.
+vme=$("$BB" readlink /proc/self/ns/mnt 2>/dev/null)
+vinit=$("$BB" readlink /proc/1/ns/mnt 2>/dev/null)
+if [ -z "$vinit" ]; then
+	die "init's view of the mounts can't be read, /proc/1/ns/mnt, in SELinux context $(ctx): a root tool's own domain can, so start it from there; nothing ran"
+fi
+if [ "$vme" != "$vinit" ]; then
+	[ "$ininit" = 0 ] || die "--in-init is its own word, and this shell does not stand in init's view; nothing ran"
+	[ "/proc/1/root$self" -ef "$self" ] || die "$self does not name this file in init's own view, where dinit runs; nothing ran"
+	exec "$BB" nsenter --mount=/proc/1/ns/mnt -- "$BB" sh "$self" --in-init "$svc"
+	die "it could not go on in init's view: $BB nsenter failed; nothing ran"
+fi
+
+# The tree, read: /data not mounted yet, its key not yet in, or a file that
+# can't be read, each said by its cause.
+if ! "$BB" grep -q '^[^ ]* /data ' /proc/mounts; then
+	die "/data is not mounted yet, so the tree $R is not there: start it once Android has mounted /data, at post-fs-data or later; nothing ran"
+fi
+if ! out=$("$BB" cat "$R/usr/lib/andrux/environ.sh" 2>&1 > /dev/null); then
+	case $out in
+	*[Kk]ey*) die "$R can't be read yet, its encryption key is not in: $out; nothing ran" ;;
+	*) die "$R/usr/lib/andrux/environ.sh can't be read: $out; nothing ran" ;;
+	esac
+fi
+[ -x "$DI" ] || die "no service manager here, $DI: as root, $R/usr/bin/pacman -S dinit; nothing ran"
+
+# With dinit answering already, nothing to start.
+if "$CTL" list > /dev/null 2>&1; then
+	say "[+] initrc: dinit runs already: nothing started"
+	exit 0
+fi
+
+# Whether this SELinux context may run dinit at all: its own --version, which
+# starts nothing.
+if ! out=$("$DI" --version 2>&1); then
+	die "dinit can't be run from SELinux context $(ctx): $out; a root tool's own domain can, so start it from there, or give a line of an init script that domain; nothing ran"
+fi
+
+# One umask for dinit and its services, as a session has it.
+um=022
+if [ -r "$R/etc/andrux/conf/umask" ]; then
+	val=
+	read -r val < "$R/etc/andrux/conf/umask"
+	case $val in [0-7][0-7][0-7]|[0-7][0-7][0-7][0-7]) um=$val ;; *) say "[!] $R/etc/andrux/conf/umask holds no umask, '$val': 022 goes in its place" ;; esac
+fi
+umask "$um"
+
+# dinit's one environment, as the door builds a session's; its services
+# inherit it.
+set --
+L=$R/usr/lib/andrux
+E=$R/etc/andrux
+U=0
+. "$L/environ.sh"
+[ -z "$ev_nopath" ] || say "[!] Android's own PATH could not be read: Android's default goes in its place"
+[ -z "$ev_nozygote" ] || say "[!] zygote's environment could not be read, no zygote64 or zygote of init's own or two of one: Android's own variables are left out but PATH"
+set -- "$@" "HOME=$R/root" USER=root LOGNAME=root SHELL=/system/bin/sh
+
+say "[*] dinit, the service manager, as root, in init's view, its first service $svc:"
+say "    $cmd"
+"$BB" env -i "$@" $cmd < /dev/null > /dev/null 2>&1 &
+t=0
+while [ "$t" -lt 10 ]; do
+	"$BB" sleep 0.5
+	if "$CTL" list > /dev/null 2>&1; then
+		say "[+] initrc: dinit runs; its services: $CTL list, its log $LOG"
+		exit 0
+	fi
+	t=$((t + 1))
+done
+die "dinit did not answer within 5 s; its log: $LOG"

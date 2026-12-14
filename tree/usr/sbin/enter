@@ -1,0 +1,856 @@
+#!/data/andrux/usr/bin/busybox sh
+# enter: the door, the one way into this system for every user.
+#
+#   enter                      a login as the default user
+#   enter USER                 a login as USER: a name of etc/passwd, a name
+#                              Android knows, or a number
+#   enter [USER] -c COMMAND    one command, by that user's shell
+#   enter --shell SHELL ...    this entry's shell, in place of the one the
+#                              user's line of etc/passwd names, as su's -s
+#   enter --dir DIR ...        the session starts in DIR, by its full path,
+#                              when the user may enter it and it is the same
+#                              folder as here, by its device and inode, else
+#                              in its home: su's place kept, without a dash
+#
+# Run by root alone, from any root shell: Android's init, an exploit's bare
+# shell, recovery, a terminal's su, an adb shell with su, a root sshd's
+# landing. It assumes nothing of its caller: no environment, no library, no
+# PATH, no working folder, no view of the mounts, no su. Every tool it runs is
+# the base's own busybox, static, by its full path. It holds no terminal
+# multiplexer, no ssh and no server: every entry makes what it needs and
+# keeps nothing running.
+#
+# Its steps, each a line you could type; --guide prints them and runs none:
+#   1. The base's busybox sh takes this file, static, so no dynamic linker
+#      reads the caller's environment; whatever shell was handed it, the
+#      door starts itself again under it with an empty environment, its
+#      working folder /, carrying only the caller's terminal, ssh's own and
+#      the names of etc/andrux/conf/pass.
+#   2. Who calls, read from /proc/self/status by the shell itself: root goes
+#      on, any other caller gets one line.
+#   3. The user, from etc/passwd, else Android's own id: its number, its
+#      name, its home and its shell, under this system's root, which is
+#      found from this file's own place.
+#   4. Into init's own view of the mounts, then a new view split off it, so
+#      every way in gives the same result: busybox's nsenter
+#      --mount=/proc/1/ns/mnt, then its unshare -m --propagation slave, which
+#      sets every mount of the new view to receive only as it makes it.
+#   5. In the new view: it is checked to be a new one, and that no mount of
+#      it is shared, usr/lib/andrux/oneway.sh, so nothing mounted here shows
+#      in any other view; the home is made if this is the user's first entry,
+#      and the user's lines are written if etc/passwd lists it not.
+#   6. The session's environment, built whole by root, usr/lib/andrux/environ.sh:
+#      Android's own variables, each by its name, read from Android; PATH;
+#      the caller's terminal and ssh session; nothing else of the caller's,
+#      of init's or of the root solution's. Then each part of
+#      usr/lib/andrux/view.d/ mounts what it shows, and the drop to the user
+#      by busybox's chpst, the base's own, with the user's groups.
+#   7. As the user: first the drop read back, its numbers and groups from
+#      /proc/self/status against the ones asked, so a drop that kept root or a
+#      group of root's ends the entry; then what root handed on, then
+#      etc/andrux/env/, one file a
+#      variable, then the user's own ~/.config/andrux/env/, handed to the
+#      shell by env -i, so nothing else reaches it; the umask; the
+#      shell its configuration names.
+#
+# Its users, as on Linux: etc/passwd, name:x:number:group:comment:home:shell,
+# and etc/group, name:x:number:members, under the system's root. A user it
+# lists is entered with the group of its line, the groups whose members name
+# it, the home of its line and the shell of its line; any other user Android
+# knows, by Android's own id, with its own group and inet, 3003, the home
+# home/NAME, root's root. A line it can't take is passed over, said, so a bad
+# line never locks the way in. A user Android knows and no line lists gets
+# its lines at that entry, with its home, so etc/passwd lists the users that
+# have homes, as on Linux: NAME:x:NUMBER:GROUP::HOME: in etc/passwd, its own
+# group in etc/group and its name among inet's members, each file written
+# anew under shadow's own lock and renamed over the old, usr/lib/andrux/
+# users.sh; a number Android has no name for is its own name there. Neither
+# file is made by the door: the installer writes both once, from Android's
+# own ids, and a missing one stays missing.
+# What it reads beside, each one value in one file, under etc/andrux/conf/:
+#   user                  the default user's name; bin without it
+#   shell                 the shell of every user whose line of etc/passwd
+#                         names none; Android's sh without
+#   umask                 every session's umask; 022 without it
+#   path                  folders for PATH between andrux's own and Android's,
+#                         one a line
+#   android               names of Android's own variables handed to every
+#                         session beside AOSP's, environ.sh's list; one a line
+#   pass                  names of variables handed on from the caller beside
+#                         TERM, COLORTERM, SSH_TTY, SSH_CONNECTION, SSH_CLIENT
+#   limits/processes      how many processes a user may hold, root, system
+#                         and shell excepted; none without it
+# New homes take their mode and label from the line home/* of the table
+# usr/lib/andrux/layout, root's from its line root; etc/passwd and etc/group,
+# written anew, their owner, mode and label from their lines.
+#
+# Before the drop, root reads nothing that a user other than the base's owner
+# can write: the entering user's own files, its variables and its shell, are
+# read only after it, by that user. The base, this file, its parts and
+# etc/andrux, etc/passwd and etc/group, is root's, unless the table's one
+# value, base, names another user: that user then changes what root runs at
+# every entry. What the drop takes, Android's values, the groups and the
+# ceiling, root reads before any part of view.d mounts, since a part may
+# mount a folder a user owns; after
+# the parts root still runs busybox's env and chpst, and an entry as root, which has no
+# drop, reads etc/andrux/env, its umask and its shell as root. A value that
+# names a folder a user owns, a shell, a PATH folder or a library of env/,
+# hands that user what runs in the sessions that read it, root's among them.
+#
+# Four words are its own, for the lines it starts itself: --in-view, the
+# part that runs as root in the new view; --landed, the part that runs as the
+# user; --has-c, the command taken from ENTER_C; --dir-id DEV:INO, the
+# device and inode of --dir's folder as su read them in the view it was typed
+# in, which the ssh landing hands on, since the door's own view is another. Variables named ENTER_*
+# carry values between those parts and reach no session; ENTER_DOOR=clean
+# marks a part started by the door itself, with the environment it built.
+
+# 1. Once, first: the same file started again by the base's busybox sh, with
+# nothing of the caller's but its terminal, ssh's own and the names of
+# conf/pass, each handed on by name, and the working folder /, which every
+# view holds. Until then only the shell's own words run, so a caller's
+# LD_PRELOAD, PATH or IFS reaches nothing; a path the checks below refuse is
+# not started again, and they say why.
+if [ "${ENTER_DOOR-}" != clean ]; then
+	# unset, the shell splits words as by default, whatever the caller set
+	unset IFS
+	# This file's real place, through a link to it under any name: read by
+	# the base's busybox, which this file's own first line names, static, so
+	# nothing of the caller's reaches it; without it, its folder as the
+	# shell gives it.
+	self=
+	cl_l=
+	{ IFS= read -r cl_l < "$0"; } 2>/dev/null
+	case $cl_l in
+	'#!/'*' sh')
+		cl_b=${cl_l#'#!'}
+		cl_b=${cl_b%' sh'}
+		[ ! -x "$cl_b" ] || self=$("$cl_b" readlink -f "$0" 2>/dev/null) ;;
+	esac
+	if [ -z "$self" ]; then
+		case $0 in
+		*/*) self=$(cd "${0%/*}" 2>/dev/null && pwd -P)/${0##*/} ;;
+		*) self=$(pwd -P)/$0 ;;
+		esac
+	fi
+	case $self in
+	*[!A-Za-z0-9._/-]*) self= ;;
+	/*/usr/sbin/*) ;;
+	*) self= ;;
+	esac
+	if [ -n "$self" ]; then
+		BB=${self%/usr/sbin/*}/usr/bin/busybox
+		cl_n=$#
+		cl_names="TERM COLORTERM SSH_TTY SSH_CONNECTION SSH_CLIENT"
+		cl_f=${self%/usr/sbin/*}/etc/andrux/conf/pass
+		if [ -r "$cl_f" ]; then
+			while read -r cl_d cl_rest || [ -n "$cl_d" ]; do cl_names="$cl_names $cl_d"; done < "$cl_f"
+		fi
+		for cl_name in $cl_names; do
+			case $cl_name in ''|[0-9]*|*[!A-Za-z0-9_]*|ENTER_*|LD_*) continue ;; esac
+			eval "[ -n \"\${$cl_name+x}\" ]" || continue
+			eval "set -- \"\$@\" \"$cl_name=\${$cl_name}\""
+		done
+		# the door's own words go last, behind the program env starts
+		set -- "$@" "$BB" sh "$self"
+		while [ "$cl_n" -gt 0 ]; do
+			cl_a=$1
+			shift
+			set -- "$@" "$cl_a"
+			cl_n=$((cl_n - 1))
+		done
+		cd / 2>/dev/null
+		exec "$BB" env -i ENTER_DOOR=clean "$@"
+		printf '%s\n' "enter: the base's busybox, $BB, could not start the door again with an empty environment; nothing was done" >&2
+		exit 1
+	fi
+fi
+
+set -u
+PATH=/system/bin
+export PATH
+NL='
+'
+CR=$'\r'
+stage=1
+guide=0
+verbose=0
+user=
+hasc=0
+cmd=
+from=
+shell=
+dir=
+dirid=
+
+# Text as it is, by the shell's own printf. Every line of the door's own goes
+# to the error output, so a command's output stays the command's.
+put() { printf '%s\n' "$1"; }
+say() { put "$*" >&2; }
+note() { [ "$verbose" = 0 ] || say "$@"; }
+die() { say "enter: $*"; exit 1; }
+# A line that acts: shown with --verbose and --guide, not run with --guide.
+doit() {
+	note "    $*"
+	[ "$guide" = 1 ] && return 0
+	"$@"
+}
+# A new home's first files, from etc/skel, skel FROM TO: a file copied, a
+# link made again to the same target, a folder made with the same mode and
+# filled the same way, in a subshell of its own; any other kind, a pipe, a
+# socket or a device, passed over and said.
+skel() {
+	for sk_f in "$1"/.[!.]* "$1"/..?* "$1"/*; do
+		[ -e "$sk_f" ] || [ -L "$sk_f" ] || continue
+		sk_t=$2/${sk_f##*/}
+		if [ -L "$sk_f" ]; then
+			sk_l=$("$BB" readlink "$sk_f") && "$BB" ln -s "$sk_l" "$sk_t" ||
+				say "[!] not copied into the new home, a link: $sk_f"
+		elif [ -d "$sk_f" ]; then
+			if "$BB" mkdir -m "$("$BB" stat -c %a "$sk_f")" "$sk_t"; then
+				( skel "$sk_f" "$sk_t" )
+			else
+				say "[!] not copied into the new home, a folder: $sk_f"
+			fi
+		elif [ -f "$sk_f" ]; then
+			"$BB" cp "$sk_f" "$sk_t" || say "[!] not copied into the new home: $sk_f"
+		else
+			say "[!] not copied into the new home, no file, link or folder: $sk_f"
+		fi
+	done
+}
+
+# This file's own place gives the system's root: <root>/usr/sbin/<this file>.
+case $0 in
+*/*) self=$(cd "${0%/*}" 2>/dev/null && pwd -P)/${0##*/} ;;
+*) self=$(pwd -P)/$0 ;;
+esac
+case $self in
+/*) ;;
+*) die "can't tell this file's own folder from $0: start it by its full path; nothing was done" ;;
+esac
+case $self in
+*[!A-Za-z0-9._/-]*) die "this file's path, $self, holds a character a line would have to quote: it belongs in a folder of plain characters; nothing was done" ;;
+esac
+case $self in
+*/usr/sbin/"${self##*/}") ;;
+*) die "this file is not in a system's usr/sbin, $self: it belongs at <root>/usr/sbin/${self##*/}; nothing was done" ;;
+esac
+[ -f "$self" ] && [ -r "$self" ] ||
+	die "this file can't be read back at $self: start it by its path, never on a shell's input; nothing was done"
+R=${self%/usr/sbin/*}
+BB=$R/usr/bin/busybox
+L=$R/usr/lib/andrux
+E=$R/etc/andrux
+CMD=${self##*/}
+
+usage() {
+	say "$CMD: the door into this system, for every user, from any root shell."
+	say ""
+	say "usage: $self [--verbose | --guide] [--shell SHELL] [USER] [-c COMMAND ...]"
+	say ""
+	say "  (nothing)   a login as the default user, the one $E/conf/user"
+	say "              names, bin without it"
+	say "  USER        a login as USER: a name of $R/etc/passwd, a name Android"
+	say "              knows, or a number"
+	say "  -c COMMAND ...  every word after it is one command, run by that user's"
+	say "              shell; the door's own lines go to the error output, and the"
+	say "              exit code is the command's"
+	say "  --shell SHELL  this entry's shell, by its full path, in place of the one"
+	say "              the user's line of etc/passwd names"
+	say "  --dir DIR   the session starts in DIR, by its full path, when the user"
+	say "              may enter it, else in its home"
+	say "  --verbose   each step as it runs"
+	say "  --guide     every line root would run, and nothing runs"
+	say "  -h, --help  this"
+	say ""
+	say "Run by root alone. From a terminal without root: su -c $self"
+	say "A user's home is made on its first entry: $R/home/<name>,"
+	say "root's $R/root."
+}
+
+while [ $# -gt 0 ]; do
+	case $1 in
+	-h|--help) usage; exit 0 ;;
+	--verbose) verbose=1 ;;
+	--guide) guide=1; verbose=1 ;;
+	--in-view)
+		stage=2
+		from=${2-}
+		[ $# -ge 2 ] || die "--in-view is the door's own word and takes a view's name; nothing was done"
+		shift ;;
+	--landed) stage=3 ;;
+	--shell)
+		[ $# -ge 2 ] || die "--shell needs a shell's full path after it; nothing was done"
+		shell=$2
+		case $shell in /*) ;; *) die "--shell takes a full path, and '$shell' is none; nothing was done" ;; esac
+		case $shell in */|*//*|*..*|*[!A-Za-z0-9._/-]*) die "--shell: '$shell' holds a character or a form a line would take apart; nothing was done" ;; esac
+		shift ;;
+	--dir)
+		[ $# -ge 2 ] || die "--dir needs a folder's full path after it; nothing was done"
+		dir=$2
+		case $dir in /*) ;; *) die "--dir takes a full path, and '$dir' is none; nothing was done" ;; esac
+		shift ;;
+	--dir-id)
+		[ $# -ge 2 ] || die "--dir-id is the door's own word and takes a device and an inode; nothing was done"
+		dirid=$2
+		case $dirid in *[!0-9:]*|*:*:*|:*|*:|'') die "--dir-id takes DEV:INO, and '$dirid' is none; nothing was done" ;; *:*) ;; *) die "--dir-id takes DEV:INO, and '$dirid' is none; nothing was done" ;; esac
+		shift ;;
+	--has-c)
+		[ -n "${ENTER_C+x}" ] || die "--has-c is the door's own word, and ENTER_C holds no command; nothing was done"
+		hasc=1
+		cmd=$ENTER_C ;;
+	-c)
+		shift
+		[ $# -gt 0 ] || die "-c needs a command after it; nothing was done"
+		hasc=1
+		cmd="$*"
+		set --
+		break ;;
+	-*) die "no word '$1' here: $self -h shows them; nothing was done" ;;
+	*)
+		[ -z "$user" ] || die "one user at a time, and both '$user' and '$1' were named; nothing was done"
+		user=$1 ;;
+	esac
+	shift
+done
+# A command left in the caller's environment is never read by root unless the
+# door's own word named it; as the user, --landed, it is the part before that
+# hands it over.
+[ "$hasc" = 1 ] || [ "$stage" = 3 ] || unset ENTER_C
+# --dir alone: its folder's device and inode, read here, in the caller's
+# view, before the door leaves it; a folder that can't be read is not kept.
+# --dir-id alone means nothing.
+[ -n "$dir" ] || dirid=
+if [ "$stage" = 1 ] && [ -n "$dir" ] && [ -z "$dirid" ]; then
+	dirid=$("$BB" stat -c %d:%i "$dir" 2>/dev/null) || dirid=
+	case $dirid in [0-9]*:[0-9]*) ;; *) dirid= ;; esac
+	case $dirid in *[!0-9:]*|*:*:*) dirid= ;; esac
+	if [ -z "$dirid" ]; then
+		say "[!] $dir can't be read here: the session starts in its home"
+		dir=
+	fi
+fi
+
+# 2. Who calls: the real number of this shell's Uid line.
+me=
+while read -r k v rest; do
+	if [ "$k" = Uid: ]; then me=$v; break; fi
+done < /proc/self/status
+
+# One value from one file: its first line, or nothing.
+value() {
+	val=
+	[ -f "$1" ] && [ -r "$1" ] || return 1
+	read -r val < "$1" || [ -n "$val" ] || return 1
+	# a file written with carriage returns still holds its value
+	val=${val%"$CR"}
+	[ -n "$val" ]
+}
+# Whether a view's name is one the kernel gives: mnt:[digits].
+view_ok() {
+	case $1 in "mnt:["*"]") ;; *) return 1 ;; esac
+	vd=${1#"mnt:["}
+	vd=${vd%"]"}
+	case $vd in ''|*[!0-9]*) return 1 ;; esac
+	return 0
+}
+# A line of the table usr/lib/andrux/layout, by its path: tu and tgr its
+# owner and group as numbers, tm its mode, tl its label, each empty where the
+# line gives none the door takes; nothing when the table or the line is not
+# there.
+table() {
+	tu=
+	tgr=
+	tm=
+	tl=
+	[ -r "$L/layout" ] || return 1
+	tvals=
+	tfound=0
+	while read -r tp tk to tg tmode tlabel trest; do
+		# a word the table sets itself, by a line that begins with =
+		if [ "$tp" = "=" ]; then tvals="$tvals$tk $to$NL"; continue; fi
+		[ "$tp" = "$1" ] || continue
+		tu=$to
+		tgr=$tg
+		tm=$tmode
+		tl=$tlabel
+		tfound=1
+		break
+	done < "$L/layout"
+	[ "$tfound" = 1 ] || return 1
+	while [ -n "$tvals" ]; do
+		tln=${tvals%%"$NL"*}
+		tvals=${tvals#*"$NL"}
+		[ "$tu" != "${tln%% *}" ] || tu=${tln#* }
+		[ "$tgr" != "${tln%% *}" ] || tgr=${tln#* }
+		[ "$tl" != "${tln%% *}" ] || tl=${tln#* }
+	done
+	case $tu in ''|*[!0-9]*) tu= ;; esac
+	case $tgr in ''|*[!0-9]*) tgr= ;; esac
+	case $tm in ''|*[!0-7]*) tm= ;; esac
+	case $tl in ''|*[!A-Za-z0-9_:.]*) tl= ;; *:*) ;; *) tl= ;; esac
+	return 0
+}
+
+# 3. The user: U its number, G its group, N its name, H its home; PW 1 when
+# etc/passwd lists it, PS the shell of its line; D the default user's name.
+resolve() {
+	[ -r "$L/users.sh" ] || die "$L/users.sh is not there: the users can't be read; nothing was done"
+	. "$L/users.sh"
+	D=bin
+	if value "$E/conf/user"; then D=$val; fi
+	case $D in ''|.*|-*|[0-9]*|*[!A-Za-z0-9._-]*)
+		say "[!] the default user's name in $E/conf/user is no plain name: bin goes in its place"
+		D=bin ;;
+	esac
+	[ -n "$user" ] || user=$D
+	case $user in ''|.*|-*|*[!A-Za-z0-9._-]*) die "'$user' is no plain name or number of a user; nothing was done" ;; esac
+	# A word that begins with a digit is a number, digits alone: Android's id
+	# would read 0x10, 010 or 5k as numbers too, each its own way.
+	case $user in 0?*|[0-9]*[!0-9]*) die "'$user' is no user's number as the door takes one, digits alone with no zero in front; nothing was done" ;; esac
+	PW=0
+	PH=
+	PS=
+	case $user in
+	*[!0-9]*) if pw_find name "$user"; then PW=1; fi ;;
+	*) if pw_find uid "$user"; then PW=1; fi ;;
+	esac
+	if [ "$PW" = 1 ]; then
+		N=$pwn
+		U=$pwu
+		G=$pwg
+		PH=$pwh
+		PS=$pws
+	else
+		case $user in
+		*[!0-9]*)
+			N=$user
+			U=$("$BB" id -u "$N" 2>/dev/null) || U=
+			case $U in ''|*[!0-9]*) die "no user '$N': $R/etc/passwd lists no such name, and Android knows none; nothing was done" ;; esac
+			;;
+		*)
+			U=$user
+			# busybox's id looks up names alone, so the name is asked as that
+			# number, of bionic's own table
+			N=$("$BB" chpst -u ":$U:$U" "$BB" id -un 2>/dev/null) || N=
+			# a number Android has no name for goes by the number itself
+			case $N in ''|.*|-*|*[!A-Za-z0-9._-]*) N=$U ;; esac
+			;;
+		esac
+		G=$U
+	fi
+	if [ -n "$PH" ]; then
+		H=$PH
+	elif [ "$U" = 0 ]; then
+		H=$R/root
+	else
+		H=$R/home/$N
+	fi
+}
+
+# ---------------------------------------------------------------- as the user
+# 7. --landed: the environment's last part, the umask, the home, the shell.
+if [ "$stage" = 3 ]; then
+	[ -n "${ENTER_HOME-}" ] && [ -n "${ENTER_USER-}" ] && [ -n "${ENTER_PATH-}" ] ||
+		die "--landed is the door's own word, and its values are not here; nothing was started"
+	# The drop read back, before anything of the user's runs: a chpst that
+	# kept root, kept a group of root's or left one out
+	# would hand this session other powers than the user's, so it ends here.
+	# ENTER_IDS holds what the drop asked: the number, the group, the groups.
+	if [ "$me" != 0 ] || [ -n "${ENTER_IDS-}" ]; then
+		[ -n "${ENTER_IDS-}" ] || die "--landed as uid $me, with no ids to read the drop back against; nothing was started"
+		set -f
+		set -- $ENTER_IDS
+		set +f
+		iu=${1-}
+		ig=${2-}
+		[ $# -ge 2 ] && shift 2
+		ia=" $* "
+		hu=
+		hg=
+		hs=
+		while read -r k a b c d rest; do
+			case $k in
+			Uid:) hu="$a $b $c $d" ;;
+			Gid:) hg="$a $b $c $d" ;;
+			Groups:) hs="${a-} ${b-} ${c-} ${d-} ${rest-}" ;;
+			esac
+		done < /proc/self/status
+		dropped=1
+		[ "$hu" = "$iu $iu $iu $iu" ] && [ "$hg" = "$ig $ig $ig $ig" ] || dropped=0
+		for x in $hs; do case $ia in *" $x "*) ;; *) dropped=0 ;; esac; done
+		for x in $ia; do case " $hs " in *" $x "*) ;; *) dropped=0 ;; esac; done
+		[ "$dropped" = 1 ] || die "chpst did not drop as the door asked, uid $iu, group $ig, groups$ia; this session holds uid $hu, group $hg, groups $(echo $hs); nothing was started"
+	fi
+	HOME=$ENTER_HOME
+	USER=$ENTER_USER
+	LOGNAME=$ENTER_USER
+	PATH=$ENTER_PATH
+	passed=" ${ENTER_PASSED-} "
+	handed=${ENTER_NAMES-}
+	newhome=${ENTER_NEW-0}
+	dir=${ENTER_DIR-}
+	dirid=${ENTER_DIRID-}
+	[ -z "${ENTER_V-}" ] || verbose=1
+	if [ -n "${ENTER_C+x}" ]; then
+		hasc=1
+		cmd=$ENTER_C
+	fi
+	unset ENTER_HOME ENTER_USER ENTER_PATH ENTER_PASSED ENTER_NAMES ENTER_NEW ENTER_V ENTER_C ENTER_SELF ENTER_DIR ENTER_DIRID ENTER_IDS ENTER_DOOR
+	export HOME USER LOGNAME PATH
+	# What a shell may set by itself, never wanted in a session.
+	unset ENV
+	# The session's environment, whole, by env -i: the names root handed on,
+	# each with its value; the door's own five; then one file a variable, the
+	# system's, then the user's own. Anything else this shell holds stays
+	# here. The door's own five names and
+	# what the caller handed on are no file's to set. Values go to the session
+	# by env's own words, never through a variable of this shell: a name
+	# shell keeps for itself, as HISTSIZE or PPID, would end it here.
+	set --
+	for name in $handed; do
+		case $name in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
+		eval "isset=\${$name+x}; val=\${$name-}"
+		[ -n "$isset" ] || continue
+		set -- "$@" "$name=$val"
+	done
+	set -- "$@" "HOME=$HOME" "USER=$USER" "LOGNAME=$LOGNAME" "PATH=$PATH"
+	for f in "$E/env"/* "$HOME/.config/andrux/env"/*; do
+		[ -f "$f" ] && [ -r "$f" ] || continue
+		name=${f##*/}
+		case $name in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
+		case $name in
+		HOME|USER|LOGNAME|SHELL|PATH|ENTER_*) note "    $f: $name is the door's own to set, passed over"; continue ;;
+		esac
+		case $passed in *" $name "*) continue ;; esac
+		# the file's text as it is, by the shell's own read, less its last line break
+		val=
+		while IFS= read -r ln || [ -n "$ln" ]; do val="$val$ln$NL"; done < "$f"
+		val=${val%"$NL"}
+		set -- "$@" "$name=$val"
+	done
+	um=022
+	if value "$E/conf/umask"; then
+		case $val in [0-7][0-7][0-7]|[0-7][0-7][0-7][0-7]) um=$val ;; *) say "[!] $E/conf/umask holds no umask, '$val': 022 goes in its place" ;; esac
+	fi
+	umask "$um"
+	# The shell: this entry's, --shell; its line's of etc/passwd, as on
+	# Linux, where chsh rewrites that line; every user's; Android's.
+	sh=${ENTER_SHELL-}
+	pwsh=${ENTER_PWSH-}
+	unset ENTER_SHELL ENTER_PWSH
+	if [ -z "$sh" ]; then
+		if [ -n "$pwsh" ]; then
+			sh=$pwsh
+		elif value "$E/conf/shell"; then
+			sh=$val
+		fi
+	fi
+	[ -n "$sh" ] || sh=/system/bin/sh
+	if [ ! -f "$sh" ] || [ ! -x "$sh" ]; then
+		say "[!] the shell $sh is not there or can't be run: Android's own, /system/bin/sh, goes in its place"
+		sh=/system/bin/sh
+	fi
+	SHELL=$sh
+	export SHELL
+	if cd "$HOME" 2>/dev/null; then
+		# A first entry: the new home takes what etc/skel holds, as the user:
+		# files, links and folders alone, each other kind passed over, said,
+		# since cp would wait on a pipe for ever.
+		if [ "$newhome" = 1 ] && [ -d "$R/etc/skel" ]; then
+			skel "$R/etc/skel" "$HOME"
+		fi
+	else
+		say "[!] this session could not enter its home, $HOME: it stays in $PWD"
+	fi
+	# The place su was typed in, kept when the user may enter it and it is
+	# the same folder: in this view the same path can name another.
+	if [ -n "$dir" ]; then
+		if ! cd "$dir" 2>/dev/null; then
+			say "[!] $USER may not enter $dir, or it is not there: the session starts in $PWD"
+		elif [ "$("$BB" stat -c %d:%i . 2>/dev/null)" != "$dirid" ]; then
+			cd "$HOME" 2>/dev/null || cd /
+			say "[!] $dir is another folder in this session's view than where su was typed: it starts in $PWD"
+		fi
+	fi
+	note "[+] in: $USER, home $HOME, shell $SHELL, in $PWD"
+	if [ "$hasc" = 1 ]; then
+		exec "$BB" env -i "$@" "SHELL=$sh" "$sh" -c "$cmd"
+	fi
+	exec "$BB" env -i "$@" "SHELL=$sh" "$sh" -l
+	die "the shell $sh could not be started"
+fi
+
+# ------------------------------------------------------------------- as root
+if [ "$guide" = 0 ] && [ "$me" != 0 ]; then
+	die "it is run by root, and this shell is uid ${me:-unknown}: from a terminal without root, su -c $self; nothing was done"
+fi
+# Root's own work stays tight, whatever the caller's shell was set to: what
+# it makes gets its mode from the table, by a line of its own. A session's
+# umask is another value, set as the user, etc/andrux/conf/umask.
+umask 077
+resolve
+
+# 5 and 6. --in-view: root, in the new view. In --guide the same lines are
+# only shown, from the view the guide was started in.
+in_view() {
+	if [ "$guide" = 0 ]; then
+		# The new view must be a new one: neither init's nor the caller's.
+		vnow=$("$BB" readlink /proc/self/ns/mnt 2>/dev/null)
+		vinit=$("$BB" readlink /proc/1/ns/mnt 2>/dev/null)
+		view_ok "$vnow" && view_ok "$vinit" && view_ok "$from" ||
+			die "this view, init's or the caller's can't be told by name ('$vnow', '$vinit', '$from'): nothing mounted, nothing entered"
+		[ "$vnow" != "$vinit" ] ||
+			die "this shell stands in init's own view, $vinit, not in a new one: nothing mounted, nothing entered"
+		[ "$vnow" != "$from" ] ||
+			die "this shell stands in the view the door was started in, $from, not in a new one: nothing mounted, nothing entered"
+		# The caller's view once more, measured: this part keeps the pid of
+		# the part that started it, so its parent is the door's caller. A
+		# word typed by hand, --in-view with any name, can't stand in for it.
+		vpar=$("$BB" readlink "/proc/$PPID/ns/mnt" 2>/dev/null)
+		view_ok "$vpar" ||
+			die "the view of the shell that started this, pid $PPID, can't be told by name: nothing mounted, nothing entered"
+		[ "$vnow" != "$vpar" ] ||
+			die "this shell stands in the view of the shell that started it, $vpar, not in a new one: nothing mounted, nothing entered"
+		note "[+] 5. a new view, $vnow: neither init's, $vinit, nor the caller's, $from"
+		# the caller's view, held open by the part before, let go
+		exec 9<&-
+		# Its mounts receive only, unshare's slave, checked, and set so by
+		# oneway.sh where one is still shared, before anything is mounted.
+		[ -r "$L/oneway.sh" ] || die "$L/oneway.sh is not there: the new view's mounts can't be set to receive only, so nothing mounted, nothing entered"
+		ow=$(. "$L/oneway.sh" 2>&1)
+		owr=$?
+		if [ "$owr" != 0 ]; then
+			[ -z "$ow" ] || say "$ow"
+			die "the new view could not be cut loose from the others: nothing mounted, nothing entered"
+		fi
+		[ -z "$ow" ] || note "$ow"
+		while IFS= read -r ln; do
+			case $ln in *" shared:"*) die "a mount of the new view is still shared with other views: nothing mounted, nothing entered" ;; esac
+		done < /proc/self/mountinfo
+	else
+		note "[*] 5. in the new view, only when one of its mounts is shared with other views, $L/oneway.sh's line:"
+		note "    $BB mount --make-rslave /"
+	fi
+
+	# The home, on a first entry: its mode and label from the table.
+	newhome=0
+	if [ ! -d "$H" ]; then
+		[ ! -e "$H" ] && [ ! -L "$H" ] || die "$H is there and is no folder: nothing entered"
+		if [ "$U" = 0 ]; then table root; else table 'home/*'; fi
+		note "[*] a first entry: $N's home, $H"
+		doit "$BB" mkdir "$H" || die "the home $H could not be made: nothing entered"
+		if ! doit "$BB" chmod "${tm:-700}" "$H" || ! doit "$BB" chown "$U:$G" "$H" || { [ -n "$tl" ] && ! doit "$BB" setfattr -n security.selinux -v "$tl" "$H"; }; then
+			# left there half made, no later entry would finish it
+			"$BB" rmdir "$H" 2>/dev/null
+			die "the home $H could not be given its mode, its owner or its label, and was taken away again: nothing entered"
+		fi
+		newhome=1
+	fi
+
+	# Its lines in etc/passwd and etc/group, when etc/passwd lists it not:
+	# written with its home, so etc/passwd lists the users that have homes,
+	# as on Linux; a write a lock or a fault stopped is done at its next
+	# entry. This entry's groups are the ones its lines give it either way:
+	# its own and inet.
+	if [ "$PW" = 0 ]; then
+		pa_ok=1
+		table etc/passwd && [ -n "$tu" ] && [ -n "$tgr" ] && [ -n "$tm" ] && [ -n "$tl" ] || pa_ok=0
+		pa_po=$tu:$tgr
+		pa_pm=$tm
+		pa_pl=$tl
+		table etc/group && [ -n "$tu" ] && [ -n "$tgr" ] && [ -n "$tm" ] && [ -n "$tl" ] || pa_ok=0
+		if [ "$pa_ok" = 0 ]; then
+			note "    the table gives etc/passwd or etc/group no owner, mode or label: $N's lines are not written"
+		elif [ "$guide" = 1 ]; then
+			note "    $N's lines, under shadow's locks, $R/etc/passwd.lock and $R/etc/group.lock, each a second name $BB ln makes for a file holding this pid:"
+			note "    $R/etc/group+ written: $R/etc/group's lines, $N:x:$G: unless a line holds the name or the number, $N among the members of 3003, inet"
+			note "    $BB chown $tu:$tgr $R/etc/group+"
+			note "    $BB chmod $tm $R/etc/group+"
+			note "    $BB setfattr -n security.selinux -v $tl $R/etc/group+"
+			note "    $BB mv -f $R/etc/group+ $R/etc/group"
+			note "    $R/etc/passwd+ written: $R/etc/passwd's lines and $N:x:$U:$G::$H:"
+			note "    $BB chown $pa_po $R/etc/passwd+"
+			note "    $BB chmod $pa_pm $R/etc/passwd+"
+			note "    $BB setfattr -n security.selinux -v $pa_pl $R/etc/passwd+"
+			note "    $BB mv -f $R/etc/passwd+ $R/etc/passwd"
+		else
+			pw_add "$N" "$U" "$G" "$H" "$pa_po" "$pa_pm" "$pa_pl" "$tu:$tgr" "$tm" "$tl"
+			pa_rc=$?
+			case $pa_rc in
+			0) note "[+] $N's lines: in $R/etc/passwd and $R/etc/group" ;;
+			2) note "    $N's lines are not written: $pwwhy" ;;
+			*) say "[!] $N's lines are not in $R/etc/passwd and $R/etc/group: $pwwhy; its next entry tries again" ;;
+			esac
+		fi
+	fi
+
+	# 6. The session's environment, built here by root, whole, and with it the
+	# groups and the ceiling, before any part of view.d has mounted anything,
+	# since a part may mount a folder a user owns: what the drop takes is read
+	# before. After the parts root still runs busybox's env and chpst, and an entry as
+	# root, which has no drop, reads etc/andrux/env, its umask and its shell
+	# as root in --landed. Android's own variables by name,
+	# and PATH, usr/lib/andrux/environ.sh; the caller's terminal and ssh
+	# session, and the names of conf/pass; nothing else of the caller's, of
+	# init's or of the root solution's: the user's part hands on these names
+	# alone, by env -i. In --guide none of it is read.
+	set --
+	passed=
+	if [ "$guide" = 0 ]; then
+		[ -r "$L/environ.sh" ] || die "$L/environ.sh is not there: the session's environment can't be built; nothing entered"
+		. "$L/environ.sh"
+		[ -z "$ev_nopath" ] || say "[!] Android's own PATH could not be read: Android's default goes in its place"
+		[ -z "$ev_nozygote" ] || say "[!] zygote's environment could not be read, no zygote64 or zygote of init's own or two of one: Android's own variables are left out but PATH"
+		names="TERM COLORTERM SSH_TTY SSH_CONNECTION SSH_CLIENT"
+		if [ -r "$E/conf/pass" ]; then
+			while read -r d rest || [ -n "$d" ]; do
+				case $d in ''|'#'*) continue ;; esac
+				ev_ok "$d" || continue
+				names="$names $d"
+			done < "$E/conf/pass"
+		fi
+		for name in $names; do
+			# a name handed already, Android's own among them, keeps its value
+			case " $ev_names $passed " in *" $name "*) continue ;; esac
+			eval "isset=\${$name+x}; val=\${$name-}"
+			[ -n "$isset" ] && [ -n "$val" ] || continue
+			set -- "$@" "$name=$val"
+			passed="$passed${passed:+ }$name"
+		done
+		set -- "$@" "ENTER_PATH=$ev_path" "ENTER_NAMES=$ev_names${ev_names:+ }$passed" "ENTER_HOME=$H" "ENTER_USER=$N" "ENTER_SELF=$self" "ENTER_PASSED=$passed" "ENTER_NEW=$newhome"
+		[ "$verbose" = 0 ] || set -- "$@" "ENTER_V=1"
+		[ "$hasc" = 0 ] || set -- "$@" "ENTER_C=$cmd"
+		[ -z "$shell" ] || set -- "$@" "ENTER_SHELL=$shell"
+		[ -z "$dir" ] || set -- "$@" "ENTER_DIR=$dir" "ENTER_DIRID=$dirid"
+		[ -z "$PS" ] || set -- "$@" "ENTER_PWSH=$PS"
+	fi
+	# The groups: the group of its line, and for a user of etc/passwd each
+	# group of etc/group whose members name it; for any other user, inet.
+	gl=$G
+	if [ "$PW" = 1 ]; then
+		gr_of "$N" "$G"
+		for d in $grs; do gl="$gl $d"; done
+	else
+		gl="$gl 3003"
+	fi
+	# The ceiling on the user's processes, every user's; root, system and
+	# shell, whose numbers hold Android's own processes, take none.
+	lim=
+	case $U in
+	0|1000|2000) ;;
+	*) if value "$E/conf/limits/processes"; then lim=$val; fi ;;
+	esac
+	case $lim in *[!0-9]*) say "[!] the ceiling on $N's processes, '$lim', is no number: none is set"; lim= ;; esac
+
+	# What each part of view.d shows, in the parts' own order.
+	viewbad=0
+	for part in "$L/view.d"/*.sh; do
+		[ -f "$part" ] && [ -r "$part" ] || continue
+		note "[*] the view's part ${part##*/}"
+		po=$(. "$part" 2>&1)
+		pr=$?
+		if [ "$pr" != 0 ]; then
+			[ -z "$po" ] || say "$po"
+			say "[!] the view's part ${part##*/} ended with $pr: what it shows is missing or half there"
+			viewbad=1
+		else
+			[ -z "$po" ] || note "$po"
+			# what a part could not show is said, since it needs the user
+			if [ "$verbose" = 0 ]; then
+				prest=$po
+				while [ -n "$prest" ]; do
+					pln=${prest%%"$NL"*}
+					case $prest in *"$NL"*) prest=${prest#*"$NL"} ;; *) prest= ;; esac
+					case $pln in "    not shown"*) say "[!] ${pln#    }" ;; esac
+				done
+			fi
+		fi
+	done
+	if [ "$viewbad" = 1 ] && [ "$hasc" = 1 ]; then
+		die "the command was not run in a view that is half made"
+	fi
+
+	# A normal process: the kernel may pick it when memory runs out, as any
+	# other, whatever the caller was set to.
+	if [ "$guide" = 0 ]; then
+		echo 0 > /proc/self/oom_score_adj 2>/dev/null || note "    /proc/self/oom_score_adj could not be set to 0"
+	else
+		note "    echo 0 > /proc/self/oom_score_adj"
+	fi
+	if [ -n "$lim" ] && [ "$U" != 0 ]; then
+		note "    the ceiling on $N's processes: $lim"
+		if [ "$guide" = 0 ]; then
+			ulimit -u "$lim" 2>/dev/null || say "[!] the ceiling on $N's processes could not be set"
+		fi
+	fi
+
+	# The drop. Root needs none; any other user is entered by busybox's chpst,
+	# the base's own, static, with its group, and its groups from its file or,
+	# without one, inet: -u with a leading colon takes numbers alone, looked up
+	# nowhere, the group first and every group after it, as runit's chpst
+	# takes them; busybox's learnt the list by patch 0018, offered upstream.
+	# No root solution's su
+	# is needed, so any root shell enters any user. The line chpst runs is
+	# fixed: every value travels by name.
+	cu=:$U
+	for d in $gl; do cu=$cu:$d; done
+	if [ "$U" = 0 ]; then
+		note "[*] 6. in, as root: no drop"
+		note "    $BB env -i <the environment> ENTER_DOOR=clean $BB sh $self --landed"
+		[ "$guide" = 1 ] && return 0
+		exec "$BB" env -i "$@" ENTER_DOOR=clean "$BB" sh "$self" --landed
+		die "the entry could not be started: $BB is missing"
+	fi
+	note "[*] 6. in, as $N, uid $U: the drop, by busybox's chpst"
+	note "    $BB env -i <the environment> ENTER_DOOR=clean $BB chpst -u $cu $BB sh $self --landed"
+	[ "$guide" = 1 ] && return 0
+	exec "$BB" env -i "$@" "ENTER_IDS=$U $G $gl" ENTER_DOOR=clean "$BB" chpst -u "$cu" "$BB" sh "$self" --landed
+	die "the entry could not be started: $BB is missing"
+}
+
+if [ "$stage" = 2 ]; then
+	[ "$me" = 0 ] || die "--in-view is the door's own word, for root: this shell is uid ${me:-unknown}; nothing was done"
+	in_view
+	exit 1
+fi
+
+# 4. From any root shell: init's own view, then a new one split off it.
+note "[*] 3. the user: $N, uid $U, home $H"
+[ -z "$dir" ] || note "    the session starts in $dir, when $N may enter it and it is the same folder, ${dirid:-unread}"
+if [ "$guide" = 0 ]; then
+	# This file must be this same file in init's view, where it goes on.
+	[ "/proc/1/root$self" -ef "$self" ] ||
+		die "this file's path, $self, does not name it in init's own view, where the door goes on: nothing was done"
+	vme=$("$BB" readlink /proc/self/ns/mnt 2>/dev/null)
+	view_ok "$vme" || die "this shell's own view of the mounts can't be told by name: nothing was done"
+else
+	vme='<this view>'
+fi
+set -- --in-view "$vme"
+[ "$verbose" = 0 ] || [ "$guide" = 1 ] || set -- "$@" --verbose
+if [ "$hasc" = 1 ]; then
+	ENTER_C=$cmd
+	export ENTER_C
+	set -- "$@" --has-c
+fi
+[ -z "$shell" ] || set -- "$@" --shell "$shell"
+[ -z "$dir" ] || set -- "$@" --dir "$dir" --dir-id "$dirid"
+set -- "$@" "$user"
+note "[*] 4. into init's own view, and a new view split off it"
+note "    $BB nsenter --mount=/proc/1/ns/mnt -- $BB unshare -m --propagation slave $BB sh $self $*"
+[ "$hasc" = 0 ] || note "    ENTER_C holds the command: $cmd"
+if [ "$guide" = 1 ]; then
+	in_view
+	say "[*] guide: nothing was run"
+	exit 0
+fi
+# The caller's view held open on 9 until the new view's checks are done: a
+# view whose last process leaves is freed, and the kernel may give its number
+# to the next new view, as it did on the a53 on 2026-12-14 when the door ran
+# alone in a view an unshare had made, so the new view looked like the
+# caller's by its name.
+[ ! -r /proc/self/ns/mnt ] || exec 9< /proc/self/ns/mnt
+exec "$BB" nsenter --mount=/proc/1/ns/mnt -- "$BB" unshare -m --propagation slave "$BB" sh "$self" "$@"
+die "the entry could not be started: $BB is missing"

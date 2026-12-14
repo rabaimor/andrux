@@ -1,0 +1,30 @@
+#!/data/andrux/usr/bin/busybox sh
+# tmpfiles-boot: what dinit's service tmpfiles-setup runs at every start of
+# boot, as Arch runs systemd-tmpfiles at boot: tmpfiles --create --remove over
+# the rules of usr/lib/tmpfiles.d and etc/tmpfiles.d, and --boot with them,
+# the rules marked ! that must run once a boot, only when the kernel's boot id
+# differs from the one saved in var/lib/tmpfiles-boot/boot-id, this program's
+# own state, as Linux keeps a program's in var/lib/<program>; then it saves it. So
+# dinit starting again in the same boot, after a crash or by hand, never
+# empties /data/andrux/tmp under running programs.
+case $0 in
+*/usr/lib/andrux/tmpfiles-boot) R=${0%/usr/lib/andrux/tmpfiles-boot} ;;
+*) echo "tmpfiles-boot: not started as <root>/usr/lib/andrux/tmpfiles-boot, but as $0" >&2; exit 2 ;;
+esac
+BB=$R/usr/bin/busybox
+T=
+for t in "$R/usr/bin/tmpfiles" "$R/usr/sbin/tmpfiles"; do [ -x "$t" ] && { T=$t; break; }; done
+[ -n "$T" ] || { echo "tmpfiles-boot: no tmpfiles in $R/usr/bin or usr/sbin: nothing done" >&2; exit 1; }
+S=$R/var/lib/tmpfiles-boot/boot-id
+now=
+read -r now < /proc/sys/kernel/random/boot_id
+was=
+[ ! -r "$S" ] || read -r was < "$S"
+if [ -n "$now" ] && [ "$now" != "$was" ]; then
+	echo "tmpfiles-boot: a new boot, $now: its rules with --boot"
+	"$T" --create --remove --boot || exit 1
+	"$BB" mkdir -p "${S%/*}" && printf '%s\n' "$now" > "$S.new" && "$BB" mv -f "$S.new" "$S" || exit 1
+else
+	echo "tmpfiles-boot: the same boot, $now: its rules without --boot"
+	"$T" --create --remove || exit 1
+fi

@@ -1,0 +1,773 @@
+#!/system/bin/sh
+# install: andrux put on this phone at @ROOT@, from scratch, as root,
+# from any root shell: an adb shell's su, a terminal app's su, a root
+# solution's own shell. Android's own sh and /system/bin alone; nothing of
+# any app's.
+#
+# The release is this file with its tree beside it, tree/, both pushed to
+# the phone, as by adb from a computer:
+#   adb -s <serial> push install tree /data/local/tmp/andrux-release/
+# then, in a root shell on the phone:
+#   sh /data/local/tmp/andrux-release/install --walk
+#
+# Its steps are one list, each step one command with what it must show and
+# the undo that takes it back; each step shows its full command as it runs.
+# Before any step it reads who runs it, and goes on only as root, in init's
+# own view of the mounts, which it enters itself, so every way in gives the
+# same result; a shell that can't is refused whole, before any step.
+#
+# usage: sh install [--walk | --guide] [--undo [--keep [PATH]] | --restore [PATH]]
+#   (nothing)  each step shown, then run; it stops only at a step that shows
+#              anything else than it must, or ends with another code, and
+#              then offers its way back
+#   --walk     each step shown; Enter runs it, b takes back the steps done,
+#              q stops there
+#   --guide    each step shown, Enter shows the next, and nothing runs; the
+#              one mode any user may start
+#   --undo     the way back from whatever a run of this installer left,
+#              whole or cut short: first a read that the tree holds nothing
+#              it never makes, so nothing in use is taken; then each path it
+#              makes taken away, the last made first; with --walk, Enter
+#              before each line; with --guide, the lines shown alone
+#   --keep     with --undo: every path that neither this installer nor
+#              pacman nor a package brought, the users' data, is first moved
+#              by rename into a mirror of the tree at PATH, without one the
+#              root's own path and .data, @ROOT@.data, with its owner, mode and label; the packages'
+#              config files changed by hand, etc/passwd, etc/group and the ssh
+#              host keys are kept there as copies; then the rest is taken
+#              away. It refuses while anything runs from the tree or is
+#              mounted in it.
+#   --restore  the users' data of a --keep moved back from PATH,
+#              @ROOT@.data without one, each path to its place, the
+#              host keys and the users' lines of etc/passwd and etc/group with
+#              it; with no andrux on the phone, a clean install first. A path
+#              the install already holds stays in PATH, said, and so does
+#              PATH while anything is left in it.
+#   -h, --help this
+# It ends with 0 once every step showed what it must, or once --undo left
+# nothing of it; 1 when it stopped, said; 2 when it refused before any step.
+#
+# The list below is made from installer/install.tmpl by installer/lines.py
+# script, in andrux's own repository, and is never edited here by hand:
+#@made
+unset LD_PRELOAD LD_LIBRARY_PATH
+# A shell's own IFS, whatever its caller set, so every unquoted word below
+# splits as written: unset, it is space, tab and line break.
+unset IFS
+case ${KSH_VERSION-} in
+*MIRBSD*) unset ANDRUX_SH ;;
+*)
+	if [ -z "${ANDRUX_SH-}" ]; then
+		ANDRUX_SH=1
+		export ANDRUX_SH
+		exec /system/bin/sh "$0" "$@"
+	fi
+	unset ANDRUX_SH ;;
+esac
+set -u
+PATH=/system/bin
+export PATH
+umask 022
+NL='
+'
+#@total
+# the base's packages, the release's, from lines.py's PKGS
+#@base
+put() { if [ -n "${KSH_VERSION:-}" ]; then print -r -- "$1"; else printf '%s\n' "$1"; fi; }
+putn() { if [ -n "${KSH_VERSION:-}" ]; then print -rn -- "$1"; else printf '%s' "$1"; fi; }
+say() { put "$*"; }
+refuse() { put "[-] andrux-install: $*; nothing was done" >&2; exit 2; }
+
+usage() {
+	say "install: andrux put on this phone at @ROOT@, from scratch, as root."
+	say ""
+	say "usage: sh $0 [--walk | --guide] [--undo [--keep [PATH]] | --restore [PATH]]"
+	say "  (nothing)  each step shown, then run; it stops only at a step that"
+	say "             shows anything else than it must, and offers its way back"
+	say "  --walk     each step shown; Enter runs it, b takes back the steps done,"
+	say "             q stops there"
+	say "  --guide    each step shown, Enter shows the next, and nothing runs"
+	say "  --undo     the way back from whatever a run of it left, once a read"
+	say "             shows the tree holds nothing it never makes"
+	say "  --keep     with --undo: the users' data, what no install brought, moved"
+	say "             aside first into PATH, the root and .data without one: @ROOT@.data"
+	say "  --restore  the users' data of a --keep moved back from PATH; with no"
+	say "             andrux here, a clean install first; skipped paths said"
+	say "  -h, --help this"
+}
+
+mode=run
+undo=0
+renew=
+# the root, and the users' data kept beside it, its path and .data unless named
+R=@ROOT@
+KEEP=$R.data
+ininit=0
+while [ $# -gt 0 ]; do
+	case $1 in
+	--walk|--guide) [ "$mode" = run ] || refuse "one of --walk and --guide at a time"; mode=${1#--} ;;
+	--undo) undo=1 ;;
+	--keep|--restore)
+		[ -z "$renew" ] || refuse "one of --keep and --restore at a time"
+		renew=${1#--}
+		case ${2-} in /*) KEEP=$2; shift ;; esac ;;
+	--in-init) ininit=1 ;;
+	-h|--help) usage; exit 0 ;;
+	*) refuse "no word '$1' here: --walk, --guide, --undo, --keep and --restore are, and -h shows them" ;;
+	esac
+	shift
+done
+
+if [ -n "$renew" ]; then
+	[ "$renew" = restore ] || [ "$undo" = 1 ] || refuse "--keep goes with --undo"
+	[ "$renew" = keep ] || [ "$undo" = 0 ] || refuse "--restore goes without --undo"
+	case $KEEP in
+	"$R"|"$R"/*) refuse "$KEEP is inside the tree" ;;
+	/data/*) ;;
+	*) refuse "$KEEP is not on /data, so nothing could move there by rename" ;;
+	esac
+	case $KEEP in *[!A-Za-z0-9._/-]*|*/|*//*|*..*) refuse "$KEEP holds a character or a form a line would take apart" ;; esac
+	[ "$renew" != restore ] || [ "$mode" = guide ] || [ -d "$KEEP/tree" ] || refuse "no $KEEP/tree, a --keep's, to restore from"
+fi
+
+# Its own place: the release, this file and its tree beside it.
+case $0 in
+*/*) self=$(cd "${0%/*}" 2>/dev/null && pwd -P) && self=$self/${0##*/} || self= ;;
+*) self=$(pwd -P 2>/dev/null) && self=$self/$0 || self= ;;
+esac
+[ -n "$self" ] && [ -f "$self" ] || refuse "it could not find its own file from '$0'"
+case $self in
+*[!A-Za-z0-9._/-]*) refuse "its path, $self, holds a character a line would have to quote: push the release to a plain folder, as /data/local/tmp/andrux-release" ;;
+esac
+# the release: this file's own folder, a folder a processor in it, each the
+# base's packages, pacman and its bootstrap.conf
+SRC=${self%/*}
+[ -f "$SRC/aarch64/pacman" ] || [ -f "$SRC/armv7h/pacman" ] || [ -f "$SRC/x86_64/pacman" ] || refuse "no folder of packages beside it in $SRC: push the release whole, this file and its folders"
+
+# Who runs it: its number, its SELinux context, and whether it stands in
+# init's own view of the mounts, each read by the shell or one tool.
+me=
+while read -r k v rest; do
+	if [ "$k" = Uid: ]; then me=$v; break; fi
+done < /proc/self/status
+ctx=
+{ IFS= read -r ctx < /proc/self/attr/current; } 2>/dev/null
+ctx=${ctx:-unknown}
+vme=$(/system/bin/readlink /proc/self/ns/mnt 2>/dev/null) || vme=
+vinit=$(/system/bin/readlink /proc/1/ns/mnt 2>/dev/null) || vinit=
+inview=no
+[ -n "$vme" ] && [ "$vme" = "$vinit" ] && inview=yes
+if [ "$mode" != guide ]; then
+	[ "$me" = 0 ] || refuse "as root only, and this shell is uid ${me:-unknown} in $ctx: run it from a root shell, as your root solution's su gives one"
+	if [ "$ininit" = 0 ]; then
+		say "[*] this shell: uid 0, SELinux context $ctx, in init's own view of the mounts: $inview"
+		[ -n "$vinit" ] || refuse "this root shell can't read init's view of the mounts, /proc/1/ns/mnt, standing in $ctx, as an app's own domain would; andrux's door enters that view at every entry: run it from your root solution's su"
+		[ "/proc/1/root$self" -ef "$self" ] || refuse "init's own view of the mounts holds no such file at $self, where this one is: push the release to a folder every view shares, as /data/local/tmp"
+		pe=$(/system/bin/nsenter --mount=/proc/1/ns/mnt -- /system/bin/sh -c : 2>&1) || refuse "this root shell can't enter init's view of the mounts, standing in $ctx: nsenter said '$pe'; andrux's door enters that view at every entry: run it from your root solution's su"
+		words=--in-init
+		[ "$mode" = run ] || words="$words --$mode"
+		[ "$undo" = 0 ] || words="$words --undo"
+		[ -z "$renew" ] || words="$words --$renew $KEEP"
+		say "[*] on in init's own view, so every way in gives the same result:"
+		say "    /system/bin/nsenter --mount=/proc/1/ns/mnt -- /system/bin/sh $self $words"
+		exec /system/bin/nsenter --mount=/proc/1/ns/mnt -- /system/bin/sh "$self" $words
+		refuse "it could not go on in init's view: /system/bin/nsenter is missing"
+	fi
+	[ "$inview" = yes ] || refuse "--in-init is its own word, and this shell does not stand in init's own view"
+fi
+cd / || refuse "it could not enter /"
+
+# --restore onto an andrux already here restores alone: the list only read
+restoreonly=0
+if [ "$renew" = restore ] && [ -d "$R/usr/sbin" ]; then restoreonly=1; undo=1; fi
+n=0
+over=
+caps=
+ans=
+eof=0
+back_cmd=
+back_want=
+# the undo lines of the steps done, the last step's first, a line - after
+# each step's; with --undo, every undo line of the list the same way
+done_u=
+all_u=
+
+broken() { put "[-] andrux-install: its own list is broken at step $((n + 1)), at '$1'; nothing more runs" >&2; exit 2; }
+
+# RP: the text $1 with each $2 in it put as $3
+repl() {
+	RP=
+	rs=$1
+	while :; do
+		case $rs in
+		*"$2"*) RP=$RP${rs%%"$2"*}$3; rs=${rs#*"$2"} ;;
+		*) RP=$RP$rs; return 0 ;;
+		esac
+	done
+}
+# F: the text $1 with {SRC} and each capture's word put in
+fill() {
+	repl "$1" '{SRC}' "$SRC"
+	F=$RP
+	for cn in $caps; do
+		eval "cv=\${c_$cn}"
+		repl "$F" "{$cn}" "$cv"
+		F=$RP
+	done
+}
+# each line of $1 shown, indented by $2, four spaces without
+showout() {
+	so=$1
+	ind=${2:-    }
+	while [ -n "$so" ]; do
+		sl=${so%%"$NL"*}
+		case $so in *"$NL"*) so=${so#*"$NL"} ;; *) so= ;; esac
+		put "$ind$sl"
+	done
+}
+# the lines of a way back, each step's ended by a line -, shown without those
+showlines() {
+	so=$1
+	while [ -n "$so" ]; do
+		sl=${so%%"$NL"*}
+		case $so in *"$NL"*) so=${so#*"$NL"} ;; *) so= ;; esac
+		[ "$sl" = - ] || put "      $sl"
+	done
+}
+# the answer in ans; at the input's end eof is 1 and ans empty. An input
+# that is no terminal echoes nothing, so the answer is shown as typed.
+ask() {
+	putn "$1"
+	ans=
+	if IFS= read -r ans || [ -n "$ans" ]; then
+		[ -t 0 ] || put "$ans"
+	else
+		eof=1
+		put ""
+	fi
+}
+# a command as a step runs it: its own Android sh, no input; RO what it
+# printed, error output with it, RC its end
+runit() {
+	RO=$(/system/bin/sh -c "$1" < /dev/null 2>&1; echo ".$?")
+	RC=${RO##*.}
+	RO=${RO%.*}
+}
+
+# k: the way back's read, a command and what it must show; one in a list
+k() {
+	[ -z "$back_cmd" ] || broken "a second read of the way back"
+	fill "$1"
+	back_cmd=$F
+	shift
+	while [ $# -gt 0 ]; do
+		[ "$1" = s ] && [ $# -ge 2 ] || broken "$1"
+		fill "$2"
+		back_want=$back_want$F$NL
+		shift 2
+	done
+}
+backread() {
+	[ -n "$back_cmd" ] || return 0
+	say "[*] the way back's read: $back_cmd"
+	runit "$back_cmd"
+	showout "$RO"
+	[ "$RC" = 0 ] && [ "$RO" = "$back_want" ] && return 0
+	say "[-] it must show this, and ended with $RC:"
+	showout "$back_want"
+	return 1
+}
+
+# p: a part of the list
+p() { [ "$undo" = 1 ] || { say ""; say "== $1"; }; }
+
+# e: a step. Its command, then u an undo, s a line it must show, c the word
+# that keeps what it shows, f what it means when it shows anything else, x
+# that its undo runs on the way back even when it fails, w a word and a text:
+# the step runs only while that word holds that text, else is passed over.
+e() {
+	ed=$1
+	shift
+	eu=
+	es=
+	ec=
+	ef=
+	ex=0
+	ew=
+	et=
+	while [ $# -gt 0 ]; do
+		case $1 in
+		u|s|c|f)
+			[ $# -ge 2 ] || broken "$1"
+			case $1 in u) eu=$eu$2$NL ;; s) es=$es$2$NL ;; c) ec=$2 ;; f) ef=$2 ;; esac
+			shift 2 ;;
+		w) [ $# -ge 3 ] || broken w; ew=$2; et=$3; shift 3 ;;
+		x) ex=1; shift ;;
+		*) broken "$1" ;;
+		esac
+	done
+	n=$((n + 1))
+	if [ "$undo" = 1 ]; then
+		if [ -n "$eu" ]; then fill "$eu"; all_u=$F-$NL$all_u; fi
+		return 0
+	fi
+	fill "$ed"
+	cmd=$F
+	if [ -n "$ew" ] && [ "$mode" != guide ]; then
+		eval "wv=\${c_$ew-}"
+		if [ "$wv" != "$et" ]; then
+			say "[*] step $n of $TOTAL, passed over, since {$ew} is '$wv', not '$et': $cmd"
+			over="$over $n"
+			return 0
+		fi
+	fi
+	say "[*] step $n of $TOTAL: $cmd"
+	if [ "$mode" = guide ]; then
+		[ -z "$ew" ] || say "    it runs only when {$ew} is '$et'"
+		fill "$es"
+		[ -z "$F" ] || { say "    it must show:"; showout "$F" '      '; }
+		if [ -n "$ec" ]; then
+			say "    what it shows is kept as {$ec}"
+			eval "c_$ec=\"<\$ec>\""
+			caps="$caps $ec"
+		fi
+		[ -z "$eu" ] || { fill "$eu"; say "    its undo:"; showout "$F" '      '; }
+		if [ -t 0 ] && [ "$eof" = 0 ]; then ask "    Enter shows the next: "; fi
+		return 0
+	fi
+	if [ "$mode" = walk ]; then
+		ask "    Enter runs it, b takes back the steps done, q stops here: "
+		[ "$eof" = 0 ] || stop "the input ended before step $n ran"
+		case $ans in
+		'') ;;
+		b|B) say "[*] the way back, before step $n ran"; wayback ;;
+		*) stop "stopped before step $n ran, on your word" ;;
+		esac
+	fi
+	runit "$cmd"
+	showout "$RO"
+	good=0
+	if [ -n "$ec" ]; then
+		got=${RO%"$NL"}
+		[ "$RC" = 0 ] && [ -n "$got" ] && good=1
+		eval "c_$ec=\$got"
+		caps="$caps $ec"
+	else
+		fill "$es"
+		[ "$RC" = 0 ] && [ "$RO" = "$F" ] && good=1
+	fi
+	if [ "$good" = 1 ]; then
+		if [ -n "$eu" ]; then fill "$eu"; done_u=$F-$NL$done_u; fi
+		return 0
+	fi
+	if [ -n "$ec" ]; then
+		if [ -n "$got" ]; then
+			say "[-] step $n ended with $RC; it must end with 0"
+		else
+			say "[-] step $n ended with $RC and showed nothing; it must end with 0 and show something"
+		fi
+	else
+		say "[-] step $n ended with $RC; it must end with 0 and show $( [ -n "$F" ] && echo this: || echo nothing)"
+		showout "$F" '      '
+	fi
+	if [ "$ex" = 1 ] && [ -n "$eu" ]; then fill "$eu"; done_u=$F-$NL$done_u; fi
+	stop "${ef:-step $n showed something else than it must}"
+}
+
+# stop WHY: nothing more runs; the way back of the steps done offered
+stop() {
+	say "[-] $1"
+	if [ -z "$done_u" ]; then
+		say "[*] nothing was written: the phone is as it was before step 1"
+		exit 1
+	fi
+	say "[!] Nothing more runs. The way back takes back each step done, the last first:"
+	showlines "$done_u"
+	[ "$eof" = 0 ] || later
+	ask "    Take them back now? y runs them, anything else leaves the phone as it is: "
+	case $ans in y|Y|yes) wayback ;; esac
+	later
+}
+later() {
+	say "[*] left as it is: sh $self --undo takes back what this run left, whenever you want, or the lines above as root, in their order"
+	exit 1
+}
+# one line of a way back, shown and run: it must end with 0 and show nothing
+undoline() {
+	say "[*] $1"
+	if [ "$mode" = guide ]; then return 0; fi
+	if [ "$mode" = walk ]; then
+		ask "    Enter runs it, q stops the way back here: "
+		if [ "$eof" = 1 ] || [ -n "$ans" ]; then
+			say "[-] the way back stopped before this line: sh $self --undo takes back what is left"
+			return 1
+		fi
+	fi
+	runit "$1"
+	showout "$RO"
+	[ "$RC" = 0 ] && [ -z "$RO" ] && return 0
+	say "[-] it ended with $RC${RO:+ and showed what is above}: the way back stops here"
+	return 1
+}
+wayback() {
+	backread || { say "[-] its way back is not this list's while its read shows anything else: nothing was taken back"; exit 1; }
+	wl=$done_u
+	while [ -n "$wl" ]; do
+		ln=${wl%%"$NL"*}
+		wl=${wl#*"$NL"}
+		[ "$ln" != - ] || continue
+		undoline "$ln" || exit 1
+	done
+	say "[+] taken back: the phone is as it was before step 1"
+	exit 1
+}
+
+# --undo: whether the undo line $1 has something to take away now
+guard() {
+	set -f
+	set -- $1
+	set +f
+	case $1 in
+	rmdir) [ -d "$2" ] && [ ! -L "$2" ] ;;
+	rm) if [ "$2" = -f ]; then [ -e "$3" ] || [ -L "$3" ]; else [ -e "$2" ] || [ -L "$2" ]; fi ;;
+	mv) [ -d "$4" ] && [ ! -L "$4" ] && [ ! -e "$5" ] && [ ! -L "$5" ] ;;
+	'[') if [ "$3" = -x ]; then [ -x "$4" ]; else [ -d "$4" ] && [ ! -L "$4" ]; fi ;;
+	*) return 1 ;;
+	esac
+}
+# --undo: every path this installer makes, read from its undo lines; then
+# what is there, which must be none but those; then each line that has
+# something to take away, the last made first
+knownset() {
+	known=' '
+	ul=$all_u
+	set -f
+	while [ -n "$ul" ]; do
+		ln=${ul%%"$NL"*}
+		ul=${ul#*"$NL"}
+		[ "$ln" != - ] || continue
+		set -- $ln
+		case $1 in
+		rmdir) known="$known$2 " ;;
+		rm) if [ "$2" = -f ]; then known="$known$3 "; else known="$known$2 "; fi ;;
+		mv) known="$known$4 $5 " ;;
+		'[')
+			known="$known$4 "
+			# the packages' way back: every path pacman's database holds,
+			# under the root alone, its folders without their last /
+			if [ "${6-}" = '||' ]; then
+				case ${7-} in
+				*/usr/bin/pacman)
+					pr=${7%/usr/bin/pacman}
+					if [ -x "$7" ] && [ -f "$9" ]; then
+						runit "$7 --config $9 -Qlq"
+						[ "$RC" = 0 ] || { showout "$RO"; set +f; say "[-] pacman could not list what the base's packages hold: nothing was taken back"; exit 1; }
+						# one awk pass: a list of thousands, cut a line at a
+						# time in sh, takes minutes
+						known="$known$(put "$RO" | /system/bin/awk -v pr="$pr/" '{ sub(/\/$/, ""); if (index($0 "/", pr) == 1 && $0 "/" != pr) printf "%s ", $0 }')"
+						# and the database's own entry of each package, which
+						# pacman takes away with it
+						runit "$7 --config $9 -Q"
+						[ "$RC" = 0 ] || { showout "$RO"; set +f; say "[-] pacman could not list the base's packages: nothing was taken back"; exit 1; }
+						pl=$RO
+						while [ -n "$pl" ]; do
+							q=${pl%%"$NL"*}
+							case $pl in *"$NL"*) pl=${pl#*"$NL"} ;; *) pl= ;; esac
+							[ -n "$q" ] || continue
+							d=$pr/var/lib/pacman/local/${q% *}-${q#* }
+							known="$known$d $d/desc $d/files $d/mtree $d/install "
+						done
+					fi ;;
+				esac
+			fi ;;
+		*) set +f; broken "$ln" ;;
+		esac
+	done
+	set +f
+}
+# CF: each config file of a package's that was changed by hand, as pacman
+# marks it, a line each; empty without pacman
+cflist() {
+	CF=
+	[ -x "$R/usr/bin/pacman" ] || return 0
+	runit "$R/usr/bin/pacman -Qii"
+	[ "$RC" = 0 ] || { showout "$RO"; say "[-] pacman could not list the packages' config files: nothing was taken"; exit 1; }
+	CF=$(put "$RO" | /system/bin/awk -v r="$R/" '/ \[modified\]$/ { q = $(NF - 1); if (index(q, r) == 1) print q }')
+	[ -z "$CF" ] || CF=$CF$NL
+}
+# SETS: what the known paths and a find's paths make, by one pass of
+# Android's own awk, since a search through the list for each path, in sh,
+# takes minutes once packages are installed. Its input is every known path, a
+# line each, a line of a tab and --, then $2's lines. $1: tops, the known
+# paths whose folder is not known; unknown, the count of $2's paths and of
+# those not known, then the first 12 of them; keep, $2's paths not known
+# whose folder is known or is the tree.
+sets() {
+	SETS=$( { set -f; for q in $known; do put "$q"; done; set +f; put "	--"; putn "${2-}"; } | /system/bin/awk -v m="$1" -v r="$R" '
+		$0 == "\t--" { part = 1; next }
+		part != 1 { if (!($0 in k)) ks[++nk] = $0; k[$0] = 1; next }
+		{ f[++nf] = $0 }
+		END {
+			if (m == "tops") {
+				for (i = 1; i <= nk; i++) { p = ks[i]; sub(/\/[^\/]*$/, "", p); if (!(p in k)) print ks[i] }
+			} else if (m == "unknown") {
+				n = 0; u = ""
+				for (i = 1; i <= nf; i++) if (!(f[i] in k)) { n++; if (n <= 12) u = u f[i] "\n" }
+				print nf " " n; printf "%s", u
+			} else if (m == "keep") {
+				for (i = 1; i <= nf; i++) { q = f[i]; if (q in k) continue; p = q; sub(/\/[^\/]*$/, "", p); if ((p in k) || p == r) print q }
+			}
+		}')
+}
+undoall() {
+	knownset
+	if [ -z "$renew" ]; then
+		cflist
+		if [ -n "$CF" ]; then
+			say "[-] config files of the packages were changed by hand, so the tree is in use; --undo --keep keeps them, or put each package's own back first:"
+			showout "$CF" '      '
+			say "[*] nothing was taken back"
+			exit 1
+		fi
+	fi
+	sets tops
+	tops=$SETS
+	have=
+	for q in $tops; do
+		[ ! -L "$q" ] || { say "[-] $q is a link, which this installer never makes: nothing was taken back"; exit 1; }
+		[ ! -e "$q" ] || have="$have $q"
+	done
+	if [ -z "$have" ]; then
+		say "[+] nothing this installer makes is on this phone: nothing to take back"
+		exit 0
+	fi
+	say "[*] what is there, read whole:"
+	say "    /system/bin/find$have -xdev"
+	runit "/system/bin/find$have -xdev"
+	[ "$RC" = 0 ] || { showout "$RO"; say "[-] find ended with $RC: nothing was taken back"; exit 1; }
+	sets unknown "$RO"
+	set -- ${SETS%%"$NL"*}
+	np=$1
+	nu=$2
+	unk=
+	case $SETS in *"$NL"*) unk=${SETS#*"$NL"}$NL ;; esac
+	if [ "$nu" != 0 ]; then
+		say "[-] $nu of the $np paths there are none this installer makes, so the tree is in use, or not its own:"
+		showout "$unk" '      '
+		say "[*] nothing was taken back"
+		exit 1
+	fi
+	say "[*] $np paths there, each one this installer makes"
+	backread || { say "[-] its way back is not this list's while its read shows anything else: nothing was taken back"; exit 1; }
+	if [ "$mode" = run ] && [ -z "$renew" ]; then
+		ask "    Take them away now, the last made first? y runs it, anything else leaves the phone as it is: "
+		case $ans in y|Y|yes) ;; *) say "[*] left as it is"; exit 1 ;; esac
+	fi
+	ul=$all_u
+	while [ -n "$ul" ]; do
+		ln=${ul%%"$NL"*}
+		ul=${ul#*"$NL"}
+		[ "$ln" != - ] || continue
+		guard "$ln" || continue
+		undoline "$ln" || exit 1
+	done
+	if [ "$mode" = guide ]; then
+		say "[*] guide: nothing was run"
+		exit 0
+	fi
+	for q in $tops; do
+		if [ -e "$q" ] || [ -L "$q" ]; then say "[-] $q is still there"; exit 1; fi
+	done
+	say "[+] nothing this installer makes is left on this phone"
+	exit 0
+}
+
+# --undo --keep and --restore: the users' data, what no install brought,
+# moved aside by rename into a mirror of the tree, and moved back.
+# whether anything runs from the tree, by a program, a folder or a root in it
+busy() {
+	bz=
+	for pd in /proc/[0-9]*; do
+		for lk in exe cwd root; do
+			lt=$(/system/bin/readlink "$pd/$lk" 2>/dev/null) || continue
+			case $lt in "$R"|"$R"/*) bz="$bz ${pd#/proc/}"; break ;; esac
+		done
+	done
+	[ -n "$bz" ]
+}
+# a move by rename alone: mv, then the same inode at the target and nothing
+# at the source, else it stops
+rmove() {
+	mi=$(/system/bin/stat -c %i "$1") || return 1
+	/system/bin/mv -n -T "$1" "$2" || return 1
+	[ ! -e "$1" ] && [ ! -L "$1" ] && [ "$(/system/bin/stat -c %i "$2" 2>/dev/null)" = "$mi" ]
+}
+keepout() {
+	knownset
+	busy && { say "[-] programs run from $R, pids$bz: end them first, as dinitctl shutdown and every session of the door; nothing was moved"; exit 1; }
+	backread || { say "[-] nothing was moved"; exit 1; }
+	runit "/system/bin/find $R -xdev"
+	[ "$RC" = 0 ] || { showout "$RO"; say "[-] find ended with $RC: nothing was moved"; exit 1; }
+	sets keep "$RO"
+	tops=
+	nt=0
+	[ -z "$SETS" ] || { tops=$SETS$NL; nt=$(put "$SETS" | /system/bin/wc -l); nt=${nt##* }; }
+	pk=
+	cf=
+	if [ -x "$R/usr/bin/pacman" ]; then
+		runit "$R/usr/bin/pacman -Qqe"
+		[ "$RC" = 0 ] || { showout "$RO"; say "[-] pacman could not list the packages installed by name: nothing was moved"; exit 1; }
+		for q in $RO; do case " $BASE " in *" $q "*) ;; *) pk="$pk $q" ;; esac; done
+		# a package's config file the user changed, as pacman marks it: a
+		# copy kept, since the clean install brings the file again
+		cflist
+		cf=$CF
+	fi
+	say "[*] $nt paths of the users' data, none of them brought by this installer, pacman or a package; each moved by rename, its owner, mode and label with it:"
+	showout "$tops" '      '
+	say "[*] carried over as copies: etc/passwd, etc/group and the ssh host keys"
+	if [ -n "$cf" ]; then
+		say "[!] packages' config files changed by hand, kept as copies in $KEEP, since the clean install brings each again; compare them afterwards:"
+		showout "$cf" '      '
+	fi
+	[ -z "$pk" ] || say "[!] installed by name beyond the base, not put back by the clean install:$pk; pacman's cache and lists stay with the users' data, and the line that installs them again is shown at the end"
+	if [ "$mode" = guide ]; then say "[*] guide: nothing was moved"; exit 0; fi
+	[ ! -e "$KEEP" ] && [ ! -L "$KEEP" ] || { say "[-] $KEEP is there already: restore or remove what is in it first, or name another place; nothing was moved"; exit 1; }
+	ask "    Move them aside into $KEEP and take the rest away? y runs it, anything else leaves the phone as it is: "
+	case $ans in y|Y|yes) ;; *) say "[*] left as it is"; exit 1 ;; esac
+	# made in /data/local/tmp and renamed into place, so it keeps that
+	# folder's encryption policy, as the root does, and every move into it
+	# is a rename
+	kn=/data/local/tmp/${KEEP##*/}.new
+	undoline "mkdir $kn" || exit 1
+	undoline "chmod 700 $kn" || exit 1
+	undoline "mv -n -T $kn $KEEP" || exit 1
+	undoline "mkdir $KEEP/tree $KEEP/identity" || exit 1
+	for q in /etc/passwd /etc/group; do undoline "cp -p $R$q $KEEP/identity/" || exit 1; done
+	for q in "$R"/etc/ssh/ssh_host_*; do [ -e "$q" ] || continue; undoline "cp -p $q $KEEP/identity/" || exit 1; done
+	[ -z "$pk" ] || { put "${pk# }" > "$KEEP/identity/packages" || exit 1; }
+	ml=$tops
+	while [ -n "$ml" ]; do
+		q=${ml%%"$NL"*}
+		ml=${ml#*"$NL"}
+		rel=${q#"$R"/}
+		case $rel in */*) [ -d "$KEEP/tree/${rel%/*}" ] || undoline "mkdir -p $KEEP/tree/${rel%/*}" || exit 1 ;; esac
+		say "[*] mv -n -T $q $KEEP/tree/$rel"
+		rmove "$q" "$KEEP/tree/$rel" || { say "[-] it was not moved by rename: nothing more runs; what moved waits in $KEEP/tree, and sh $self --restore $KEEP moves it back"; exit 1; }
+	done
+	ml=$cf
+	while [ -n "$ml" ]; do
+		q=${ml%%"$NL"*}
+		ml=${ml#*"$NL"}
+		rel=${q#"$R"/}
+		[ -d "$KEEP/tree/${rel%/*}" ] || undoline "mkdir -p $KEEP/tree/${rel%/*}" || exit 1
+		undoline "cp -p $q $KEEP/tree/$rel" || exit 1
+	done
+	say "[+] the users' data is aside in $KEEP, restored by: sh $self --restore $KEEP"
+	say "[*] now the rest of the tree taken away"
+	undoall
+}
+restore() {
+	[ -d "$KEEP/tree" ] && [ ! -L "$KEEP" ] || refuse "no $KEEP/tree, a --keep's, to move back"
+	[ -d "$R" ] && [ -x "$R/usr/sbin/enter" ] || { say "[-] no installed andrux at $R to move the users' data back into: nothing was moved back"; exit 1; }
+	# a folder at a time, from the mirror's top: a path the tree lacks is
+	# moved back whole; into a folder both hold, the walk goes on; anything
+	# else stays, said. So a moved folder's thousands of files are never read.
+	sk=
+	nb=0
+	dirs=$KEEP/tree$NL
+	while [ -n "$dirs" ]; do
+		d=${dirs%%"$NL"*}
+		dirs=${dirs#*"$NL"}
+		for q in "$d"/* "$d"/.[!.]* "$d"/..?*; do
+			[ -e "$q" ] || [ -L "$q" ] || continue
+			t=$R/${q#"$KEEP"/tree/}
+			if [ -e "$t" ] || [ -L "$t" ]; then
+				if [ -d "$q" ] && [ ! -L "$q" ] && [ -d "$t" ] && [ ! -L "$t" ]; then dirs=$dirs$q$NL; else sk=$sk$q$NL; fi
+				continue
+			fi
+			if [ ! -d "${t%/*}" ]; then sk=$sk$q$NL; continue; fi
+			say "[*] mv -n -T $q $t"
+			[ "$mode" != guide ] || continue
+			rmove "$q" "$t" || { say "[-] it was not moved back by rename: nothing more runs; the rest waits in $KEEP/tree"; exit 1; }
+			nb=$((nb + 1))
+		done
+	done
+	if [ "$mode" = guide ]; then say "[*] guide: nothing was moved back"; exit 0; fi
+	I=$KEEP/identity
+	for q in "$I"/ssh_host_*; do
+		[ -e "$q" ] || continue
+		undoline "cp -p $q $R/etc/ssh/${q##*/}" || exit 1
+		undoline "rm $q" || exit 1
+	done
+	undoline "for k in $R/etc/ssh/ssh_host_*_key.pub; do read -r ty key rest < \$k && echo \"127.0.0.1 \$ty \$key\"; done > $R/etc/ssh/ssh_known_hosts" || exit 1
+	for f in passwd group; do
+		[ -f "$I/$f" ] || continue
+		add=
+		while IFS= read -r ln || [ -n "$ln" ]; do
+			nm=${ln%%:*}
+			[ -n "$nm" ] || continue
+			grep -q "^$nm:" "$R/etc/$f" || add=$add$ln$NL
+		done < "$I/$f"
+		if [ -n "$add" ]; then
+			say "[*] the users' lines of etc/$f put back:"
+			showout "$add" '      '
+			{ cat "$R/etc/$f" && putn "$add"; } > "$R/etc/$f.new" || exit 1
+			undoline "chmod $(stat -c %a $R/etc/$f) $R/etc/$f.new" || exit 1
+			undoline "chown $(stat -c %u:%g $R/etc/$f) $R/etc/$f.new" || exit 1
+			undoline "chcon $(stat -c %C $R/etc/$f) $R/etc/$f.new" || exit 1
+			undoline "mv -T $R/etc/$f.new $R/etc/$f" || exit 1
+		fi
+		undoline "rm $I/$f" || exit 1
+	done
+	if [ -f "$I/packages" ]; then
+		read -r pk < "$I/packages"
+		say "[!] installed by name before the --keep, beyond the base; from pacman's cache and lists, kept, as root:"
+		say "      $R/usr/bin/pacman -S --needed $pk"
+		undoline "rm $I/packages" || exit 1
+	fi
+	runit "/system/bin/find $KEEP -depth -type d"
+	dl=$RO
+	while [ -n "$dl" ]; do
+		q=${dl%%"$NL"*}
+		case $dl in *"$NL"*) dl=${dl#*"$NL"} ;; *) dl= ;; esac
+		/system/bin/rmdir "$q" 2>/dev/null
+	done
+	say "[*] $nb paths moved back"
+	if [ -e "$KEEP" ]; then
+		say "[!] $KEEP is still there: the new install already holds each of these at its place in $R, or has no folder for it, so each was left here:"
+		showout "$sk" '      '
+		say "    look at each, then move or delete it; a --keep to the same place refuses while $KEEP is there"
+		exit 1
+	fi
+	say "[+] restored: the users' data back in place, $KEEP gone"
+	exit 0
+}
+
+finish() {
+	say ""
+	say "[+] andrux is on this phone, at @ROOT@: every step that ran showed what it must${over:+; passed over, as not this phone's, steps$over}."
+	say "[*] Come in from any root shell, as its default user, bin:"
+	say "      @ROOT@/usr/sbin/enter"
+	say "    or as root:"
+	say "      @ROOT@/usr/sbin/enter root"
+	say "[*] OpenSSH is in, its sshd not started: services start under dinit, pacman -S dinit, then initrc and dinitctl enable sshd."
+	if [ "$renew" = restore ]; then say ""; say "[*] now the users' data moved back from $KEEP"; restore; fi
+	say "[*] The way back, whenever you want it: sh $self --undo"
+	say "    or these lines as root, in this order:"
+	showlines "$done_u"
+	exit 0
+}
+end() {
+	[ "$renew" != keep ] || keepout
+	[ "$restoreonly" = 0 ] || restore
+	[ "$undo" = 0 ] || undoall
+	if [ "$mode" = guide ]; then
+		say ""
+		say "[*] guide: $n steps shown, nothing run"
+		exit 0
+	fi
+	finish
+}
+
+#@list

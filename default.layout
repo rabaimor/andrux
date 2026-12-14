@@ -1,0 +1,20 @@
+# default.layout: the folders of the default andrux system, read by every
+# build for it, which compiles them into what it makes, as Linux's packages
+# carry /usr and /etc. A system with another root or other folders gets its
+# own layout file and builds again; nothing finds its paths at run time.
+# ROOT is a full path; every other value is under ROOT.
+ROOT=/data/andrux
+PREFIX=usr
+BINDIR=usr/bin
+SBINDIR=usr/sbin
+LIBDIR=usr/lib
+LIBEXECDIR=usr/lib
+DATADIR=usr/share
+LOCALDIR=usr/local
+SYSCONFDIR=etc
+LOCALSTATEDIR=var
+RUNSTATEDIR=run
+# The temporary folder, under ROOT, 1777 in the table: pacman extracts its
+# packages' install scripts there, Android having no /tmp. Not TMPDIR, the
+# environment's own name, which sourcing this file would change.
+TEMPDIR=tmp

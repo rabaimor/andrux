@@ -1,0 +1,62 @@
+#!/data/andrux/usr/bin/busybox sh
+# sshd-start: sshd started with Android's own environment for its logins, by
+# root, through the door, until a service manager starts it:
+#   enter root -c <root>/usr/lib/andrux/sshd-start [SSHD WORDS ...]
+#
+# A login over ssh gets the few variables sshd sets itself; Linux fills the
+# rest through PAM, which Android lacks, and Android's tools that start Java,
+# as uiautomator, need BOOTCLASSPATH and its kin (measured on the a53,
+# 2026-12-13). So before sshd starts, this writes sshd's own SetEnv lines into
+# etc/ssh/sshd_config.d/50-android-environ.conf, from what the door's
+# environ.sh reads from Android: Android's variables and PATH, usr/sbin in it
+# for root, system and shell, as the door gives them. Then it is sshd itself,
+# stock, with its compiled-in config, and any words handed on to it.
+# A value holding a double quote or a line break is left out, said, since
+# SetEnv's own quoting can't carry it.
+unset LD_PRELOAD LD_LIBRARY_PATH
+set -u
+say() { echo "sshd-start: $*" >&2; }
+die() { say "$*"; exit 1; }
+case $0 in
+/*/usr/lib/andrux/sshd-start) R=${0%/usr/lib/andrux/sshd-start} ;;
+*) die "it is started by its full path in a system's usr/lib/andrux, and $0 is none" ;;
+esac
+# every tool the base's busybox, static, by its full path; environ.sh's too
+BB=$R/usr/bin/busybox
+me=
+while read -r k v rest; do
+	if [ "$k" = Uid: ]; then me=$v; break; fi
+done < /proc/self/status
+[ "$me" = 0 ] || die "it is run by root"
+E=$R/etc/andrux
+L=$R/usr/lib/andrux
+D=$R/etc/ssh/sshd_config.d
+[ -d "$D" ] || die "$D is not there: OpenSSH is not installed"
+# One SetEnv line of every NAME=VALUE word environ.sh adds for user $1.
+setenv_for() {
+	(
+		U=$1
+		set --
+		. "$L/environ.sh"
+		line="SetEnv PATH=\"$ev_path\""
+		for w in "$@"; do
+			case $w in
+			*\"*|*'
+'*) echo "sshd-start: ${w%%=*} holds a quote or a line break, left out" >&2; continue ;;
+			esac
+			line="$line ${w%%=*}=\"${w#*=}\""
+		done
+		echo "$line"
+	)
+}
+f=$D/50-android-environ.conf
+t=$D/.50-android-environ.conf.new
+{
+	echo "# Written by $L/sshd-start when sshd starts, from Android's own"
+	echo "# environment: every login's variables, as the door's sessions have them."
+	setenv_for 2
+	echo "Match User root,system,shell"
+	echo "	$(setenv_for 0)"
+} > "$t" || die "$t could not be written"
+"$BB" chmod 644 "$t" && "$BB" mv -f "$t" "$f" || die "$f could not be put in place"
+exec "$R/usr/sbin/sshd" "$@"

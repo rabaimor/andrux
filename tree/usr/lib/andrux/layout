@@ -1,0 +1,71 @@
+# layout: every path of andrux's base with its kind, owner, group, mode and
+# label. The one source for all five: what makes a path sets each of them by
+# a line of its own and reads it back against this table, so nothing is left
+# to what a shell, a folder or a rename happens to give. Read by
+# usr/sbin/andrux-layout, which prints the lines, runs them or checks a tree,
+# and by the door, for the mode and label of a home it makes.
+#
+# A line: path, kind, owner, group, mode, label, and for a link its target.
+# Paths are under the system's root.
+#   kind   d a folder, f a file, l a link, u a users' file, etc/passwd or
+#          etc/group: written once from Android's own ids when it is
+#          missing, andrux-layout's words of its name, never replaced;
+#          v a place for values, below
+#   owner  a number, or a word set by a line that begins with =
+#   mode   as chmod takes it; - for a link, which has none of its own
+#   label  the SELinux context, whole, or a word set by a line with =
+# home/* is no path but the line every home under home/ takes: its owner and
+# group are the user's own, written user.
+# A line of kind v is no path either: FOLDER/*, a place for values, each a
+# file of the folder, one deep, put there by usr/sbin/andrux-put and given
+# the line's owner, group, mode and label; the folder has a line of its own.
+#
+# = base: who owns the base, its folders and its programs. One value: root,
+# 0, by default, so that nothing a user can write is run by root. Another
+# number makes the base that user's to change, the door and its parts among
+# it, and so hands that user what root runs at every entry.
+= base 0
+= data u:object_r:media_rw_data_file:s0
+= prog u:object_r:system_file:s0
+
+.                                   d base base 755  data
+usr                                 d base base 755  data
+usr/bin                             d base base 755  prog
+usr/sbin                            d base base 755  prog
+usr/lib                             d base base 755  prog
+usr/lib/andrux                      d base base 755  prog
+usr/lib/andrux/view.d               d base base 755  prog
+usr/local                           d base base 755  data
+bin                                 l base base -    data usr/bin
+sbin                                l base base -    data usr/sbin
+lib                                 l base base -    data usr/lib
+etc                                 d base base 755  data
+etc/andrux                          d base base 755  data
+etc/andrux/conf                     d base base 755  data
+etc/andrux/env                      d base base 755  data
+etc/andrux/conf/limits              d base base 755  data
+etc/skel                            d base base 755  data
+var                                 d base base 755  data
+var/lib                             d base base 755  data
+var/log                             d base base 755  data
+run                                 d base base 755  data
+tmp                                 d 0    0    1777 data
+home                                d base base 755  data
+home/*                              d user user 700  data
+etc/andrux/conf/*                   v base base 644  data
+etc/andrux/conf/limits/*            v base base 644  data
+etc/andrux/env/*                    v base base 644  data
+root                                d 0    0    700  data
+usr/sbin/enter                      f base base 755  prog
+usr/sbin/initrc                     f base base 755  prog
+usr/sbin/andrux-layout              f base base 755  prog
+usr/sbin/andrux-put                 f base base 755  prog
+usr/bin/su                          f base base 755  prog
+usr/lib/andrux/layout               f base base 644  prog
+usr/lib/andrux/oneway.sh            f base base 644  prog
+usr/lib/andrux/environ.sh           f base base 644  prog
+usr/lib/andrux/users.sh             f base base 644  prog
+usr/lib/andrux/sshd-start           f base base 755  prog
+usr/lib/andrux/tmpfiles-boot       f base base 755  prog
+etc/passwd                          u base base 644  data
+etc/group                           u base base 644  data
