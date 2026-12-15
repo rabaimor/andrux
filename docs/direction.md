@@ -35,7 +35,7 @@ Every decision so far, and what is still open; started 2026-11-26, rewritten 202
 ### Users
 
 - Android's fixed users and groups, `system` 1000, `shell` 2000, `inet` 3003 and the rest of AOSP's table, are a `sysusers.d/android.conf` in the base, generated at build from AOSP's own table, applied by `opensysusers` from `initrc`.
-- Apps' users are never written down: the users' library ahead of bionic, `libbionic-pwd`, answers apps' numbers from Android's own `packages.list` at each lookup, as Linux's name service answers users nobody writes down.
+- Apps' users are never written down: the users' library ahead of bionic, `libbionic-passwd`, answers apps' numbers from Android's own `packages.list` at each lookup, as Linux's name service answers users nobody writes down.
 - `useradd`, `usermod`, `chsh` and `passwd` are shadow's own, stock, run by root; a non-root `chsh` goes through `su`. The number range for andrux's own users, `UID_MIN` and `UID_MAX` in `login.defs`, is chosen once Android's reserved ranges are measured on the phones.
 - The default main user is `bin`, uid 2, the same on every install, and the installer targets whichever main user is chosen, never `bin` by name; an alias, and another user as someone's default, are opt-in.
 - The install puts no user in `wheel` or any other group and changes no shell unless the owner opts in: with a terminal it asks whether the main user may become root, which recommended groups it joins, `media_rw` among them, and its shell; without one, `--wheel`, `--group <name>` and `--shell <path>`. `--restore` keeps every membership and shell the users' data holds.
@@ -63,7 +63,7 @@ Every decision so far, and what is still open; started 2026-11-26, rewritten 202
 
 ### Packages
 
-- Every program is built against Android's own C library, bionic; musl only for a program that exists for nothing else. The users' library `libbionic-pwd` answers user and group lookups from `etc/passwd`, `etc/group` and Android's own data, and hands every other name and number to bionic, so a stock program finds andrux's users as on Linux.
+- Every program is built against Android's own C library, bionic; musl only for a program that exists for nothing else. The users' library `libbionic-passwd` answers user and group lookups from `etc/passwd`, `etc/group` and Android's own data, and hands every other name and number to bionic, so a stock program finds andrux's users as on Linux.
 - The packages are PKGBUILDs we host, converted from Termux's recipes and checked, since a conversion on each phone would pay only if it never failed; pacman is the manager.
 - Two repositories by pacman, one of sources and one of built packages, with the same package names, so anyone can switch between fast and flexible, as the AUR beside Chaotic-AUR.
 - The repository of the core packages is `core`, as Arch's; `extra` later.
