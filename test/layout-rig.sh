@@ -127,14 +127,14 @@ system:x:1000:
 shell:x:2000:
 inet:x:3003:bin,system,shell" ]
 L passwd --root /data/andrux > "$RIG/passwd2"; want "homes under the root named" /usr/bin/grep -qxF "bin:x:2:2::/data/andrux/home/bin:" "$RIG/passwd2"
-/usr/bin/mkdir -p "$RIG/root/etc/andrux/conf"; printf '%s\n' alice > "$RIG/root/etc/andrux/conf/user"
-L passwd > "$RIG/passwd"; want "the default user of conf/user, second" [ "$(/usr/bin/sed -n 2p "$RIG/passwd")" = "alice:x:7777:7777::$RIG/root/home/alice:" ]
+printf '%s\n' '# the default user' 'user bin' 'user alice' > "$RIG/root/etc/enter.conf"
+L passwd > "$RIG/passwd"; want "the default user of enter.conf, its last user line, second" [ "$(/usr/bin/sed -n 2p "$RIG/passwd")" = "alice:x:7777:7777::$RIG/root/home/alice:" ]
 L group > "$RIG/group"; want "and in inet" /usr/bin/grep -qxF "inet:x:3003:alice,system,shell" "$RIG/group"
-printf '%s\n' ghost > "$RIG/root/etc/andrux/conf/user"
+printf '%s\n' 'user ghost' > "$RIG/root/etc/enter.conf"
 L passwd > "$RIG/passwd" 2> "$RIG/err"; want "a default user Android knows not: exit 2" [ $? = 2 ]
 want "and nothing printed" [ ! -s "$RIG/passwd" ]
 want "said" /usr/bin/grep -qF "no number for 'ghost'" "$RIG/err"
-/usr/bin/rm "$RIG/root/etc/andrux/conf/user"
+/usr/bin/rm "$RIG/root/etc/enter.conf"
 # the two lines run in a scratch root, each as a line alone: written once, then
 # the system's, kept as it is at every run after
 S=$RIG/s

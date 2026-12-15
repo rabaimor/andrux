@@ -24,7 +24,7 @@
 #   base-layout passwd [--root DIR]
 #   base-layout group  [--root DIR]
 #       a users' file as a new system starts it, from Android's own ids,
-#       read now: root, the default user, the name in etc/andrux/conf/user
+#       read now: root, the default user, enter.conf's user line
 #       under the root, bin without it, then system and shell, each with its
 #       own group, and inet's line naming each but root. Printed whole, or
 #       nothing when Android can't give one of them. The two lines of
@@ -35,8 +35,7 @@
 # --root names the tree the lines are for; without it, the tree this file is
 # in. The table is always this file's own, <its root>/usr/lib/base/layout.
 # The line home/* is every home's, made by the door at a user's first entry,
-# so it has no line here; nor has a line of kind v, a place for values, which
-# base-put fills a file at a time. A users' file, kind u, is made by its two lines,
+# so it has no line here. A users' file, kind u, is made by its two lines,
 # then given its owner, mode and label as any file; its content is never
 # read back, since the door adds each user's lines with its home.
 # Nothing here writes: what makes a tree is the lines, run by whoever reads
@@ -121,11 +120,6 @@ rows() {
 			continue
 		fi
 		[ "$p" = 'home/*' ] && continue
-		# a place for values, base-put's: no path of its own
-		if [ "$k" = v ]; then
-			case $p in */\*) ;; *) die "line $n of the table: a place for values is FOLDER/*, and $p is not" ;; esac
-			continue
-		fi
 		case $p in /*|*/|*//*|*..*|*[!A-Za-z0-9._/-]*) die "line $n of the table: '$p' is no plain path under the root" ;; esac
 		case $k in d|f|l|u) ;; *) die "line $n of the table: the kind of $p is '$k', and d, f, l and u are" ;; esac
 		if [ "$k" = u ]; then
@@ -240,7 +234,12 @@ row_check() {
 users_file() {
 	CR=$'\r'
 	D=
-	if [ -r "$ROOT/etc/andrux/conf/user" ]; then read -r D < "$ROOT/etc/andrux/conf/user" || :; fi
+	# the default user, enter.conf's user line, its last
+	if [ -r "$ROOT/etc/enter.conf" ]; then
+		while read -r uk uv urest || [ -n "$uk" ]; do
+			[ "$uk" != user ] || D=$uv
+		done < "$ROOT/etc/enter.conf"
+	fi
 	D=${D%"$CR"}
 	case $D in ''|.*|-*|[0-9]*|*[!A-Za-z0-9._-]*) D=bin ;; esac
 	ufp=

@@ -9,17 +9,12 @@
 # Paths are under the system's root.
 #   kind   d a folder, f a file, l a link, u a users' file, etc/passwd or
 #          etc/group: written once from Android's own ids when it is
-#          missing, base-layout's words of its name, never replaced;
-#          v a place for values, below
+#          missing, base-layout's words of its name, never replaced
 #   owner  a number, or a word set by a line that begins with =
 #   mode   as chmod takes it; - for a link, which has none of its own
 #   label  the SELinux context, whole, or a word set by a line with =
 # home/* is no path but the line every home under home/ takes: its owner and
 # group are the user's own, written user.
-# A line of kind v is no path either: FOLDER/*, a place for values, each a
-# file of the folder, one deep, put there by usr/sbin/base-put and given
-# the line's owner, group, mode and label; the folder has a line of its own.
-#
 # = base: who owns the base, its folders and its programs. One value: root,
 # 0, by default, so that nothing a user can write is run by root. Another
 # number makes the base that user's to change, the door and its parts among
@@ -39,11 +34,8 @@ bin                                 l base base -    data usr/bin
 sbin                                l base base -    data usr/sbin
 lib                                 l base base -    data usr/lib
 etc                                 d base base 755  data
-etc/andrux                          d base base 755  data
-etc/andrux/conf                     d base base 755  data
-etc/andrux/env                      d base base 755  data
-etc/andrux/conf/limits              d base base 755  data
 etc/skel                            d base base 755  data
+etc/enter.conf                      f base base 644  data
 var                                 d base base 755  data
 var/lib                             d base base 755  data
 var/log                             d base base 755  data
@@ -51,14 +43,10 @@ run                                 d base base 755  data
 tmp                                 d 0    0    1777 data
 home                                d base base 755  data
 home/*                              d user user 700  data
-etc/andrux/conf/*                   v base base 644  data
-etc/andrux/conf/limits/*            v base base 644  data
-etc/andrux/env/*                    v base base 644  data
 root                                d 0    0    700  data
 usr/sbin/enter                      f base base 755  prog
 usr/sbin/initrc                     f base base 755  prog
 usr/sbin/base-layout              f base base 755  prog
-usr/sbin/base-put                 f base base 755  prog
 usr/bin/su                          f base base 755  prog
 usr/lib/base/layout               f base base 644  prog
 usr/lib/base/environ.sh           f base base 644  prog

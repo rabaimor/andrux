@@ -39,6 +39,15 @@ row "the caller's environment left behind before any tool runs" 5 's/exec "\$BB"
 row "the door's proof of its own path in init's view" 20 '/^\t\[ "\/proc\/1\/root\$self" -ef "\$self" \] ||$/,+1d'
 row "the boot entry's proof of its own path" 21 '/^\t\[ "\/proc\/1\/root\$self" -ef "\$self" \] || die/d' usr/sbin/initrc
 row "the boot entry's refusal of any caller but root" 19 '/^\[ "\$me" = 0 \] || die "as root only/d' usr/sbin/initrc
+row "etc/environment read" 5 's|for f in "\$R/etc/environment" "\$HOME|for f in "$HOME|'
+row "environment.d's .conf files alone" 5 's|/\.config/environment\.d"/\*\.conf; do$|/.config/environment.d"/*; do|'
+row "a value's double quotes taken off" 5 '/^\t\t\t\\"\*\\") \[ "\${#val}" -lt 2 \]/d'
+row "a leading export taken off" 5 's/^\t\t\tcase \$ln in .export .\*|.export\t.\*) ln=/\t\t\tcase $ln in xexport*) ln=/'
+row "ENV_SUPATH for root, system and shell" 9 's/^case \$U in 0|1000|2000) ev_key=ENV_SUPATH; /case $U in 0|1000|2000) /' usr/lib/base/environ.sh
+row "a user's own limits line over its group's" 15 's/^\t\t\t\t"\$N") rk=3 ;;$/\t\t\t\t"$N") rk=1 ;;/'
+row "a group's limits line for its members alone" 15 's/^\t\t\t\t\t\tcase " \$gl " in \*" \$gi "\*) rk=2 ;; esac$/\t\t\t\t\t\trk=2/'
+row "the umask of login.defs" 15 's/^\tif key "\$R\/etc\/login.defs" UMASK; then$/\tif false; then/'
+row "the default user of enter.conf" 15 's/^\tif key "\$C" user; then D=\$val; fi$/\t:/'
 row "the boot entry's one umask" 18 '/^umask "\$um"$/d' usr/sbin/initrc
 row "a new boot only when initrc mounted run" 18 's/^\t\[ "\$p" != run \] || newboot=1$/\t:/' usr/sbin/initrc
 row "a RAM folder already mounted left as it is" 43 '/is a RAM folder already: left as it is"$/{n;s/^\t\tcontinue$/\t\t:/;}' usr/sbin/initrc
@@ -95,20 +104,6 @@ row "the table's owner read as a number" 35 '/^\t\t\[ "\$tu" != "\${tln%% \*}" \
 row "a users' file written only when missing" 0 's/put "\[ -e \$P \] || \[ -L \$P \] || /put "[ -L $P ] || /' usr/sbin/base-layout layout-rig
 row "a users' file never written through a link" 0 's/ || \[ -L \$P \] || / || /' usr/sbin/base-layout layout-rig
 row "an empty users' file never moved into place" 0 's/put "\[ ! -s \$P.new \] || mv -n/put "mv -n/' usr/sbin/base-layout layout-rig
-row "base-put as root alone" 8 's/^\t\[ "\$(id -u)" = 0 \] || die "as root only.*/\t:/' usr/sbin/base-put put-rig
-row "base-put never writes andrux's own" 5 '/^\[ "\$own" = 0 \] || die/d' usr/sbin/base-put put-rig
-row "base-put writes only a place of kind v" 5 '/^\[ -n "\$vline" \] || die/d' usr/sbin/base-put put-rig
-row "base-put takes no name that begins with a dot" 4 '/^case \/\$PLACE in \*\/\.\*) die/d' usr/sbin/base-put put-rig
-row "base-put copies no link" 6 '/^\[ ! -L "\$SRC" \] || die/d' usr/sbin/base-put put-rig
-row "base-put writes through no linked folder" 7 '/^\[ ! -L "\$D" \] || die/d' usr/sbin/base-put put-rig
-row "base-put writes into a folder as the table has it alone" 7 '/^\[ "\$is" = "\$dw" \] || die/d' usr/sbin/base-put put-rig
-row "base-put writes over no link" 7 '/^\[ ! -L "\$P" \] || die "\$P is a link/d' usr/sbin/base-put put-rig
-row "base-put's nothing to do needs the table's metadata too" 2 's/^\tif cmp -s "\$SRC" "\$P" && \[ .*\]; then$/\tif cmp -s "$SRC" "$P"; then/' usr/sbin/base-put put-rig
-row "base-put takes its copy away when a line fails" 9 '/^\trm -f "\$T"$/d' usr/sbin/base-put put-rig
-row "base-put reads the place back" 9 '/^\[ "\$is" = "\$fw" \] || die "\$P is/d' usr/sbin/base-put put-rig
-row "base-put takes a full SRC path alone" 4 '/^\*) die "SRC, .\$SRC., is no full path/d' usr/sbin/base-put put-rig
-row "base-put takes no .. in SRC" 4 's#^case \$SRC in \*/|\*//\*|\*/\.\./\*|\*/\.\.|#case $SRC in */|*//*|#' usr/sbin/base-put put-rig
-row "base-layout takes a place for values for no path" 0 '/^\t\tif \[ "\$k" = v \]; then$/,+3d' usr/sbin/base-layout layout-rig
 row "root enters the door itself, no ssh" 6 's/^if \[ "\$me" = 0 \]; then$/if false; then/' usr/bin/su su-rig
 row "any other user: refused while nothing listens" 1 's/^if \[ "\$listening" = 0 \] && \[ "\$guide" = 0 \]; then$/if false; then/' usr/bin/su su-rig
 row "any other user: ssh by its own path, never PATH's" 1 's|^ssh=\$R/usr/bin/ssh$|ssh=ssh|' usr/bin/su su-rig

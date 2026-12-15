@@ -25,7 +25,7 @@
 #      reads the caller's environment; whatever shell was handed it, the
 #      door starts itself again under it with an empty environment, its
 #      working folder /, carrying only the caller's terminal, ssh's own and
-#      the names of etc/andrux/conf/pass.
+#      the names of etc/enter.conf's pass lines.
 #   2. Who calls, read from /proc/self/status by the shell itself: root goes
 #      on, any other caller gets one line.
 #   3. The user, from etc/passwd, else Android's own id: its number, its
@@ -47,10 +47,10 @@
 #   7. As the user: first the drop read back, its numbers and groups from
 #      /proc/self/status against the ones asked, so a drop that kept root or a
 #      group of root's ends the entry; then what root handed on, then
-#      etc/andrux/env/, one file a
-#      variable, then the user's own ~/.config/andrux/env/, handed to the
-#      shell by env -i, so nothing else reaches it; the umask; the
-#      shell its configuration names.
+#      etc/environment, as pam_env reads it, then the user's own
+#      ~/.config/environment.d/*.conf, as systemd reads them, handed to the
+#      shell by env -i, so nothing else reaches it; the umask of
+#      etc/login.defs; the shell of the user's line.
 #
 # Its users, as on Linux: etc/passwd, name:x:number:group:comment:home:shell,
 # and etc/group, name:x:number:members, under the system's root. A user it
@@ -66,32 +66,53 @@
 # users.sh; a number Android has no name for is its own name there. Neither
 # file is made by the door: the installer writes both once, from Android's
 # own ids, and a missing one stays missing.
-# What it reads beside, each one value in one file, under etc/andrux/conf/:
-#   user                  the default user's name; bin without it
-#   shell                 the shell of every user whose line of etc/passwd
-#                         names none; Android's sh without
-#   umask                 every session's umask; 022 without it
-#   path                  folders for PATH between andrux's own and Android's,
-#                         one a line
-#   android               names of Android's own variables handed to every
-#                         session beside AOSP's, environ.sh's list; one a line
-#   pass                  names of variables handed on from the caller beside
-#                         TERM, COLORTERM, SSH_TTY, SSH_CONNECTION, SSH_CLIENT
-#   limits/processes      how many processes a user may hold, root, system
-#                         and shell excepted; none without it
+# What it reads beside, each in Linux's own file and format, or the door's
+# own where only Android makes a value needed:
+#   etc/environment       NAME=value a line, every session's variables, as
+#                         pam_env reads it: # and blank lines passed over, a
+#                         leading export taken off, one pair of quotes round
+#                         the value taken off, nothing expanded
+#   ~/.config/environment.d/*.conf
+#                         the user's own, the same form, each file in its
+#                         name's order, a later value winning, as systemd's
+#                         environment.d; nothing expanded
+#   etc/login.defs        shadow's: UMASK, every session's umask, 022
+#                         without it; ENV_PATH and ENV_SUPATH, PATH=a:b, the
+#                         system's folders for PATH, ENV_SUPATH for root,
+#                         system and shell, Android's own PATH always after
+#                         them; usr/bin, and usr/sbin for those three, without
+#   etc/security/limits.conf
+#                         pam_limits': <who> <soft|hard|-> nproc <n>, the
+#                         ceiling on a user's processes, who a user's name,
+#                         @group or *, a user's line over a group's over *'s;
+#                         root, system and shell, whose numbers hold
+#                         Android's own processes, take none
+#   etc/enter.conf        the door's own keys, KEY VALUE... a line, each for
+#                         what Android makes needed:
+#                           user NAME     the default user; bin without it
+#                           shell PATH    the shell of a user whose line of
+#                                         etc/passwd names none, as Android's
+#                                         users have no lines; Android's sh
+#                                         without it
+#                           android NAME...  Android's own variables handed
+#                                         to every session beside AOSP's,
+#                                         environ.sh's list
+#                           pass NAME...  variables handed on from the caller
+#                                         beside TERM, COLORTERM, SSH_TTY,
+#                                         SSH_CONNECTION, SSH_CLIENT
 # New homes take their mode and label from the line home/* of the table
 # usr/lib/base/layout, root's from its line root; etc/passwd and etc/group,
 # written anew, their owner, mode and label from their lines.
 #
 # Before the drop, root reads nothing that a user other than the base's owner
 # can write: the entering user's own files, its variables and its shell, are
-# read only after it, by that user. The base, this file, its parts and
-# etc/andrux, etc/passwd and etc/group, is root's, unless the table's one
-# value, base, names another user: that user then changes what root runs at
-# every entry. An entry as root, which has no drop, reads etc/andrux/env, its
-# umask and its shell as root. A value that
-# names a folder a user owns, a shell, a PATH folder or a library of env/,
-# hands that user what runs in the sessions that read it, root's among them.
+# read only after it, by that user. The base, this file, its parts and the
+# files above in etc, is root's, unless the table's one value, base, names
+# another user: that user then changes what root runs at every entry. An
+# entry as root, which has no drop, reads etc/environment, its umask and
+# its shell as root. A value that names a folder a user owns, a shell, a
+# PATH folder or a library in etc/environment, hands that user what runs in
+# the sessions that read it, root's among them.
 #
 # Four words are its own, for the lines it starts itself: --in-init, the
 # part that runs as root in init's view; --landed, the part that runs as the
@@ -103,7 +124,7 @@
 
 # 1. Once, first: the same file started again by the base's busybox sh, with
 # nothing of the caller's but its terminal, ssh's own and the names of
-# conf/pass, each handed on by name, and the working folder /, which every
+# enter.conf's pass lines, each handed on by name, and the working folder /, which every
 # view holds. Until then only the shell's own words run, so a caller's
 # LD_PRELOAD, PATH or IFS reaches nothing; a path the checks below refuse is
 # not started again, and they say why.
@@ -138,9 +159,11 @@ if [ "${ENTER_DOOR-}" != clean ]; then
 		BB=${self%/usr/sbin/*}/usr/bin/busybox
 		cl_n=$#
 		cl_names="TERM COLORTERM SSH_TTY SSH_CONNECTION SSH_CLIENT"
-		cl_f=${self%/usr/sbin/*}/etc/andrux/conf/pass
+		cl_f=${self%/usr/sbin/*}/etc/enter.conf
 		if [ -r "$cl_f" ]; then
-			while read -r cl_d cl_rest || [ -n "$cl_d" ]; do cl_names="$cl_names $cl_d"; done < "$cl_f"
+			while read -r cl_k cl_rest || [ -n "$cl_k" ]; do
+				[ "$cl_k" = pass ] && cl_names="$cl_names $cl_rest"
+			done < "$cl_f"
 		fi
 		for cl_name in $cl_names; do
 			case $cl_name in ''|[0-9]*|*[!A-Za-z0-9_]*|ENTER_*|LD_*) continue ;; esac
@@ -236,7 +259,7 @@ esac
 R=${self%/usr/sbin/*}
 BB=$R/usr/bin/busybox
 L=$R/usr/lib/base
-E=$R/etc/andrux
+C=$R/etc/enter.conf
 CMD=${self##*/}
 
 usage() {
@@ -244,7 +267,7 @@ usage() {
 	say ""
 	say "usage: $self [--verbose | --guide] [--shell SHELL] [USER] [-c COMMAND ...]"
 	say ""
-	say "  (nothing)   a login as the default user, the one $E/conf/user"
+	say "  (nothing)   a login as the default user, the one $C's user line"
 	say "              names, bin without it"
 	say "  USER        a login as USER: a name of $R/etc/passwd, a name Android"
 	say "              knows, or a number"
@@ -338,6 +361,20 @@ value() {
 	val=${val%"$CR"}
 	[ -n "$val" ]
 }
+# The last value of a key in a file of KEY VALUE lines, as login.defs and
+# enter.conf are: val its words after the key, a carriage return taken off;
+# 1 when no line names it.
+key() {
+	val=
+	kfound=1
+	[ -f "$1" ] && [ -r "$1" ] || return 1
+	while read -r kk kv || [ -n "$kk" ]; do
+		[ "$kk" = "$2" ] || continue
+		val=${kv%"$CR"}
+		kfound=0
+	done < "$1"
+	return $kfound
+}
 # Whether a view's name is one the kernel gives: mnt:[digits].
 view_ok() {
 	case $1 in "mnt:["*"]") ;; *) return 1 ;; esac
@@ -390,9 +427,9 @@ resolve() {
 	[ -r "$L/users.sh" ] || die "$L/users.sh is not there: the users can't be read; nothing was done"
 	. "$L/users.sh"
 	D=bin
-	if value "$E/conf/user"; then D=$val; fi
+	if key "$C" user; then D=$val; fi
 	case $D in ''|.*|-*|[0-9]*|*[!A-Za-z0-9._-]*)
-		say "[!] the default user's name in $E/conf/user is no plain name: bin goes in its place"
+		say "[!] the default user's name in $C, '$D', is no plain name: bin goes in its place"
 		D=bin ;;
 	esac
 	[ -n "$user" ] || user=$D
@@ -507,34 +544,46 @@ if [ "$stage" = 3 ]; then
 		set -- "$@" "$name=$val"
 	done
 	set -- "$@" "HOME=$HOME" "USER=$USER" "LOGNAME=$LOGNAME" "PATH=$PATH"
-	for f in "$E/env"/* "$HOME/.config/andrux/env"/*; do
+	# etc/environment as pam_env reads it, then the user's own
+	# environment.d as systemd does; a later value wins, by env's own order
+	for f in "$R/etc/environment" "$HOME/.config/environment.d"/*.conf; do
 		[ -f "$f" ] && [ -r "$f" ] || continue
-		name=${f##*/}
-		case $name in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
-		case $name in
-		HOME|USER|LOGNAME|SHELL|PATH|ENTER_*) note "    $f: $name is the door's own to set, passed over"; continue ;;
-		esac
-		case $passed in *" $name "*) continue ;; esac
-		# the file's text as it is, by the shell's own read, less its last line break
-		val=
-		while IFS= read -r ln || [ -n "$ln" ]; do val="$val$ln$NL"; done < "$f"
-		val=${val%"$NL"}
-		set -- "$@" "$name=$val"
+		while IFS= read -r ln || [ -n "$ln" ]; do
+			ln=${ln%"$CR"}
+			ln=${ln#"${ln%%[!	 ]*}"}
+			case $ln in ''|'#'*) continue ;; esac
+			case $ln in 'export '*|'export	'*) ln=${ln#export}; ln=${ln#"${ln%%[!	 ]*}"} ;; esac
+			case $ln in *=*) ;; *) note "    $f: '$ln' is no NAME=value, passed over"; continue ;; esac
+			name=${ln%%=*}
+			val=${ln#*=}
+			case $name in ''|[0-9]*|*[!A-Za-z0-9_]*) note "    $f: '$name' is no name, passed over"; continue ;; esac
+			case $name in
+			HOME|USER|LOGNAME|SHELL|PATH|ENTER_*) note "    $f: $name is the door's own to set, passed over"; continue ;;
+			esac
+			case $passed in *" $name "*) continue ;; esac
+			# one pair of quotes round the value taken off, as pam_env does
+			case $val in
+			\"*\") [ "${#val}" -lt 2 ] || { val=${val#\"}; val=${val%\"}; } ;;
+			\'*\') [ "${#val}" -lt 2 ] || { val=${val#\'}; val=${val%\'}; } ;;
+			esac
+			set -- "$@" "$name=$val"
+		done < "$f"
 	done
 	um=022
-	if value "$E/conf/umask"; then
-		case $val in [0-7][0-7][0-7]|[0-7][0-7][0-7][0-7]) um=$val ;; *) say "[!] $E/conf/umask holds no umask, '$val': 022 goes in its place" ;; esac
+	if key "$R/etc/login.defs" UMASK; then
+		case $val in [0-7][0-7][0-7]|[0-7][0-7][0-7][0-7]) um=$val ;; *) say "[!] the UMASK of $R/etc/login.defs is no umask, '$val': 022 goes in its place" ;; esac
 	fi
 	umask "$um"
 	# The shell: this entry's, --shell; its line's of etc/passwd, as on
-	# Linux, where chsh rewrites that line; every user's; Android's.
+	# Linux, where chsh rewrites that line; enter.conf's shell, for a user
+	# with no line or none in it; Android's.
 	sh=${ENTER_SHELL-}
 	pwsh=${ENTER_PWSH-}
 	unset ENTER_SHELL ENTER_PWSH
 	if [ -z "$sh" ]; then
 		if [ -n "$pwsh" ]; then
 			sh=$pwsh
-		elif value "$E/conf/shell"; then
+		elif key "$C" shell; then
 			sh=$val
 		fi
 	fi
@@ -579,7 +628,7 @@ if [ "$guide" = 0 ] && [ "$me" != 0 ]; then
 fi
 # Root's own work stays tight, whatever the caller's shell was set to: what
 # it makes gets its mode from the table, by a line of its own. A session's
-# umask is another value, set as the user, etc/andrux/conf/umask.
+# umask is another value, set as the user, login.defs' UMASK.
 umask 077
 resolve
 
@@ -654,10 +703,10 @@ in_init() {
 
 	# 6. The session's environment, built here by root, whole, and with it the
 	# groups and the ceiling. An entry as root, which has no drop, reads
-	# etc/andrux/env, its umask and its shell as root in --landed. Android's
+	# etc/environment, its umask and its shell as root in --landed. Android's
 	# own variables by name,
 	# and PATH, usr/lib/base/environ.sh; the caller's terminal and ssh
-	# session, and the names of conf/pass; nothing else of the caller's, of
+	# session, and the names of enter.conf's pass lines; nothing else of the caller's, of
 	# init's or of the root solution's: the user's part hands on these names
 	# alone, by env -i. In --guide none of it is read.
 	set --
@@ -668,12 +717,14 @@ in_init() {
 		[ -z "$ev_nopath" ] || say "[!] Android's own PATH could not be read: Android's default goes in its place"
 		[ -z "$ev_nozygote" ] || say "[!] zygote's environment could not be read, no zygote64 or zygote of init's own or two of one: Android's own variables are left out but PATH"
 		names="TERM COLORTERM SSH_TTY SSH_CONNECTION SSH_CLIENT"
-		if [ -r "$E/conf/pass" ]; then
-			while read -r d rest || [ -n "$d" ]; do
-				case $d in ''|'#'*) continue ;; esac
-				ev_ok "$d" || continue
-				names="$names $d"
-			done < "$E/conf/pass"
+		if [ -r "$C" ]; then
+			while read -r k rest || [ -n "$k" ]; do
+				[ "$k" = pass ] || continue
+				for d in $rest; do
+					ev_ok "$d" || continue
+					names="$names $d"
+				done
+			done < "$C"
 		fi
 		for name in $names; do
 			# a name handed already, Android's own among them, keeps its value
@@ -699,14 +750,44 @@ in_init() {
 	else
 		gl="$gl 3003"
 	fi
-	# The ceiling on the user's processes, every user's; root, system and
-	# shell, whose numbers hold Android's own processes, take none.
-	lim=
+	# The ceiling on the user's processes, from limits.conf's nproc lines as
+	# pam_limits reads them: a line of the user's name over one of a group
+	# it is in, @group, over *'s, a later line of the same rank winning; soft,
+	# hard or - for both. Root, system and shell, whose numbers hold Android's
+	# own processes, take none.
+	lsoft=
+	lhard=
 	case $U in
 	0|1000|2000) ;;
-	*) if value "$E/conf/limits/processes"; then lim=$val; fi ;;
+	*)
+		if [ -r "$R/etc/security/limits.conf" ]; then
+			rs=0
+			rh=0
+			while read -r ld lt li lv lrest || [ -n "$ld" ]; do
+				[ "$li" = nproc ] || continue
+				case $ld in
+				"$N") rk=3 ;;
+				@?*)
+					rk=0
+					while IFS=: read -r gn gx gi grest; do
+						[ "$gn" = "${ld#@}" ] || continue
+						case " $gl " in *" $gi "*) rk=2 ;; esac
+						break
+					done < "$R/etc/group" 2>/dev/null
+					[ "$rk" = 2 ] || continue ;;
+				'*') rk=1 ;;
+				*) continue ;;
+				esac
+				lv=${lv%"$CR"}
+				case $lv in unlimited|infinity|-1) lv=unlimited ;; ''|*[!0-9]*) say "[!] limits.conf: the nproc of $ld, '$lv', is no number: passed over"; continue ;; esac
+				case $lt in
+				soft) [ "$rk" -lt "$rs" ] || { lsoft=$lv; rs=$rk; } ;;
+				hard) [ "$rk" -lt "$rh" ] || { lhard=$lv; rh=$rk; } ;;
+				-) [ "$rk" -lt "$rs" ] || { lsoft=$lv; rs=$rk; }; [ "$rk" -lt "$rh" ] || { lhard=$lv; rh=$rk; } ;;
+				esac
+			done < "$R/etc/security/limits.conf"
+		fi ;;
 	esac
-	case $lim in *[!0-9]*) say "[!] the ceiling on $N's processes, '$lim', is no number: none is set"; lim= ;; esac
 
 	# A normal process: the kernel may pick it when memory runs out, as any
 	# other, whatever the caller was set to.
@@ -715,10 +796,18 @@ in_init() {
 	else
 		note "    echo 0 > /proc/self/oom_score_adj"
 	fi
-	if [ -n "$lim" ] && [ "$U" != 0 ]; then
-		note "    the ceiling on $N's processes: $lim"
+	if [ -n "$lhard$lsoft" ] && [ "$U" != 0 ]; then
+		note "    the ceiling on $N's processes: soft ${lsoft:-as it is}, hard ${lhard:-as it is}"
 		if [ "$guide" = 0 ]; then
-			ulimit -u "$lim" 2>/dev/null || say "[!] the ceiling on $N's processes could not be set"
+			# both at once when they are one; else the hard one first, which
+			# fails when it falls below the soft one now, so then the soft one
+			# first; the kernel keeps soft at most hard either way
+			if [ "$lsoft" = "$lhard" ]; then
+				ulimit -u "$lhard" 2>/dev/null
+			else
+				{ { [ -z "$lhard" ] || ulimit -H -u "$lhard"; } && { [ -z "$lsoft" ] || ulimit -S -u "$lsoft"; }; } 2>/dev/null ||
+					{ { [ -z "$lsoft" ] || ulimit -S -u "$lsoft"; } && { [ -z "$lhard" ] || ulimit -H -u "$lhard"; }; } 2>/dev/null
+			fi || say "[!] the ceiling on $N's processes could not be set"
 		fi
 	fi
 

@@ -87,18 +87,14 @@ fresh() {
 	R=$RIG/root
 	BBX=$R/usr/bin/busybox
 	# the system as a phone would hold it
-	/usr/bin/mkdir -p "$R/tmp" "$R/run" "$R/home/bin/projects" "$R/home/bin/res" "$R/home/bin/.config/andrux/env" "$R/root" \
-		"$R/etc/andrux/env" "$R/etc/skel"
-	printf '%s\n' "$RIG/bin/fakeshell" > "$R/etc/andrux/conf/shell"
-	printf '%s\n' "$RIG/t/files/usr/bin" > "$R/etc/andrux/conf/path"
-	printf '%s\n' MY_OWN_NAME > "$R/etc/andrux/conf/pass"
-	printf '%s\n' en_US.UTF-8 > "$R/etc/andrux/env/LANG"
-	printf '%s\n' "$RIG/t/files/usr" > "$R/etc/andrux/env/PREFIX"
-	printf '%s\n' system-wide > "$R/etc/andrux/env/BOTH"
-	printf '%s\n' dumb > "$R/etc/andrux/env/TERM"
-	printf '%s\n' /nowhere > "$R/etc/andrux/env/HOME"
-	printf '%s\n' own > "$R/home/bin/.config/andrux/env/BOTH"
-	printf 'two\nlines\n' > "$R/home/bin/.config/andrux/env/MULTI"
+	/usr/bin/mkdir -p "$R/tmp" "$R/run" "$R/home/bin/projects" "$R/home/bin/res" "$R/home/bin/.config/environment.d" "$R/root" \
+		"$R/etc/security" "$R/etc/skel"
+	printf '%s\n' "shell $RIG/bin/fakeshell" 'pass MY_OWN_NAME' >> "$R/etc/enter.conf"
+	printf '%s\n' '# shadow' "ENV_SUPATH	PATH=$R/usr/bin:$R/usr/sbin:$RIG/t/files/usr/bin" "ENV_PATH	PATH=$R/usr/bin:$RIG/t/files/usr/bin" > "$R/etc/login.defs"
+	printf '%s\n' '# every session' 'LANG=en_US.UTF-8' "  export PREFIX=$RIG/t/files/usr" 'BOTH=system-wide' 'TERM=dumb' 'HOME=/nowhere' 'no line of a name' "SINGLE='one quoted'" > "$R/etc/environment"
+	printf '%s\n' 'BOTH=early' 'QUOTED="two words"' > "$R/home/bin/.config/environment.d/10-a.conf"
+	printf '%s\n' 'BOTH=own' > "$R/home/bin/.config/environment.d/20-b.conf"
+	printf '%s\n' 'BOTH=not a .conf' > "$R/home/bin/.config/environment.d/30-c.txt"
 	printf '%s\n' 'skel file' > "$R/etc/skel/.profile"
 	# the kernel's files
 	printf 'Name:\tsh\nUid:\t0\t0\t0\t0\nGid:\t0\t0\t0\t0\n' > "$RIG/proc/self/status"
@@ -305,11 +301,15 @@ if run_case 5; then
 	want "nor its loader's" hasnt "$RIG/final.env" "evil.so"
 	want "nor its TERM" hasnt "$RIG/final.env" "TERM=linux"
 	want "nothing the drop's tool set by itself" hasnt "$RIG/final.env" "CHPST_OWN"
-	want "a system file's variable" has "$RIG/final.env" "LANG=en_US.UTF-8"
-	want "the user's own file wins" has "$RIG/final.env" "BOTH=own"
-	want "a value of two lines" has "$RIG/final.env" "MULTI=two"
+	want "etc/environment's variable" has "$RIG/final.env" "LANG=en_US.UTF-8"
+	want "the user's own environment.d wins, its later file over its earlier" exact "$RIG/final.env" "BOTH=own"
+	want "a value's quotes taken off" exact "$RIG/final.env" "QUOTED=two words"
+	want "single ones too" exact "$RIG/final.env" "SINGLE=one quoted"
+	want "a leading export taken off" exact "$RIG/final.env" "PREFIX=$RIG/t/files/usr"
+	want "a file not .conf left out" hasnt "$RIG/final.env" "not a .conf"
+	want "a line of no NAME=value left out" hasnt "$RIG/final.env" "no line of a name"
 	want "the caller's terminal wins over a file" has "$RIG/final.env" "TERM=xterm-256color"
-	want "a name of conf/pass" has "$RIG/final.env" "MY_OWN_NAME=1"
+	want "a name of enter.conf's pass" has "$RIG/final.env" "MY_OWN_NAME=1"
 	want "HOME is no file's to set" hasnt "$RIG/final.env" "/nowhere"
 	want "nothing of the door's own left" hasnt "$RIG/final.env" "ENTER_"
 	want "nothing else of the caller's" hasnt "$RIG/final.env" "FROM_CALLER"
@@ -449,8 +449,8 @@ fi
 # 14. Fallbacks that never lock the way in.
 if run_case 14; then
 	/usr/bin/rm "$RIG/proc/1/environ" "$RIG/proc/700/environ"
-	printf '%s\n' /no/such/shell > "$R/etc/andrux/conf/shell"
-	printf '%s\n' 9 > "$R/etc/andrux/conf/umask"
+	printf '%s\n' 'shell /no/such/shell' >> "$R/etc/enter.conf"
+	printf '%s\n' 'UMASK 9' >> "$R/etc/login.defs"
 	door init 0 -c 'echo "$PATH|$SHELL|$(umask)"'
 	want "exit 0, got $rc" [ "$rc" = 0 ]
 	want "Android's default PATH" has "$RIG/out" ":/product/bin:/apex/com.android.runtime/bin:"
@@ -463,15 +463,19 @@ fi
 
 # 15. Values: another default user, another umask, the ceilings.
 if run_case 15; then
-	printf '%s\n' nobody > "$R/etc/andrux/conf/user"
-	printf '%s\n' 027 > "$R/etc/andrux/conf/umask"
+	printf '%s\n' 'user bin' 'user nobody' >> "$R/etc/enter.conf"
+	printf '%s\n' 'UMASK		027' >> "$R/etc/login.defs"
 	# ceilings below the rig's own, which no plain user may raise
 	before=$(ulimit -u)
-	/usr/bin/mkdir -p "$R/etc/andrux/conf/limits"
-	printf '%s\n' "$((before - 10))" > "$R/etc/andrux/conf/limits/processes"
+	printf '%s\n' '# pam_limits' "*	-	nproc	$((before - 10))" "@media_rw	soft	nproc	$((before - 20))" "bin	soft	nproc	$((before - 30))" "nobody	soft	nofile	5" > "$R/etc/security/limits.conf"
 	door init 0 -c 'echo "$USER $(umask)"'
 	want "the default user and the umask of the files" [ "$(/usr/bin/cat "$RIG/out")" = "nobody 0027" ]
-	want "the ceiling" [ "$(/usr/bin/cat "$RIG/final.nproc")" = "$((before - 10))" ]
+	want "the ceiling of *, for a user no other line names" [ "$(/usr/bin/cat "$RIG/final.nproc")" = "$((before - 10))" ]
+	door init 0 bin -c true
+	want "a user's own line over its group's and *'s" [ "$(/usr/bin/cat "$RIG/final.nproc")" = "$((before - 30))" ]
+	/usr/bin/sed -i '/^bin	/d' "$R/etc/security/limits.conf"
+	door init 0 bin -c true
+	want "a group's line, @media_rw, over *'s" [ "$(/usr/bin/cat "$RIG/final.nproc")" = "$((before - 20))" ]
 	want "the binds in the new default's home, which has none: said, not made" [ "$(/usr/bin/grep -c "$RIG/tu/projects" "$RIG/mounts")" = 0 ]
 	door init 0 system -c true
 	want "system takes no ceiling from every user's file" [ "$(/usr/bin/cat "$RIG/final.nproc")" = "$before" ]
@@ -663,16 +667,16 @@ fi
 
 # 28. Files that would lock the way in: a default user's name gone bad, variables a shell keeps for itself.
 if run_case 28; then
-	printf 'bin\r\n' > "$R/etc/andrux/conf/user"
+	printf 'user bin\r\n' >> "$R/etc/enter.conf"
 	door init 0 -c 'echo "$USER"'
 	want "a carriage return in the default user's file" [ "$(/usr/bin/cat "$RIG/out")" = bin ]
-	printf '%s\n' 'no such/name' > "$R/etc/andrux/conf/user"
+	printf '%s\n' 'user no such/name' >> "$R/etc/enter.conf"
 	door init 0 root -c 'echo "$USER"'
 	want "a bad default never stops a named user" [ "$(/usr/bin/cat "$RIG/out")" = root ]
 	door init 0 -c 'echo "$USER"'
 	want "and falls back to bin" [ "$(/usr/bin/cat "$RIG/out")" = bin ]
 	want "saying so" has "$RIG/err" "bin goes in its place"
-	printf 'abc\r\n' > "$R/etc/andrux/env/HISTSIZE"; printf '%s\n' x > "$R/etc/andrux/env/KSH_VERSION"
+	printf 'HISTSIZE=abc\r\nKSH_VERSION=x\n' >> "$R/etc/environment"
 	door init 0 -c 'echo in'
 	want "a variable a shell keeps for itself reaches the session as plain environment" [ "$(/usr/bin/cat "$RIG/out")" = in ]
 	want "as written" has "$RIG/final.env" "KSH_VERSION=x"
@@ -700,7 +704,7 @@ if run_case 30; then
 	want "names the source lacks left out, nothing in their place" [ "$(/usr/bin/cat "$RIG/out")" = "none|none" ]
 	want "and nothing said of it" [ ! -s "$RIG/err" ]
 	printf 'PATH=/system/bin\0ANDROID_ROOT=/system\0VENDOR_ONLY=1\0LD_PRELOAD=/evil.so\0HISTSIZE=5\0MY_OWN_NAME=android\0' > "$RIG/proc/700/environ"
-	printf '%s\n' "# a maker's own" VENDOR_ONLY LD_PRELOAD HISTSIZE MY_OWN_NAME > "$R/etc/andrux/conf/android"
+	printf '%s\n' "# a maker's own" 'android VENDOR_ONLY LD_PRELOAD' 'android HISTSIZE MY_OWN_NAME' >> "$R/etc/enter.conf"
 	door init 0 -c 'echo "${VENDOR_ONLY-none}|${ANDROID_ROOT-none}"'
 	want "a name of conf/android handed, beside AOSP's" [ "$(/usr/bin/cat "$RIG/out")" = "1|/system" ]
 	want "never a loader's" hasnt "$RIG/final.env" "evil.so"
@@ -731,10 +735,10 @@ exit 0'
 	want "its line's shell over every user's" has "$RIG/final.env" "SHELL=$RIG/bin/lineshell"
 	want "the groups whose members name it, and no inet" has "$RIG/log" "chpst -u :5555:5555:50"
 	want "a group line it can't take: said" has "$RIG/err" "the group 'badgrp' is passed over"
-	/usr/bin/mkdir -p "$R/srv/radio/.config/andrux/conf"
-	printf '%s\n' "$RIG/bin/fakeshell" > "$R/srv/radio/.config/andrux/conf/shell"
+	/usr/bin/mkdir -p "$R/srv/radio/.config/environment.d"
+	printf '%s\n' "SHELL=$RIG/bin/fakeshell" > "$R/srv/radio/.config/environment.d/x.conf"
 	door init 0 radio -c true
-	want "a file of the user's own names no shell: its line's" has "$RIG/final.env" "SHELL=$RIG/bin/lineshell"
+	want "the user's own environment.d sets no shell: its line's" has "$RIG/final.env" "SHELL=$RIG/bin/lineshell"
 	door init 0 5555 -c 'echo "$USER"'
 	want "by its number, its line" [ "$(/usr/bin/cat "$RIG/out")" = radio ]
 	door init 0 bin -c true
@@ -966,10 +970,10 @@ if run_case 39; then
 	want "pidof answers init alone: zygote64 found all the same, $(/usr/bin/cat "$RIG/out")" [ "$(/usr/bin/cat "$RIG/out")" = /system ]
 	want "and nothing said" [ ! -s "$RIG/err" ]
 	want "no socket of zygote's" hasnt "$RIG/final.env" "ANDROID_SOCKET"
-	printf '%s\n' ANDROID_SOCKET_zygote > "$R/etc/andrux/conf/android"
+	printf '%s\n' 'android ANDROID_SOCKET_zygote' >> "$R/etc/enter.conf"
 	env39
-	want "no socket of zygote's, though conf/android names it" hasnt "$RIG/final.env" "ANDROID_SOCKET"
-	/usr/bin/rm "$R/etc/andrux/conf/android"
+	want "no socket of zygote's, though enter.conf's android names it" hasnt "$RIG/final.env" "ANDROID_SOCKET"
+	/usr/bin/sed -i '/^android ANDROID_SOCKET_zygote$/d' "$R/etc/enter.conf"
 	# an app's process that named itself zygote64, before the real one in the scan
 	zygote 650 zygote64 '10123 10123 10123 10123' 1 'PATH=/evil/bin\0ANDROID_ROOT=/evil\0'
 	# a root process that named itself so, its real number an app's
@@ -1058,14 +1062,14 @@ if run_case 41; then
 	want "root, its home under the real root" [ "$(/usr/bin/cat "$RIG/out")" = "root $R/root" ]
 fi
 
-# 42. TMPDIR: the tree's own tmp unless a file of env/ names another; none
+# 42. TMPDIR: the tree's own tmp unless etc/environment names another; none
 # when the tree has no tmp.
 if run_case 42; then
-	printf '%s\n' "$RIG/t" > "$R/etc/andrux/env/TMPDIR"
+	printf '%s\n' "TMPDIR=$RIG/t" >> "$R/etc/environment"
 	door init 0 -c 'echo "$TMPDIR"'
-	want "a file of env/ wins: exit 0, got $rc" [ "$rc" = 0 ]
+	want "etc/environment wins: exit 0, got $rc" [ "$rc" = 0 ]
 	want "its value" [ "$(/usr/bin/cat "$RIG/out")" = "$RIG/t" ]
-	/usr/bin/rm "$R/etc/andrux/env/TMPDIR"
+	/usr/bin/sed -i '/^TMPDIR=/d' "$R/etc/environment"
 	/usr/bin/rmdir "$R/tmp"
 	door init 0 -c 'echo "${TMPDIR-unset}"'
 	want "no tmp, no TMPDIR" [ "$(/usr/bin/cat "$RIG/out")" = unset ]

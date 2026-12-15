@@ -2,8 +2,8 @@
 # handed on whole, so nothing of the caller's, of init's or of the root
 # solution's reaches a session unless it is named here. Read as root by
 # usr/sbin/enter, in init's view before the drop, and by usr/sbin/initrc
-# for its root parts, with four words: R, the system's root; E, etc/andrux;
-# U, the entering user's number; BB, the base's busybox, its one tool. Sourced, it adds NAME=VALUE words to the
+# for its root parts, with three words: R, the system's root; U, the
+# entering user's number; BB, the base's busybox, its one tool. Sourced, it adds NAME=VALUE words to the
 # positional parameters of the shell that reads it, and leaves ev_names, the
 # names it added beside PATH, ev_path, that PATH, ev_nopath, 1 when
 # Android's own PATH could not be read, and ev_nozygote, 1 when zygote's
@@ -11,16 +11,18 @@
 #
 # What it adds:
 #   Android's own variables, each by its name, read from Android: the names
-#     AOSP's init exports, ev_android below, and those of etc/andrux/conf/android,
-#     one a line; a name Android does not set is left out, and so is one no
-#     session may take, ev_ok's, whatever list names it.
-#   PATH: usr/bin, and usr/sbin for root, system and shell; the folders of
-#     etc/andrux/conf/path, one a line; then Android's own PATH, read from
-#     Android by name, or Android's default without it.
-#   TMPDIR: the tree's own tmp, 1777, emptied once a boot, where Linux's
-#     programs would take /tmp, which Android lacks; measured on the a53 on
-#     2026-12-14, Claude Code as bin stopped at mkdir /tmp without it. A file
-#     of etc/andrux/env/ or the user's own may set another.
+#     AOSP's init exports, ev_android below, and those of etc/enter.conf's
+#     android lines; a name Android does not set is left out, and so is one
+#     no session may take, ev_ok's, whatever list names it.
+#   PATH: etc/login.defs' ENV_PATH, ENV_SUPATH for root, system and shell,
+#     each PATH=a:b as shadow writes it, a folder that is no plain full path
+#     left out; usr/bin, and usr/sbin for those three, without it; then
+#     Android's own PATH, read from Android by name, or Android's default
+#     without it, which Android's own tools need.
+#   TMPDIR: the tree's own tmp, a RAM folder, where Linux's programs would
+#     take /tmp, which Android lacks; measured on the a53 on 2026-12-14,
+#     Claude Code as bin stopped at mkdir /tmp without it. etc/environment
+#     or the user's own environment.d may set another.
 # Android's values are read from zygote's environment, /proc/<pid>/environ,
 # NAME=VALUE records each ended by a zero byte: init starts with PATH and its
 # boot stamps alone, and exports the rest later, so only a process it starts
@@ -49,11 +51,11 @@ ev_ok() {
 }
 
 ev_want=" $ev_android "
-if [ -r "$E/conf/android" ]; then
-	while read -r ev_n ev_rest || [ -n "$ev_n" ]; do
-		case $ev_n in ''|'#'*) continue ;; esac
-		ev_want="$ev_want$ev_n "
-	done < "$E/conf/android"
+if [ -r "$R/etc/enter.conf" ]; then
+	while read -r ev_k ev_rest || [ -n "$ev_k" ]; do
+		[ "$ev_k" = android ] || continue
+		for ev_n in $ev_rest; do ev_want="$ev_want$ev_n "; done
+	done < "$R/etc/enter.conf"
 fi
 # Whether the process of the folder $1 is the one named $2: the first word of
 # its command line that name, and root's child of init, by its status.
@@ -146,17 +148,30 @@ if [ -z "$ev_ipath" ]; then
 	ev_ipath=$ev_default
 	ev_nopath=1
 fi
+ev_key=ENV_PATH
 ev_path=$R/usr/bin
-case $U in 0|1000|2000) ev_path=$ev_path:$R/usr/sbin ;; esac
-if [ -r "$E/conf/path" ]; then
-	while read -r ev_d ev_rest || [ -n "$ev_d" ]; do
-		case $ev_d in ''|'#'*) continue ;; esac
+case $U in 0|1000|2000) ev_key=ENV_SUPATH; ev_path=$ev_path:$R/usr/sbin ;; esac
+ev_lp=
+ev_set=
+if [ -r "$R/etc/login.defs" ]; then
+	while read -r ev_k ev_v ev_rest || [ -n "$ev_k" ]; do
+		[ "$ev_k" = "$ev_key" ] || continue
+		ev_lp=${ev_v#PATH=}
+		ev_set=1
+	done < "$R/etc/login.defs"
+fi
+if [ -n "$ev_set" ]; then
+	ev_path=
+	ev_rest=$ev_lp:
+	while [ -n "$ev_rest" ]; do
+		ev_d=${ev_rest%%:*}
+		ev_rest=${ev_rest#*:}
 		case $ev_d in /*) ;; *) continue ;; esac
 		case $ev_d in *[!A-Za-z0-9._/-]*) continue ;; esac
-		ev_path=$ev_path:$ev_d
-	done < "$E/conf/path"
+		ev_path=$ev_path${ev_path:+:}$ev_d
+	done
 fi
-ev_path=$ev_path:$ev_ipath
+ev_path=$ev_path${ev_path:+:}$ev_ipath
 set -- "$@" "PATH=$ev_path"
 if [ -d "$R/tmp" ]; then
 	set -- "$@" "TMPDIR=$R/tmp"

@@ -28,7 +28,7 @@
 # boot is a service of dinit's.
 #
 # dinit and its services get one umask, the sessions' own,
-# etc/andrux/conf/umask, 022 without it, and one environment, what
+# etc/login.defs' UMASK, 022 without it, and one environment, what
 # usr/lib/base/environ.sh builds: Android's own variables by name and PATH,
 # and root's HOME, USER, LOGNAME and SHELL.
 #
@@ -206,10 +206,14 @@ done
 
 # One umask for dinit and its services, as a session has it.
 um=022
-if [ -r "$R/etc/andrux/conf/umask" ]; then
+if [ -r "$R/etc/login.defs" ]; then
 	val=
-	read -r val < "$R/etc/andrux/conf/umask"
-	case $val in [0-7][0-7][0-7]|[0-7][0-7][0-7][0-7]) um=$val ;; *) say "[!] $R/etc/andrux/conf/umask holds no umask, '$val': 022 goes in its place" ;; esac
+	while read -r k v rest || [ -n "$k" ]; do
+		[ "$k" != UMASK ] || val=$v
+	done < "$R/etc/login.defs"
+	if [ -n "$val" ]; then
+		case $val in [0-7][0-7][0-7]|[0-7][0-7][0-7][0-7]) um=$val ;; *) say "[!] the UMASK of $R/etc/login.defs is no umask, '$val': 022 goes in its place" ;; esac
+	fi
 fi
 umask "$um"
 
@@ -217,7 +221,6 @@ umask "$um"
 # inherit it.
 set --
 L=$R/usr/lib/base
-E=$R/etc/andrux
 U=0
 . "$L/environ.sh"
 [ -z "$ev_nopath" ] || say "[!] Android's own PATH could not be read: Android's default goes in its place"
