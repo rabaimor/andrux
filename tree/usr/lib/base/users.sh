@@ -75,8 +75,8 @@ gr_of() {
 # holds the locker's pid and nothing after it, and which ln can't make while
 # the lock is there. A lock whose pid runs no process is left over and taken
 # away. Shadow built on a libc with lckpwdf, glibc's, also takes
-# etc/.pwd.lock first, which no shell can, so the two meet by FILE.lock. Each file is written anew beside it, FILE+, given its owner,
-# mode and label, and renamed over it, so a reader sees the old file or the
+# etc/.pwd.lock first, which no shell can, so the two meet by FILE.lock. Each file is written anew beside it, FILE+, given its owner
+# and mode, and renamed over it, so a reader sees the old file or the
 # new one, whole. Neither file is made here: a missing one is the
 # installer's. Every way out lets both locks go: the door's pid lives on as
 # the session, so a lock it kept would never look left over.
@@ -115,20 +115,23 @@ us_lock() {
 }
 us_unlock() { "$BB" rm -f "$1.lock"; }
 
-# us_put FILE OWNER MODE LABEL: $us_text written into FILE+, given the
-# three, renamed over FILE; FILE+ taken away again when a step fails.
+# us_put FILE: $us_text written into FILE+, given FILE's own owner and
+# mode, as shadow's tools give a file they write anew, its label the one
+# every file made in etc takes; renamed over FILE; FILE+ taken away again
+# when a step fails.
 us_put() {
 	"$BB" rm -f "$1+"
-	if us_out "${us_text%"$NL"}" 2>/dev/null > "$1+" &&
-		"$BB" chown "$2" "$1+" && "$BB" chmod "$3" "$1+" &&
-		"$BB" setfattr -n security.selinux -v "$4" "$1+" && "$BB" mv -f "$1+" "$1"; then
+	up_o=$("$BB" stat -c %u:%g "$1" 2>/dev/null) || up_o=
+	up_m=$("$BB" stat -c %a "$1" 2>/dev/null) || up_m=
+	if [ -n "$up_o" ] && [ -n "$up_m" ] && us_out "${us_text%"$NL"}" 2>/dev/null > "$1+" &&
+		"$BB" chown "$up_o" "$1+" && "$BB" chmod "$up_m" "$1+" && "$BB" mv -f "$1+" "$1"; then
 		return 0
 	fi
 	"$BB" rm -f "$1+"
 	return 1
 }
 
-# pw_add NAME NUMBER GROUP HOME PWOWNER PWMODE PWLABEL GROWNER GRMODE GRLABEL:
+# pw_add NAME NUMBER GROUP HOME:
 # the user's lines where the files lack them: NAME:x:NUMBER:GROUP::HOME: in
 # etc/passwd, unless a line there holds the name or the number, taken or
 # not; NAME:x:GROUP: in etc/group, unless a line holds the name or the
@@ -200,14 +203,14 @@ pw_add_locked() {
 	fi
 	if [ "$pa_grnew" = 1 ]; then
 		us_text=$pa_gr
-		if ! us_put "$R/etc/group" "$8" "$9" "${10}"; then
+		if ! us_put "$R/etc/group"; then
 			pwwhy="$R/etc/group could not be written anew"
 			return 1
 		fi
 	fi
 	if [ "$pa_pwnew" = 1 ]; then
 		us_text="$pa_pw$1:x:$2:$3::$4:$NL"
-		if ! us_put "$R/etc/passwd" "$5" "$6" "$7"; then
+		if ! us_put "$R/etc/passwd"; then
 			pwwhy="$R/etc/passwd could not be written anew"
 			return 1
 		fi

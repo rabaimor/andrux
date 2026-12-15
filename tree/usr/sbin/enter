@@ -100,9 +100,9 @@
 #                           pass NAME...  variables handed on from the caller
 #                                         beside TERM, COLORTERM, SSH_TTY,
 #                                         SSH_CONNECTION, SSH_CLIENT
-# New homes take their mode and label from the line home/* of the table
-# usr/lib/base/layout, root's from its line root; etc/passwd and etc/group,
-# written anew, their owner, mode and label from their lines.
+# A new home takes login.defs' HOME_MODE, 0700 without it, and its folder's
+# label; etc/passwd and etc/group, written anew, the old file's owner and
+# mode, as shadow's tools give them, and etc's label.
 #
 # Before the drop, root reads nothing that a user other than the base's owner
 # can write: the entering user's own files, its variables and its shell, are
@@ -383,44 +383,6 @@ view_ok() {
 	case $vd in ''|*[!0-9]*) return 1 ;; esac
 	return 0
 }
-# A line of the table usr/lib/base/layout, by its path: tu and tgr its
-# owner and group as numbers, tm its mode, tl its label, each empty where the
-# line gives none the door takes; nothing when the table or the line is not
-# there.
-table() {
-	tu=
-	tgr=
-	tm=
-	tl=
-	[ -r "$L/layout" ] || return 1
-	tvals=
-	tfound=0
-	while read -r tp tk to tg tmode tlabel trest; do
-		# a word the table sets itself, by a line that begins with =
-		if [ "$tp" = "=" ]; then tvals="$tvals$tk $to$NL"; continue; fi
-		[ "$tp" = "$1" ] || continue
-		tu=$to
-		tgr=$tg
-		tm=$tmode
-		tl=$tlabel
-		tfound=1
-		break
-	done < "$L/layout"
-	[ "$tfound" = 1 ] || return 1
-	while [ -n "$tvals" ]; do
-		tln=${tvals%%"$NL"*}
-		tvals=${tvals#*"$NL"}
-		[ "$tu" != "${tln%% *}" ] || tu=${tln#* }
-		[ "$tgr" != "${tln%% *}" ] || tgr=${tln#* }
-		[ "$tl" != "${tln%% *}" ] || tl=${tln#* }
-	done
-	case $tu in ''|*[!0-9]*) tu= ;; esac
-	case $tgr in ''|*[!0-9]*) tgr= ;; esac
-	case $tm in ''|*[!0-7]*) tm= ;; esac
-	case $tl in ''|*[!A-Za-z0-9_:.]*) tl= ;; *:*) ;; *) tl= ;; esac
-	return 0
-}
-
 # 3. The user: U its number, G its group, N its name, H its home; PW 1 when
 # etc/passwd lists it, PS the shell of its line; D the default user's name.
 resolve() {
@@ -627,7 +589,7 @@ if [ "$guide" = 0 ] && [ "$me" != 0 ]; then
 	die "it is run by root, and this shell is uid ${me:-unknown}: from a terminal without root, su -c $self; nothing was done"
 fi
 # Root's own work stays tight, whatever the caller's shell was set to: what
-# it makes gets its mode from the table, by a line of its own. A session's
+# it makes gets its mode by a line of its own. A session's
 # umask is another value, set as the user, login.defs' UMASK.
 umask 077
 resolve
@@ -649,17 +611,23 @@ in_init() {
 		note "[*] 5. in init's own view"
 	fi
 
-	# The home, on a first entry: its mode and label from the table.
+	# The home, on a first entry, as useradd -m makes one: the mode of
+	# login.defs' HOME_MODE, 0700 without it, as Arch's login.defs has it,
+	# root's 0700; the user its owner; its label its folder's, which every
+	# folder made there takes.
 	newhome=0
 	if [ ! -d "$H" ]; then
 		[ ! -e "$H" ] && [ ! -L "$H" ] || die "$H is there and is no folder: nothing entered"
-		if [ "$U" = 0 ]; then table root; else table 'home/*'; fi
+		hm=0700
+		if [ "$U" != 0 ] && key "$R/etc/login.defs" HOME_MODE; then
+			case $val in [0-7][0-7][0-7]|[0-7][0-7][0-7][0-7]) hm=$val ;; *) say "[!] the HOME_MODE of $R/etc/login.defs is no mode, '$val': 0700 goes in its place" ;; esac
+		fi
 		note "[*] a first entry: $N's home, $H"
 		doit "$BB" mkdir "$H" || die "the home $H could not be made: nothing entered"
-		if ! doit "$BB" chmod "${tm:-700}" "$H" || ! doit "$BB" chown "$U:$G" "$H" || { [ -n "$tl" ] && ! doit "$BB" setfattr -n security.selinux -v "$tl" "$H"; }; then
+		if ! doit "$BB" chmod "$hm" "$H" || ! doit "$BB" chown "$U:$G" "$H"; then
 			# left there half made, no later entry would finish it
 			"$BB" rmdir "$H" 2>/dev/null
-			die "the home $H could not be given its mode, its owner or its label, and was taken away again: nothing entered"
+			die "the home $H could not be given its mode or its owner, and was taken away again: nothing entered"
 		fi
 		newhome=1
 	fi
@@ -670,28 +638,18 @@ in_init() {
 	# entry. This entry's groups are the ones its lines give it either way:
 	# its own and inet.
 	if [ "$PW" = 0 ]; then
-		pa_ok=1
-		table etc/passwd && [ -n "$tu" ] && [ -n "$tgr" ] && [ -n "$tm" ] && [ -n "$tl" ] || pa_ok=0
-		pa_po=$tu:$tgr
-		pa_pm=$tm
-		pa_pl=$tl
-		table etc/group && [ -n "$tu" ] && [ -n "$tgr" ] && [ -n "$tm" ] && [ -n "$tl" ] || pa_ok=0
-		if [ "$pa_ok" = 0 ]; then
-			note "    the table gives etc/passwd or etc/group no owner, mode or label: $N's lines are not written"
-		elif [ "$guide" = 1 ]; then
+		if [ "$guide" = 1 ]; then
 			note "    $N's lines, under shadow's locks, $R/etc/passwd.lock and $R/etc/group.lock, each a second name $BB ln makes for a file holding this pid:"
 			note "    $R/etc/group+ written: $R/etc/group's lines, $N:x:$G: unless a line holds the name or the number, $N among the members of 3003, inet"
-			note "    $BB chown $tu:$tgr $R/etc/group+"
-			note "    $BB chmod $tm $R/etc/group+"
-			note "    $BB setfattr -n security.selinux -v $tl $R/etc/group+"
+			note "    $BB chown $("$BB" stat -c %u:%g "$R/etc/group" 2>/dev/null) $R/etc/group+"
+			note "    $BB chmod $("$BB" stat -c %a "$R/etc/group" 2>/dev/null) $R/etc/group+"
 			note "    $BB mv -f $R/etc/group+ $R/etc/group"
 			note "    $R/etc/passwd+ written: $R/etc/passwd's lines and $N:x:$U:$G::$H:"
-			note "    $BB chown $pa_po $R/etc/passwd+"
-			note "    $BB chmod $pa_pm $R/etc/passwd+"
-			note "    $BB setfattr -n security.selinux -v $pa_pl $R/etc/passwd+"
+			note "    $BB chown $("$BB" stat -c %u:%g "$R/etc/passwd" 2>/dev/null) $R/etc/passwd+"
+			note "    $BB chmod $("$BB" stat -c %a "$R/etc/passwd" 2>/dev/null) $R/etc/passwd+"
 			note "    $BB mv -f $R/etc/passwd+ $R/etc/passwd"
 		else
-			pw_add "$N" "$U" "$G" "$H" "$pa_po" "$pa_pm" "$pa_pl" "$tu:$tgr" "$tm" "$tl"
+			pw_add "$N" "$U" "$G" "$H"
 			pa_rc=$?
 			case $pa_rc in
 			0) note "[+] $N's lines: in $R/etc/passwd and $R/etc/group" ;;

@@ -99,7 +99,8 @@ row "FILE+ taken away when a step fails" 36 '/^\t"\$BB" rm -f "\$1+"$/d' usr/lib
 row "a lock's pid with nothing after it, as shadow's" 35 's/^\tus_outn "\$\$" 2>/\tus_out "$$" 2>/' usr/lib/base/users.sh
 row "no wait when no lock is there" 36 's/^\t\t\[ -e "\$1.lock" \] || \[ -L "\$1.lock" \] || continue$/\t\t:/' usr/lib/base/users.sh
 row "the user's lines written at its entry" 35 's/^\t\t\tpw_add "\$N"/\t\t\ttrue "$N"/'
-row "the table's owner read as a number" 35 '/^\t\t\[ "\$tu" != "\${tln%% \*}" \] || tu=\${tln#\* }$/d'
+row "a users' file written anew takes the old one's owner" 35 's/"\$BB" chown "\$up_o" "\$1+" && //' usr/lib/base/users.sh
+row "a home's mode from login.defs' HOME_MODE" 8 's/^\t\tif \[ "\$U" != 0 \] && key "\$R\/etc\/login.defs" HOME_MODE; then$/\t\tif false; then/'
 # layout-rig takes no case: the whole rig runs, 0 standing for it
 row "a users' file written only when missing" 0 's/put "\[ -e \$P \] || \[ -L \$P \] || /put "[ -L $P ] || /' usr/sbin/base-layout layout-rig
 row "a users' file never written through a link" 0 's/ || \[ -L \$P \] || / || /' usr/sbin/base-layout layout-rig

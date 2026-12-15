@@ -346,7 +346,7 @@ if run_case 7; then
 	want "quotes, blanks and a dollar travel as typed" [ "$(/usr/bin/cat "$RIG/out")" = 'a  b|c$(id)|sub|' ]
 fi
 
-# 8. A first entry: the home made by root, its mode and label from the table, skel copied as the user.
+# 8. A first entry: the home made by root, login.defs' HOME_MODE, 0700 without it, its folder's label, skel copied as the user.
 if run_case 8; then
 	/usr/bin/mkfifo "$R/etc/skel/pipe"
 	/usr/bin/mkdir -m 700 "$R/etc/skel/.ssh"
@@ -358,9 +358,9 @@ if run_case 8; then
 	want "a link in skel made again" [ "$(/usr/bin/readlink "$R/home/nobody/link")" = .profile ]
 	want "exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
 	want "mkdir" has "$RIG/log" "mkdir $R/home/nobody"
-	want "its mode from the table" has "$RIG/log" "chmod 700 $R/home/nobody"
+	want "its mode, 0700 with no HOME_MODE" has "$RIG/log" "chmod 0700 $R/home/nobody"
 	want "its owner" has "$RIG/log" "chown 9999:9999 $R/home/nobody"
-	want "its label from the table" has "$RIG/log" "setfattr -n security.selinux -v u:object_r:media_rw_data_file:s0 $R/home/nobody"
+	want "its label its folder's: none set" hasnt "$RIG/log" "setfattr -n security.selinux -v u:object_r:media_rw_data_file:s0 $R/home/nobody"
 	want "the drop, with inet where no file lists groups" has "$RIG/log" "chpst -u :9999:9999:3003"
 	want "skel copied" [ -f "$R/home/nobody/.profile" ]
 	want "HOME" has "$RIG/final.env" "HOME=$R/home/nobody"
@@ -377,6 +377,9 @@ if run_case 8; then
 	want "by its number, its line's name" [ "$(/usr/bin/cat "$RIG/out")" = "alice $R/home/alice" ]
 	door init 0 4321 -c 'echo "$USER $HOME"'
 	want "a number with no name anywhere goes by the number" [ "$(/usr/bin/cat "$RIG/out")" = "4321 $R/home/4321" ]
+	printf 'HOME_MODE\t0750\n' >> "$R/etc/login.defs"
+	door init 0 5432 -c true
+	want "login.defs' HOME_MODE" has "$RIG/log" "chmod 0750 $R/home/5432"
 fi
 
 # 9. Root: no drop; usr/sbin on its PATH.
@@ -430,7 +433,7 @@ if run_case 12; then
 	while IFS= read -r ln; do
 		case $ln in
 		"nsenter "*) g="$BBX nsenter ${ln#nsenter }" ;;
-		"mkdir "*|"chmod "*|"chown "*|"setfattr "*) g="${ln%% *} ${ln#* }"; case $ln in "mkdir $R/home"*|"chmod 700 $R/home"*|"chown 9999:9999 $R/home"*|"setfattr "*) g="$BBX $ln" ;; esac ;;
+		"mkdir "*|"chmod "*|"chown "*|"setfattr "*) g="${ln%% *} ${ln#* }"; case $ln in "mkdir $R/home"*|"chmod 0700 $R/home"*|"chown 9999:9999 $R/home"*|"setfattr "*) g="$BBX $ln" ;; esac ;;
 		# the users' files written anew and renamed: each rename by its own line
 		"mv "*) g="$BBX $ln" ;;
 		*) continue ;;
@@ -438,7 +441,7 @@ if run_case 12; then
 		n=$((n + 1))
 		has "$RIG/guide.lines" "$g" || bad "a line that ran is not in the guide: $g"
 	done < "$RIG/log"
-	want "lines compared: $n" [ "$n" -ge 12 ]
+	want "lines compared: $n" [ "$n" -ge 9 ]
 	: > "$RIG/log"
 	door app 2000 --guide
 	want "the guide shows the way into init's view" has "$RIG/err" "$BBX nsenter --mount=$RIG/proc/1/ns/mnt -- $BBX sh $R/usr/sbin/enter --in-init"
@@ -761,7 +764,7 @@ exit 0'
 fi
 
 # 35. A user Android knows and no line lists: its lines written with its home,
-# each file anew beside it under its lock, given the table's owner, mode and
+# each file anew beside it under its lock, given the old file's owner and mode and
 # label, and renamed over the old one, etc/group first; a second entry finds
 # it listed, with the same groups, and writes nothing; a number Android has no
 # name for is its own name; a line the door can't take still holds its name,
@@ -777,9 +780,9 @@ if run_case 35; then
 	want "the installer's users kept, in their order" [ "$(/usr/bin/cut -d: -f1 "$R/etc/passwd" | /usr/bin/tr '\n' ' ')" = "root bin system shell nobody " ]
 	want "a group of his kept" exact "$R/etc/group" "media_rw:x:1023:bin"
 	want "this entry's groups: its own and inet" has "$RIG/log" "chpst -u :9999:9999:3003"
-	want "passwd+ given the table's owner" exact "$RIG/log" "chown 0:0 $R/etc/passwd+"
-	want "its mode" exact "$RIG/log" "chmod 644 $R/etc/passwd+"
-	want "its label" exact "$RIG/log" "setfattr -n security.selinux -v u:object_r:media_rw_data_file:s0 $R/etc/passwd+"
+	want "passwd+ given the old file's owner, as shadow's tools" exact "$RIG/log" "chown $(/usr/bin/stat -c %u:%g "$R/etc/passwd") $R/etc/passwd+"
+	want "and its mode" exact "$RIG/log" "chmod $(/usr/bin/stat -c %a "$R/etc/passwd") $R/etc/passwd+"
+	want "its label etc's: none set" hasnt "$RIG/log" "setfattr -n security.selinux -v u:object_r:media_rw_data_file:s0 $R/etc/passwd+"
 	want "and renamed over the old" exact "$RIG/log" "mv -f $R/etc/passwd+ $R/etc/passwd"
 	want "etc/group the same way" exact "$RIG/log" "mv -f $R/etc/group+ $R/etc/group"
 	want "etc/group first" [ "$(/usr/bin/grep '^mv -f ' "$RIG/log" | /usr/bin/head -n 1)" = "mv -f $R/etc/group+ $R/etc/group" ]
@@ -854,7 +857,7 @@ if run_case 36; then
 	/usr/bin/cp "$RIG/passwd.was" "$R/etc/passwd"
 	/usr/bin/cp "$RIG/group.was" "$R/etc/group"
 	# each step failing in turn, the home there already
-	for fault in fail-ln fail-chown-users fail-setfattr fail-mv; do
+	for fault in fail-ln fail-chown-users fail-mv; do
 		: > "$RIG/$fault"
 		: > "$RIG/log"
 		door init 0 nobody -c true
