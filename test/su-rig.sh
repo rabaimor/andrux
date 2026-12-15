@@ -118,7 +118,7 @@ run_case() {
 if run_case 1; then
 	su_as 2 shell
 	want "nothing listening: exit 125, got $rc" [ "$rc" = 125 ]
-	want "said, with sshd's path" has "$RIG/err" "as uid 2, su goes through sshd, and nothing listens on port 22: root starts it with $R/usr/sbin/enter root -c $R/usr/lib/andrux/sshd-start; nothing was run"
+	want "said, with sshd's path" has "$RIG/err" "as uid 2, su goes through sshd, and nothing listens on port 22: root starts it with $R/usr/sbin/enter root -c 'dinitctl start sshd'; nothing was run"
 	want "no ssh, no door" [ ! -e "$RIG/ssh.args" ] && [ ! -e "$RIG/door.args" ]
 	listen
 	su_as 2 - shell

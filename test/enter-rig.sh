@@ -523,6 +523,10 @@ if run_case 18; then
 	want "tmp's label from the table" exact "$RIG/log" "setfattr -n security.selinux -v u:object_r:media_rw_data_file:s0 $R/tmp"
 	want "a new boot: tmpfiles' rules with --boot" exact "$RIG/log" "tmpfiles --create --remove --boot"
 	want "tmpfiles in dinit's own environment" has "$RIG/tmpfiles.env" "PATH=$R/usr/bin:$R/usr/sbin:"
+	want "sshd's environment in RAM, for an ordinary user" has "$R/run/sshd/android-environ.conf" "SetEnv PATH=\"$R/usr/bin:$RIG/t/files/usr/bin:/product/bin:/system/bin\" "
+	want "with Android's own, by name" has "$R/run/sshd/android-environ.conf" "BOOTCLASSPATH=\"/apex/a.jar:/apex/b.jar\""
+	want "and root, system and shell by a Match, usr/sbin on their PATH" has "$R/run/sshd/android-environ.conf" "SetEnv PATH=\"$R/usr/bin:$R/usr/sbin:"
+	want "the Match line" exact "$R/run/sshd/android-environ.conf" "Match User root,system,shell"
 	want "tmpfiles before dinit" [ "$(/usr/bin/grep -n '^tmpfiles \|^setsid ' "$RIG/log" | /usr/bin/head -n 1 | /usr/bin/cut -d' ' -f1)" = "$(/usr/bin/grep -n '^tmpfiles ' "$RIG/log" | /usr/bin/cut -d' ' -f1)" ]
 	want "its first service boot" [ "$(/usr/bin/tr '\n' ' ' < "$RIG/dinit.args")" = "-s -o -q -l $R/var/log/dinit.log -t boot " ]
 	want "said" has "$RIG/out" "dinit runs; its services"

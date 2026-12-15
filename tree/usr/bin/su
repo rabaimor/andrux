@@ -154,7 +154,7 @@ for t in /proc/net/tcp /proc/net/tcp6; do
 	[ "$listening" = 0 ] || break
 done
 if [ "$listening" = 0 ] && [ "$guide" = 0 ]; then
-	die "as uid ${me:-unknown}, su goes through sshd, and nothing listens on port 22: root starts it with $R/usr/sbin/enter root -c $R/usr/lib/andrux/sshd-start; nothing was run"
+	die "as uid ${me:-unknown}, su goes through sshd, and nothing listens on port 22: root starts it with $R/usr/sbin/enter root -c 'dinitctl start sshd'; nothing was run"
 fi
 # The remote line, read by the user's own shell, whatever it is: the base's
 # busybox sh keeps the folder when it is the same folder there, by its device and inode,

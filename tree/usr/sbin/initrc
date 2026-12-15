@@ -16,7 +16,11 @@
 # table; when it mounted run itself, a new boot, it runs tmpfiles' rules once,
 # those marked for the boot among them, as Linux runs them once a boot. A
 # second start in the same boot finds both mounted and leaves them and
-# what they hold. Then it starts dinit as root in its own
+# what they hold. It writes Android's environment for sshd's logins into
+# run/sshd/android-environ.conf, sshd's own SetEnv lines, which an sshd
+# finds through its package's link in etc/ssh/sshd_config.d, as Linux's
+# /etc/resolv.conf leads into /run: Linux fills a login's environment
+# through PAM, which Android lacks. Then it starts dinit as root in its own
 # session, in its container mode, -o, since Android's init stays the phone's
 # first process, with SERVICE as its first service, boot without one: dinit's
 # own boot starts every service enabled, and a recovery or a minimal mode is
@@ -219,6 +223,38 @@ U=0
 [ -z "$ev_nopath" ] || say "[!] Android's own PATH could not be read: Android's default goes in its place"
 [ -z "$ev_nozygote" ] || say "[!] zygote's environment could not be read, no zygote64 or zygote of init's own or two of one: Android's own variables are left out but PATH"
 set -- "$@" "HOME=$R/root" USER=root LOGNAME=root SHELL=/system/bin/sh
+
+# Android's environment for sshd's logins, rewritten at every start: SetEnv
+# lines of every NAME=VALUE environ.sh adds, for an ordinary user and, by a
+# Match, for root, system and shell, whose PATH holds usr/sbin. A value with
+# a double quote or a line break is left out, said, since SetEnv's own
+# quoting can't carry it.
+sshenv() (
+	U=$1
+	set --
+	. "$L/environ.sh"
+	line="SetEnv PATH=\"$ev_path\""
+	for w in "$@"; do
+		case $w in
+		*\"*|*"$NL"*) printf '[!] initrc: %s holds a quote or a line break: left out of sshd'"'"'s environment\n' "${w%%=*}" >&2; continue ;;
+		esac
+		line="$line ${w%%=*}=\"${w#*=}\""
+	done
+	printf '%s\n' "$line"
+)
+S=$R/run/sshd
+if "$BB" mkdir -p "$S" && "$BB" chmod 755 "$S" && {
+	printf '%s\n' "# Written by $self at every start, from Android's own environment:" \
+		"# every ssh login's variables, as the door's sessions have them."
+	sshenv 2
+	printf '%s\n' "Match User root,system,shell"
+	printf '\t%s\n' "$(sshenv 0)"
+} > "$S/.android-environ.conf.new" && "$BB" chmod 644 "$S/.android-environ.conf.new" &&
+	"$BB" mv -f "$S/.android-environ.conf.new" "$S/android-environ.conf"; then
+	say "[+] sshd's environment for its logins: $S/android-environ.conf"
+else
+	say "[!] sshd's environment for its logins could not be written to $S/android-environ.conf"
+fi
 
 # tmpfiles' rules once a boot, in dinit's own environment, before dinit: a
 # rule that fails is said, and the boot goes on, as on Linux.
