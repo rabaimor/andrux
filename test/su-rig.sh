@@ -54,7 +54,7 @@ fresh() {
 	/usr/bin/mkdir -p "$RIG/bin" "$RIG/sshbin" "$RIG/proc/self" "$RIG/proc/net" "$RIG/work/a b" "$RIG/home2"
 	/usr/bin/cp -R "$TREE" "$RIG/root"
 	local f
-	for f in usr/bin/su usr/lib/andrux/users.sh; do
+	for f in usr/bin/su usr/lib/base/users.sh; do
 		/usr/bin/sed -i -e "s|^#!/data/andrux/usr/bin/busybox sh|#!$RIG/root/usr/bin/busybox sh|" -e "s|/system/bin|$RIG/bin|g" -e "s|/proc/|$RIG/proc/|g" "$RIG/root/$f"
 	done
 	R=$RIG/root

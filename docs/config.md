@@ -7,7 +7,7 @@ Every value andrux reads, where it lives and what holds without it; started 2026
 - One value, one file: `etc/andrux/conf/<name>` is looked up by andrux's own tools, `etc/andrux/env/<NAME>` is exported to every session by the door.
 - A user's own variables sit in `~/.config/andrux/env/`, the same layout, and win over the system's.
 - No value is shipped: a missing file means the default below, so every default is visible here and nowhere else.
-- `usr/sbin/andrux-put SRC PLACE` puts a file of values into its place as root, with the owner, mode and label of the table: [layout](layout.md).
+- `usr/sbin/base-put SRC PLACE` puts a file of values into its place as root, with the owner, mode and label of the table: [layout](layout.md).
 
 ## 2. The values
 

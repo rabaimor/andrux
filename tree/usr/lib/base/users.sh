@@ -1,4 +1,4 @@
-# users.sh: andrux's users, read from etc/passwd and etc/group under the
+# users.sh: the system's users, read from etc/passwd and etc/group under the
 # system's root, in Linux's own formats:
 #   etc/passwd  name:x:number:group:comment:home:shell
 #   etc/group   name:x:number:member,member
@@ -10,7 +10,7 @@
 # so a bad line never locks the way in. An empty shell field means the
 # system's default.
 # Neither file is shipped: the installer writes both once, from Android's
-# own ids, usr/sbin/andrux-layout's words passwd and group, and never again;
+# own ids, usr/sbin/base-layout's words passwd and group, and never again;
 # the door adds a user's lines with its home, pw_add below, and andrux's
 # useradd will add its users' the same way.
 

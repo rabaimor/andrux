@@ -1,5 +1,5 @@
 #!/bin/bash
-# put-rig.sh: andrux-put's own logic, on a Linux machine, never a phone. A
+# put-rig.sh: base-put's own logic, on a Linux machine, never a phone. A
 # copy of tree/ under /tmp whose /system/bin names a folder of stand-ins:
 # nothing here is root. chown and chcon write what they were handed beside
 # the file, in meta/, and stat reads it back from there, so the rig sees the
@@ -53,9 +53,9 @@ fresh() {
 	/usr/bin/mkdir -p "$RIG/bin" "$RIG/meta" "$RIG/his"
 	/usr/bin/cp -R "$TREE" "$RIG/root"
 	R=$RIG/root
-	/usr/bin/sed -i -e "s|/system/bin|$RIG/bin|g" "$R/usr/sbin/andrux-put"
-	/usr/bin/chmod 755 "$R/usr/sbin/andrux-put"
-	# the base's folders as the table has them, made by andrux-layout's lines
+	/usr/bin/sed -i -e "s|/system/bin|$RIG/bin|g" "$R/usr/sbin/base-put"
+	/usr/bin/chmod 755 "$R/usr/sbin/base-put"
+	# the base's folders as the table has them, made by base-layout's lines
 	/usr/bin/mkdir -p "$R/etc/andrux/conf/limits" "$R/etc/andrux/env" "$R/usr/bin" "$R/home/bin"
 	/usr/bin/chmod 755 "$R/etc" "$R/etc/andrux" "$R/etc/andrux/conf" "$R/etc/andrux/conf/limits" "$R/etc/andrux/env"
 	echo 0 > "$RIG/uid"
@@ -103,8 +103,8 @@ run_case() {
 	fresh
 	return 0
 }
-puts() { # puts <words...>: andrux-put, by the rig's shell, from an empty environment
-	( cd / && /usr/bin/env -i "$SH_FORM" "$R/usr/sbin/andrux-put" "$@" ) > "$RIG/out" 2> "$RIG/err" < /dev/null
+puts() { # puts <words...>: base-put, by the rig's shell, from an empty environment
+	( cd / && /usr/bin/env -i "$SH_FORM" "$R/usr/sbin/base-put" "$@" ) > "$RIG/out" 2> "$RIG/err" < /dev/null
 	rc=$?
 }
 acted() { /usr/bin/grep -cE '^(chown|chcon|chmod|mv|cat|rm) ' "$RIG/log"; }
@@ -120,7 +120,7 @@ refused() {
 	want "$1: said: $2" has "$RIG/err" "$2"
 	want "$1: nothing was put" has "$RIG/err" "nothing was put"
 	want "$1: nothing run" [ "$(acted)" = 0 ]
-	want "$1: nothing left beside" [ -z "$(/usr/bin/find "$R/etc" -name '.*.andrux-put')" ]
+	want "$1: nothing left beside" [ -z "$(/usr/bin/find "$R/etc" -name '.*.base-put')" ]
 }
 
 # 1. A value put into its place: the table's owner, mode and label, each line
@@ -131,7 +131,7 @@ if run_case 1; then
 	want "nothing on its error output" [ ! -s "$RIG/err" ]
 	want "his bytes" /usr/bin/cmp -s "$RIG/his/umask" "$R/etc/andrux/conf/umask"
 	want "the table's owner, mode and label: $(meta "$R/etc/andrux/conf/umask")" [ "$(meta "$R/etc/andrux/conf/umask")" = "644 0 0 $DATA" ]
-	T=$R/etc/andrux/conf/.umask.andrux-put
+	T=$R/etc/andrux/conf/.umask.base-put
 	want "the lines in order" [ "$(/usr/bin/cut -d' ' -f1 "$RIG/log" | /usr/bin/tr '\n' ' ')" = "rm cat chown chmod chcon mv " ]
 	want "the copy beside it, never the place" has "$RIG/log" "chown 0:0 $T"
 	want "the rename last" has "$RIG/log" "mv -f $T $R/etc/andrux/conf/umask"
@@ -205,13 +205,13 @@ fi
 # of kind v, two deep, a folder itself.
 if run_case 5; then
 	puts "$RIG/his/umask" usr/sbin/enter
-	refused "the door" "is andrux's own"
+	refused "the door" "is the base's own"
 	puts "$RIG/his/umask" etc/andrux/conf/limits
-	refused "a folder of the table" "is andrux's own"
+	refused "a folder of the table" "is the base's own"
 	puts "$RIG/his/umask" usr/bin/umask
 	refused "a program's folder" "is no place for values"
 	puts "$RIG/his/umask" etc/passwd
-	refused "the users' file" "is andrux's own"
+	refused "the users' file" "is the base's own"
 	puts "$RIG/his/umask" etc/skel/.profile
 	refused "a dot name anywhere" "has a part that begins with a dot"
 	puts "$RIG/his/umask" home/bin/umask
@@ -270,12 +270,12 @@ if run_case 8; then
 	refused "as bin" "as root only"
 	puts --guide "$RIG/his/umask" etc/andrux/conf/umask
 	want "--guide as bin: exit 0, got $rc" [ "$rc" = 0 ]
-	want "its lines" has "$RIG/out" "chcon $DATA $R/etc/andrux/conf/.umask.andrux-put"
+	want "its lines" has "$RIG/out" "chcon $DATA $R/etc/andrux/conf/.umask.base-put"
 	want "said none run" has "$RIG/out" "none run"
 	want "nothing run" [ "$(acted)" = 0 ]
 	want "nothing put" [ ! -e "$R/etc/andrux/conf/umask" ]
 	puts --guide "$RIG/his/umask" usr/sbin/enter
-	refused "--guide checks as a run does" "is andrux's own"
+	refused "--guide checks as a run does" "is the base's own"
 	puts -h
 	want "-h: exit 0" [ "$rc" = 0 ]
 	want "its usage" has "$RIG/out" "usage:"
@@ -292,7 +292,7 @@ if run_case 9; then
 		want "$f fails: exit 2, got $rc" [ "$rc" = 2 ]
 		want "$f fails: said" has "$RIG/err" "is as it was"
 		want "$f fails: the place as it was" [ "$(/usr/bin/cat "$R/etc/andrux/conf/umask")" = 027 ]
-		want "$f fails: nothing left beside" [ ! -e "$R/etc/andrux/conf/.umask.andrux-put" ]
+		want "$f fails: nothing left beside" [ ! -e "$R/etc/andrux/conf/.umask.base-put" ]
 	done
 	# a label the kernel took without a word and set otherwise: read back, and said
 	: > "$RIG/noop-chcon"
@@ -302,7 +302,7 @@ if run_case 9; then
 	want "a label not set: exit 2, got $rc" [ "$rc" = 2 ]
 	want "a label not set: said" has "$RIG/err" "once put, and the table has"
 	# a file beside it left by a cut run is taken away first
-	echo stale > "$R/etc/andrux/conf/.umask.andrux-put"
+	echo stale > "$R/etc/andrux/conf/.umask.base-put"
 	puts "$RIG/his/umask" etc/andrux/conf/umask
 	want "after a cut run: exit 0, got $rc" [ "$rc" = 0 ]
 	want "his bytes" /usr/bin/cmp -s "$RIG/his/umask" "$R/etc/andrux/conf/umask"

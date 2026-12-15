@@ -29,7 +29,7 @@
 #
 # dinit and its services get one umask, the sessions' own,
 # etc/andrux/conf/umask, 022 without it, and one environment, what
-# usr/lib/andrux/environ.sh builds: Android's own variables by name and PATH,
+# usr/lib/base/environ.sh builds: Android's own variables by name and PATH,
 # and root's HOME, USER, LOGNAME and SHELL.
 #
 # usage: initrc [--guide] [SERVICE]
@@ -124,10 +124,10 @@ fi
 if ! "$BB" grep -q '^[^ ]* /data ' /proc/mounts; then
 	die "/data is not mounted yet, so the tree $R is not there: start it once Android has mounted /data, at post-fs-data or later; nothing ran"
 fi
-if ! out=$("$BB" cat "$R/usr/lib/andrux/environ.sh" 2>&1 > /dev/null); then
+if ! out=$("$BB" cat "$R/usr/lib/base/environ.sh" 2>&1 > /dev/null); then
 	case $out in
 	*[Kk]ey*) die "$R can't be read yet, its encryption key is not in: $out; nothing ran" ;;
-	*) die "$R/usr/lib/andrux/environ.sh can't be read: $out; nothing ran" ;;
+	*) die "$R/usr/lib/base/environ.sh can't be read: $out; nothing ran" ;;
 	esac
 fi
 [ -x "$DI" ] || die "no service manager here, $DI: as root, $R/usr/bin/pacman -S dinit; nothing ran"
@@ -144,18 +144,18 @@ if ! out=$("$DI" --version 2>&1); then
 	die "dinit can't be run from SELinux context $(ctx): $out; a root tool's own domain can, so start it from there, or give a line of an init script that domain; nothing ran"
 fi
 
-# One line of the table usr/lib/andrux/layout, by its path: tu and tgr its
+# One line of the table usr/lib/base/layout, by its path: tu and tgr its
 # owner and group as numbers, tm its mode, tl its label; 1 when the table or
 # the line is not there or a value is missing.
 table() {
 	tu=; tgr=; tm=; tl=; tvals=; tfound=0
-	[ -r "$R/usr/lib/andrux/layout" ] || return 1
+	[ -r "$R/usr/lib/base/layout" ] || return 1
 	while read -r tp tk to tg tmode tlabel trest; do
 		if [ "$tp" = "=" ]; then tvals="$tvals$tk $to$NL"; continue; fi
 		[ "$tp" = "$1" ] || continue
 		tu=$to; tgr=$tg; tm=$tmode; tl=$tlabel; tfound=1
 		break
-	done < "$R/usr/lib/andrux/layout"
+	done < "$R/usr/lib/base/layout"
 	[ "$tfound" = 1 ] || return 1
 	# each word the table set, applied without a heredoc, which would need a
 	# writable folder before tmp is there
@@ -189,7 +189,7 @@ for p in run tmp; do
 		say "[+] $R/$p is a RAM folder already: left as it is"
 		continue
 	fi
-	table "$p" || die "the table, $R/usr/lib/andrux/layout, gives $p no owner, mode or label: nothing mounted; nothing ran"
+	table "$p" || die "the table, $R/usr/lib/base/layout, gives $p no owner, mode or label: nothing mounted; nothing ran"
 	[ -d "$R/$p" ] && [ ! -L "$R/$p" ] || die "$R/$p is not a folder: nothing mounted; nothing ran"
 	say "[*] $R/$p, a RAM folder, as Linux's /$p:"
 	say "    $BB mount -t tmpfs -o mode=$tm,nosuid,nodev tmpfs $R/$p"
@@ -216,7 +216,7 @@ umask "$um"
 # dinit's one environment, as the door builds a session's; its services
 # inherit it.
 set --
-L=$R/usr/lib/andrux
+L=$R/usr/lib/base
 E=$R/etc/andrux
 U=0
 . "$L/environ.sh"

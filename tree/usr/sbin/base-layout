@@ -1,28 +1,28 @@
 #!/system/bin/sh
-# andrux-layout: the table usr/lib/andrux/layout, put to work. Every path of
+# base-layout: the table usr/lib/base/layout, put to work. Every path of
 # the base has its kind, owner, group, mode and label there, and this prints
 # the lines that make a tree so, the lines that read one back, and what those
 # must print; or reads a tree back itself and names each difference.
 #
-#   andrux-layout lines  [--root DIR] [--from DIR]
+#   base-layout lines  [--root DIR] [--from DIR]
 #       every line that makes the tree as the table has it, one command a
 #       line, in the table's order; nothing runs. With --from, a folder laid
 #       out as the tree, each file's line that copies it from there.
-#   andrux-layout undo   [--root DIR]
+#   base-layout undo   [--root DIR]
 #       the lines that take such a tree away again, the table's order
 #       turned round: rm for each file and link by its name, rmdir for each
 #       folder, which refuses one that holds anything else; nothing runs
-#   andrux-layout read   [--root DIR]
+#   base-layout read   [--root DIR]
 #       the lines that read a tree back; nothing runs. A link's own label is
 #       read by ls -Z, one link a time, in the table's order: toybox's stat
 #       reads %C through the link, its target's label.
-#   andrux-layout expect [--root DIR]
+#   base-layout expect [--root DIR]
 #       what those two lines print for a tree that is as the table has it
-#   andrux-layout check  [--root DIR]
+#   base-layout check  [--root DIR]
 #       reads the tree back itself, a path at a time, and names each
 #       difference; ends with 1 when there is one. It changes nothing.
-#   andrux-layout passwd [--root DIR]
-#   andrux-layout group  [--root DIR]
+#   base-layout passwd [--root DIR]
+#   base-layout group  [--root DIR]
 #       a users' file as a new system starts it, from Android's own ids,
 #       read now: root, the default user, the name in etc/andrux/conf/user
 #       under the root, bin without it, then system and shell, each with its
@@ -33,10 +33,10 @@
 #       system's from then on, and nothing here writes it again.
 #
 # --root names the tree the lines are for; without it, the tree this file is
-# in. The table is always this file's own, <its root>/usr/lib/andrux/layout.
+# in. The table is always this file's own, <its root>/usr/lib/base/layout.
 # The line home/* is every home's, made by the door at a user's first entry,
 # so it has no line here; nor has a line of kind v, a place for values, which
-# andrux-put fills a file at a time. A users' file, kind u, is made by its two lines,
+# base-put fills a file at a time. A users' file, kind u, is made by its two lines,
 # then given its owner, mode and label as any file; its content is never
 # read back, since the door adds each user's lines with its home.
 # Nothing here writes: what makes a tree is the lines, run by whoever reads
@@ -48,7 +48,7 @@ export PATH
 NL='
 '
 put() { if [ -n "${KSH_VERSION:-}" ]; then print -r -- "$1"; else printf '%s\n' "$1"; fi; }
-die() { put "andrux-layout: $*" >&2; exit 2; }
+die() { put "base-layout: $*" >&2; exit 2; }
 
 case $0 in
 */*) self=$(cd "${0%/*}" 2>/dev/null && pwd -P)/${0##*/} ;;
@@ -59,7 +59,7 @@ case $self in
 *) die "this file is not in a system's usr/sbin, $self; nothing was done" ;;
 esac
 OWN=${self%/usr/sbin/*}
-TABLE=$OWN/usr/lib/andrux/layout
+TABLE=$OWN/usr/lib/base/layout
 [ -r "$TABLE" ] || die "the table, $TABLE, can't be read; nothing was done"
 
 word=
@@ -81,7 +81,7 @@ for x in "$ROOT" "$FROM"; do
 	case $x in */|*//*|*..*|*[!A-Za-z0-9._/-]*) die "'$x' holds a character or a form a line would take apart" ;; esac
 done
 if [ -z "$word" ] || [ "$word" = help ]; then
-	put "andrux-layout: the table $TABLE, put to work."
+	put "base-layout: the table $TABLE, put to work."
 	put ""
 	put "usage: $self lines  [--root DIR] [--from DIR]   the lines that make a tree; nothing runs"
 	put "       $self undo   [--root DIR]                the lines that take it away again; nothing runs"
@@ -121,7 +121,7 @@ rows() {
 			continue
 		fi
 		[ "$p" = 'home/*' ] && continue
-		# a place for values, andrux-put's: no path of its own
+		# a place for values, base-put's: no path of its own
 		if [ "$k" = v ]; then
 			case $p in */\*) ;; *) die "line $n of the table: a place for values is FOLDER/*, and $p is not" ;; esac
 			continue
@@ -158,7 +158,7 @@ row_lines() {
 	u)
 		# only when missing, and nothing through a link; a failed read of the
 		# ids leaves P.new empty, and the second line then moves nothing
-		put "[ -e $P ] || [ -L $P ] || $ROOT/usr/sbin/andrux-layout ${p#etc/} > $P.new"
+		put "[ -e $P ] || [ -L $P ] || $ROOT/usr/sbin/base-layout ${p#etc/} > $P.new"
 		put "[ ! -s $P.new ] || mv -n $P.new $P" ;;
 	l)
 		put "ln -sn $t $P"
@@ -304,10 +304,10 @@ passwd|group)
 check)
 	rows row_check
 	if [ "$diffs" = 0 ]; then
-		put "andrux-layout: $ROOT is as the table has it"
+		put "base-layout: $ROOT is as the table has it"
 		exit 0
 	fi
-	put "andrux-layout: $diffs differences in $ROOT"
+	put "base-layout: $diffs differences in $ROOT"
 	exit 1
 	;;
 esac

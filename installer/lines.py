@@ -1,8 +1,8 @@
 # lines.py: a list of single root commands for one phone, made from a
 # template and that phone's values: installer/install.tmpl, whose head says
 # the format, and a values file, installer/install.values for the installer.
-# The base's part is andrux-layout's own lines, run here from this tree, so
-# the list can't drift from the table, tree/usr/lib/andrux/layout.
+# The base's part is base-layout's own lines, run here from this tree, so
+# the list can't drift from the table, tree/usr/lib/base/layout.
 #
 #   python3 -I -B installer/lines.py script TEMPLATE VALUES RUNNER > install
 #       the installer: RUNNER, installer/install.sh.in, with the list in it,
@@ -22,9 +22,9 @@
 #       what a rig's step printed; --check compares PAGE with it and says
 #       the first line that differs
 #
-# Checked before anything is printed: every line andrux-layout prints for
+# Checked before anything is printed: every line base-layout prints for
 # the base has a form whose undoing is known here, and those undoings, read
-# backwards, are exactly andrux-layout's own undo. A capture's word is left
+# backwards, are exactly base-layout's own undo. A capture's word is left
 # in braces: the installer or a rig fills it from what the entry printed.
 # It runs on a Linux machine with mksh, Android's own sh, at /usr/bin/mksh.
 import hashlib, json, os, pathlib, re, shutil, subprocess, sys, tempfile
@@ -85,7 +85,7 @@ def read_values(path):
 
 
 def tool(word, src=False):
-    # andrux-layout as test/layout-rig.sh runs it on a Linux machine: a scratch
+    # base-layout as test/layout-rig.sh runs it on a Linux machine: a scratch
     # copy of A's tree, its /system/bin a folder whose one program, sh, is mksh
     with tempfile.TemporaryDirectory(prefix='phase-lines.') as t:
         root = os.path.join(t, 'root')
@@ -95,13 +95,13 @@ def tool(word, src=False):
         sh = os.path.join(b, 'sh')
         pathlib.Path(sh).write_text('#!/bin/sh\nexec %s "$@"\n' % MKSH)
         os.chmod(sh, 0o755)
-        p = pathlib.Path(root, 'usr/sbin/andrux-layout')
+        p = pathlib.Path(root, 'usr/sbin/base-layout')
         text = p.read_text()
         p.write_text(text.replace('/system/bin', b))
         args = [MKSH, str(p), word, '--root', ROOT] + (['--from', FROM] if src else [])
         r = subprocess.run(args, capture_output=True, text=True, env={'PATH': '/usr/bin'})
         if r.returncode or r.stderr:
-            die('andrux-layout %s ended with %d: %s' % (word, r.returncode, r.stderr.strip()))
+            die('base-layout %s ended with %d: %s' % (word, r.returncode, r.stderr.strip()))
         return r.stdout.splitlines()
 
 
@@ -111,7 +111,7 @@ def entry(part, do, undo=(), show=(), as_=None, capture=None, back=False):
 
 
 def copies():
-    # the files andrux-layout lines copies in, by their place under the root
+    # the files base-layout lines copies in, by their place under the root
     out = []
     for l in tool('lines', src=True):
         w = l.split()
@@ -128,17 +128,17 @@ def srcsums(part):
                 fails='a file of the release is not the one this list was made from: push the release again, whole')
 
 
-USERS = re.compile(r'\[ -e (\S+) \] \|\| \[ -L \1 \] \|\| \S+/usr/sbin/andrux-layout (passwd|group) > \1\.new')
+USERS = re.compile(r'\[ -e (\S+) \] \|\| \[ -L \1 \] \|\| \S+/usr/sbin/base-layout (passwd|group) > \1\.new')
 USERS_PUT = re.compile(r'\[ ! -s (\S+)\.new \] \|\| mv -n \1\.new \1')
 
 
 def base(part):
     lines = tool('lines', src=True)
     if not lines or lines[0] != 'mkdir ' + ROOT:
-        die('andrux-layout lines no longer begins with mkdir %s' % ROOT)
+        die('base-layout lines no longer begins with mkdir %s' % ROOT)
     for l, w in zip(lines[1:4], ('chown', 'chmod', 'chcon')):
         if l.split()[0] != w or not l.endswith(' ' + ROOT):
-            die('andrux-layout lines: the root\'s %s is no longer its line %d: %s' % (w, lines.index(l) + 1, l))
+            die('base-layout lines: the root\'s %s is no longer its line %d: %s' % (w, lines.index(l) + 1, l))
     out = [entry(part, 'mkdir {STAGE}', ['rmdir {STAGE}'])]
     out += [entry(part, l[:-len(ROOT)] + '{STAGE}') for l in lines[1:4]]
     out.append(entry(part, "stat -c '%d %i' {STAGE}", capture='STAGE_INODE'))
@@ -152,10 +152,10 @@ def base(part):
             path, kind = m.group(1), m.group(2)
             n = USERS_PUT.fullmatch(lines[i + 1]) if i + 1 < len(lines) else None
             if not n or n.group(1) != path:
-                die('andrux-layout lines: the line after %s is not its put: %s' % (path, lines[i + 1:i + 2]))
+                die('base-layout lines: the line after %s is not its put: %s' % (path, lines[i + 1:i + 2]))
             if not summed:
                 if not copied:
-                    die('andrux-layout lines: no file copied before the users\' files')
+                    die('base-layout lines: no file copied before the users\' files')
                 sums = []
                 for c in copied:
                     data = (A / 'tree' / c[len(ROOT) + 1:]).read_bytes()
@@ -176,16 +176,16 @@ def base(part):
             out.append(entry(part, l, ['rm ' + w[3]]))
         elif w[0] == 'cp' and len(w) == 3 and w[1].startswith(FROM + '/'):
             if summed:
-                die('andrux-layout lines: a file copied after the users\' files: ' + l)
+                die('base-layout lines: a file copied after the users\' files: ' + l)
             out.append(entry(part, 'cp {SRC}%s %s' % (w[1][len(FROM):], w[2]), ['rm ' + w[2]]))
             copied.append(w[2])
         elif w[0] in ('chown', 'chmod', 'chcon'):
             out.append(entry(part, l))
         else:
-            die('a line of andrux-layout lines whose undoing is not known here: ' + l)
+            die('a line of base-layout lines whose undoing is not known here: ' + l)
         i += 1
     if not summed:
-        die('andrux-layout lines: no users\' files at its end')
+        die('base-layout lines: no users\' files at its end')
     # the undoings backwards; the stage's two stand for the tool's one rmdir of the root
     got = []
     for e in reversed(out):
@@ -197,7 +197,7 @@ def base(part):
     if got != want:
         for k, (g, w) in enumerate(zip(got + [''] * len(want), want + [''] * len(got))):
             if g != w:
-                die('the undoings backwards differ from andrux-layout undo at line %d: %r, the tool %r' % (k + 1, g, w))
+                die('the undoings backwards differ from base-layout undo at line %d: %r, the tool %r' % (k + 1, g, w))
     return out
 
 
@@ -206,10 +206,10 @@ def root(part):
     # up, so it keeps that folder's encryption policy; the packages fill it
     lines = tool('lines', src=True)
     if not lines or lines[0] != 'mkdir ' + ROOT:
-        die('andrux-layout lines no longer begins with mkdir %s' % ROOT)
+        die('base-layout lines no longer begins with mkdir %s' % ROOT)
     for l, w in zip(lines[1:4], ('chown', 'chmod', 'chcon')):
         if l.split()[0] != w or not l.endswith(' ' + ROOT):
-            die('andrux-layout lines: the root\'s %s is no longer its line %d: %s' % (w, lines.index(l) + 1, l))
+            die('base-layout lines: the root\'s %s is no longer its line %d: %s' % (w, lines.index(l) + 1, l))
     out = [entry(part, 'mkdir {STAGE}', ['rmdir {STAGE}'])]
     out += [entry(part, l[:-len(ROOT)] + '{STAGE}') for l in lines[1:4]]
     out.append(entry(part, "stat -c '%d %i' {STAGE}", capture='STAGE_INODE'))
@@ -220,7 +220,7 @@ def root(part):
 
 def tablepass(part):
     # every path of the table given its owner, mode and label once the
-    # packages have made it, by andrux-layout's own lines less the root's; the
+    # packages have made it, by base-layout's own lines less the root's; the
     # packages' removal takes each away, so no undo of its own
     lines = tool('lines', src=True)
     out = []
@@ -229,7 +229,7 @@ def tablepass(part):
         if w[0] in ('chown', 'chmod', 'chcon'):
             out.append(entry(part, l))
     if not out:
-        die('andrux-layout lines: no owner, mode or label lines after the root\'s')
+        die('base-layout lines: no owner, mode or label lines after the root\'s')
     return out
 
 
@@ -297,9 +297,9 @@ def bootstrap(part):
 
 
 def table():
-    # A's table, usr/lib/andrux/layout: path -> (kind, owner, group, mode, label)
+    # A's table, usr/lib/base/layout: path -> (kind, owner, group, mode, label)
     words, rows = {}, {}
-    for raw in (A / 'tree/usr/lib/andrux/layout').read_text().splitlines():
+    for raw in (A / 'tree/usr/lib/base/layout').read_text().splitlines():
         l = raw.split('#', 1)[0].split()
         if not l:
             continue
@@ -337,20 +337,20 @@ def fix(part, path, uid, k):
 
 
 def read(part):
-    # each line andrux-layout read prints, with as many of expect's lines as
+    # each line base-layout read prints, with as many of expect's lines as
     # it names paths: a stat line for the paths but the links, then for the
     # links a stat line without the label, a line of ls -Z for each one's own
     # label, and readlink
     r, x = tool('read'), tool('expect')
     if not r or not r[0].startswith("stat -c '"):
-        die('andrux-layout read no longer begins with its stat line')
+        die('base-layout read no longer begins with its stat line')
     out, k = [], 0
     for line in r:
         n = sum(1 for w in line.replace(';', ' ').split() if w.startswith('/'))
         out.append(entry(part, line, show=x[k:k + n]))
         k += n
     if k != len(x):
-        die('andrux-layout expect prints %d lines for %d names' % (len(x), k))
+        die('base-layout expect prints %d lines for %d names' % (len(x), k))
     return out
 
 

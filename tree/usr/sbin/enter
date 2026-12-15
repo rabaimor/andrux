@@ -39,7 +39,7 @@
 #   5. In init's view, checked to be it: the home is made if this is the
 #      user's first entry, and the user's lines are written if etc/passwd
 #      lists it not.
-#   6. The session's environment, built whole by root, usr/lib/andrux/environ.sh:
+#   6. The session's environment, built whole by root, usr/lib/base/environ.sh:
 #      Android's own variables, each by its name, read from Android; PATH;
 #      the caller's terminal and ssh session; nothing else of the caller's,
 #      of init's or of the root solution's. Then the drop to the user by
@@ -62,7 +62,7 @@
 # its lines at that entry, with its home, so etc/passwd lists the users that
 # have homes, as on Linux: NAME:x:NUMBER:GROUP::HOME: in etc/passwd, its own
 # group in etc/group and its name among inet's members, each file written
-# anew under shadow's own lock and renamed over the old, usr/lib/andrux/
+# anew under shadow's own lock and renamed over the old, usr/lib/base/
 # users.sh; a number Android has no name for is its own name there. Neither
 # file is made by the door: the installer writes both once, from Android's
 # own ids, and a missing one stays missing.
@@ -80,7 +80,7 @@
 #   limits/processes      how many processes a user may hold, root, system
 #                         and shell excepted; none without it
 # New homes take their mode and label from the line home/* of the table
-# usr/lib/andrux/layout, root's from its line root; etc/passwd and etc/group,
+# usr/lib/base/layout, root's from its line root; etc/passwd and etc/group,
 # written anew, their owner, mode and label from their lines.
 #
 # Before the drop, root reads nothing that a user other than the base's owner
@@ -235,7 +235,7 @@ esac
 	die "this file can't be read back at $self: start it by its path, never on a shell's input; nothing was done"
 R=${self%/usr/sbin/*}
 BB=$R/usr/bin/busybox
-L=$R/usr/lib/andrux
+L=$R/usr/lib/base
 E=$R/etc/andrux
 CMD=${self##*/}
 
@@ -346,7 +346,7 @@ view_ok() {
 	case $vd in ''|*[!0-9]*) return 1 ;; esac
 	return 0
 }
-# A line of the table usr/lib/andrux/layout, by its path: tu and tgr its
+# A line of the table usr/lib/base/layout, by its path: tu and tgr its
 # owner and group as numbers, tm its mode, tl its label, each empty where the
 # line gives none the door takes; nothing when the table or the line is not
 # there.
@@ -656,7 +656,7 @@ in_init() {
 	# groups and the ceiling. An entry as root, which has no drop, reads
 	# etc/andrux/env, its umask and its shell as root in --landed. Android's
 	# own variables by name,
-	# and PATH, usr/lib/andrux/environ.sh; the caller's terminal and ssh
+	# and PATH, usr/lib/base/environ.sh; the caller's terminal and ssh
 	# session, and the names of conf/pass; nothing else of the caller's, of
 	# init's or of the root solution's: the user's part hands on these names
 	# alone, by env -i. In --guide none of it is read.

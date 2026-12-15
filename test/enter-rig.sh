@@ -76,7 +76,7 @@ fresh() {
 	/usr/bin/mkdir -p "$RIG/bin" "$RIG/proc/self/ns" "$RIG/proc/1/ns" "$RIG/views" "$RIG/t" "$RIG/tu/projects" "$RIG/tu/res"
 	/usr/bin/cp -R "$TREE" "$RIG/root"
 	local f
-	for f in usr/sbin/enter usr/sbin/initrc usr/lib/andrux/environ.sh usr/lib/andrux/users.sh usr/sbin/andrux-layout; do
+	for f in usr/sbin/enter usr/sbin/initrc usr/lib/base/environ.sh usr/lib/base/users.sh usr/sbin/base-layout; do
 		/usr/bin/sed -i -e "s|^#!/data/andrux/usr/bin/busybox sh|#!$RIG/root/usr/bin/busybox sh|" -e "s|/system/bin|$RIG/bin|g" -e "s|/proc/|$RIG/proc/|g" "$RIG/root/$f"
 	done
 	# the base's busybox: each applet handed to the stand-in of its name
@@ -213,10 +213,10 @@ umask > "$RIG/final.umask"
 ulimit -u > "$RIG/final.nproc"
 if [ "$1" = "-c" ]; then exec /bin/bash -c "$2"; fi
 exit 0'
-	# andrux's users as the installer writes them, by andrux-layout's own words
+	# andrux's users as the installer writes them, by base-layout's own words
 	# from the stand-in id, their homes where this copy of the tree is; then a
 	# group of the kind his phones add
-	"$SH_FORM" "$R/usr/sbin/andrux-layout" passwd > "$R/etc/passwd" && "$SH_FORM" "$R/usr/sbin/andrux-layout" group > "$R/etc/group" ||
+	"$SH_FORM" "$R/usr/sbin/base-layout" passwd > "$R/etc/passwd" && "$SH_FORM" "$R/usr/sbin/base-layout" group > "$R/etc/group" ||
 		{ echo "the rig could not write the users' files: nothing ran"; exit 2; }
 	printf '%s\n' 'media_rw:x:1023:bin' >> "$R/etc/group"
 	: > "$RIG/log"

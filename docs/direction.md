@@ -79,7 +79,7 @@ Every decision so far, and what is still open; started 2026-11-26, rewritten 202
 
 ## 2. Open
 
-- **The layout table:** whether `usr/lib/andrux/layout` and its tools split into Linux's own, owners and modes into `filesystem` and `tmpfiles.d`, labels into a `file_contexts` table applied by `setfattr`; until then the table, `andrux-layout` and `andrux-put` stay, renamed with `base`.
+- **The layout table:** whether `usr/lib/base/layout` and its tools split into Linux's own, owners and modes into `filesystem` and `tmpfiles.d`, labels into a `file_contexts` table applied by `setfattr`; until then the table, `base-layout` and `base-put` stay.
 - **SELinux:** domains of andrux's own, allowing all, files keeping Android's types, loaded by a small static loader of our own through `/sys/fs/selinux/load` wherever the root's domain may load a policy, in place of a root solution's tool.
 - Where Android's own variables are read on a phone: init's own environment holds few of them, and which process's holds them all is to be measured.
 - The number range for andrux's own users, once Android's reserved ranges are read from his phones' `passwd` and `group`.

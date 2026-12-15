@@ -1,12 +1,12 @@
 #!/system/bin/sh
-# andrux-put: one file of values put into its place, as root, with the owner,
-# group, mode and label the table usr/lib/andrux/layout gives that place.
+# base-put: one file of values put into its place, as root, with the owner,
+# group, mode and label the table usr/lib/base/layout gives that place.
 # A place is a file one deep in a folder a line of kind v names, FOLDER/*:
 # etc/andrux/conf/, its folder limits/, and etc/andrux/env/. Nothing else
-# is written: no path of andrux's own,
+# is written: no path of the base's own,
 # which has a line of its own in the table, no folder, no link.
 #
-#   andrux-put SRC PLACE
+#   base-put SRC PLACE
 #       SRC, a full path, a plain file and no link, copied to PLACE, a path
 #       under this system's root as the table writes it, such as
 #       etc/andrux/conf/umask: written beside it under a name that begins
@@ -14,7 +14,7 @@
 #       label, then renamed into place, and read back. A file already there
 #       with the same bytes and the table's owner, group, mode and label is
 #       left as it is, so a second run changes nothing.
-#   andrux-put --guide SRC PLACE
+#   base-put --guide SRC PLACE
 #       what it would check and each line it would run; nothing runs. Any
 #       user may start it.
 #
@@ -24,7 +24,7 @@
 # shell in etc/andrux/conf/, and root's sessions take etc/andrux/env/. What
 # a file holds is never checked here: each reader of a value checks it, and
 # falls back where it is wrong. The system's root is the tree this file is
-# in; the table is always its own, <its root>/usr/lib/andrux/layout.
+# in; the table is always its own, <its root>/usr/lib/base/layout.
 unset LD_PRELOAD LD_LIBRARY_PATH
 set -u
 PATH=/system/bin
@@ -32,7 +32,7 @@ export PATH
 NL='
 '
 put() { if [ -n "${KSH_VERSION:-}" ]; then print -r -- "$1"; else printf '%s\n' "$1"; fi; }
-die() { put "andrux-put: $*" >&2; exit 2; }
+die() { put "base-put: $*" >&2; exit 2; }
 
 case $0 in
 */*) self=$(cd "${0%/*}" 2>/dev/null && pwd -P)/${0##*/} ;;
@@ -43,12 +43,12 @@ case $self in
 *) die "this file is not in a system's usr/sbin, $self; nothing was put" ;;
 esac
 ROOT=${self%/usr/sbin/*}
-TABLE=$ROOT/usr/lib/andrux/layout
+TABLE=$ROOT/usr/lib/base/layout
 
 guide=0
 case ${1:-} in
 -h|--help)
-	put "andrux-put: one file of values put into its place, with the table's owner, group, mode and label."
+	put "base-put: one file of values put into its place, with the table's owner, group, mode and label."
 	put ""
 	put "usage: $self SRC PLACE           SRC, a full path, copied to PLACE under $ROOT"
 	put "       $self --guide SRC PLACE   what it would check and run; nothing runs"
@@ -89,7 +89,7 @@ while read -r p k o g m l rest || [ -n "$p" ]; do
 	[ "$p" != "$FOLDER/*" ] || [ "$k" != v ] || vline="$o $g $m $l"
 	[ "$p" != "$FOLDER" ] || [ "$k" != d ] || dline="$o $g $m $l"
 done < "$TABLE"
-[ "$own" = 0 ] || die "$PLACE is andrux's own, a line of its own in the table, and no place for values; nothing was put"
+[ "$own" = 0 ] || die "$PLACE is the base's own, a line of its own in the table, and no place for values; nothing was put"
 [ -n "$vline" ] || die "$FOLDER is no place for values: the table has no line $FOLDER/* of kind v; nothing was put"
 [ -n "$dline" ] || die "the table has no line for the folder $FOLDER itself; nothing was put"
 lookup() {
@@ -122,7 +122,7 @@ dw=$w
 
 D=$ROOT/$FOLDER
 P=$ROOT/$PLACE
-T=$D/.$NAME.andrux-put
+T=$D/.$NAME.base-put
 
 # the source: a plain file, no link
 [ ! -L "$SRC" ] || die "SRC, $SRC, is a link: a plain file is put, never what a link leads to; nothing was put"
@@ -130,15 +130,15 @@ T=$D/.$NAME.andrux-put
 [ -r "$SRC" ] || die "SRC, $SRC, can't be read; nothing was put"
 # the folder: there, no link, and as the table has it; never made or mended here
 [ ! -L "$D" ] || die "the folder $D is a link; nothing was put"
-[ -d "$D" ] || die "the folder $D isn't there: the base makes it, andrux-layout's lines; nothing was put"
+[ -d "$D" ] || die "the folder $D isn't there: the base makes it, base-layout's lines; nothing was put"
 is=$(stat -c '%a %u %g %C %F' "$D" 2>&1)
-[ "$is" = "$dw" ] || die "the folder $D is '$is', and the table has '$dw': andrux-layout check names each difference; nothing was put"
+[ "$is" = "$dw" ] || die "the folder $D is '$is', and the table has '$dw': base-layout check names each difference; nothing was put"
 # the place: a plain file or nothing, no link and no folder
 [ ! -L "$P" ] || die "$P is a link; nothing was put"
 if [ -e "$P" ]; then
 	[ -f "$P" ] || die "$P is there and no plain file; nothing was put"
 	if cmp -s "$SRC" "$P" && [ "$(stat -c '%a %u %g %C %F' "$P" 2>&1)" = "$fw" ]; then
-		put "andrux-put: $P holds the same bytes as $SRC already, with the table's owner, mode and label; nothing to do"
+		put "base-put: $P holds the same bytes as $SRC already, with the table's owner, mode and label; nothing to do"
 		exit 0
 	fi
 fi
@@ -150,7 +150,7 @@ chmod $fm $T
 chcon $fl $T
 mv -f $T $P"
 if [ "$guide" = 1 ]; then
-	put "andrux-put: $SRC to $P, as $fo:$fg, $fm, $fl; these lines, none run:"
+	put "base-put: $SRC to $P, as $fo:$fg, $fm, $fl; these lines, none run:"
 	put "$lines"
 	exit 0
 fi
@@ -160,7 +160,7 @@ fail() {
 	rm -f "$T"
 	die "$1 failed; $P is as it was, and the file beside it taken away"
 }
-put "andrux-put: $SRC to $P, as $fo:$fg, $fm, $fl"
+put "base-put: $SRC to $P, as $fo:$fg, $fm, $fl"
 put "    rm -f $T"
 rm -f "$T" || die "rm -f $T failed; nothing was put"
 put "    cat $SRC > $T"
@@ -177,5 +177,5 @@ mv -f "$T" "$P" || fail "mv -f $T $P"
 is=$(stat -c '%a %u %g %C %F' "$P" 2>&1)
 [ "$is" = "$fw" ] || die "$P is '$is' once put, and the table has '$fw'"
 cmp -s "$SRC" "$P" || die "$P differs from $SRC once put"
-put "andrux-put: $P put, and read back as the table has it"
+put "base-put: $P put, and read back as the table has it"
 exit 0
