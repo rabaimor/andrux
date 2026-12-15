@@ -7,7 +7,7 @@
 #
 #   NDK=<ndk> LIB=<folder of bionic-passwd.c and wrap.flags> sh test/pwd-rule.sh build OUT
 #       on a machine with the NDK: test/pwd-ask.c built both ways into OUT,
-#       the library's etc a scratch folder on the phone
+#       the library's etc and home folders a scratch folder's on the phone
 #   sh test/pwd-rule.sh phone OUT SERIAL
 #       on a machine with adb: OUT pushed to the phone SERIAL, run as root by
 #       its su, compared, and taken away again
@@ -26,7 +26,7 @@ build)
 	T=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin
 	here=$(cd "$(dirname "$0")" && pwd)
 	mkdir -p "$2" || exit 2
-	CC="$T/aarch64-linux-android29-clang -O2 -DBIONIC_PASSWD_SYSCONFDIR=\"$P/etc\""
+	CC="$T/aarch64-linux-android29-clang -O2 -DBIONIC_PASSWD_SYSCONFDIR=\"$P/etc\" -DBIONIC_PASSWD_HOMEDIR=\"$P/home\""
 	$CC -c -DBIONIC_PASSWD_STATIC "$LIB/bionic-passwd.c" -o "$2/pw-static.o" &&
 	"$T/llvm-ar" rcs "$2/libbionic-passwd.a" "$2/pw-static.o" &&
 	$CC -shared -fPIC -fvisibility=hidden "$LIB/bionic-passwd.c" -o "$2/libbionic-passwd.so" &&
