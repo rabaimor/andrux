@@ -2,8 +2,13 @@
 # build for it, which compiles them into what it makes, as Linux's packages
 # carry /usr and /etc. A system with another root or other folders gets its
 # own layout file and builds again; nothing finds its paths at run time.
-# ROOT is a full path; every other value is under ROOT.
+# ROOT is a full path; every other folder is under ROOT; OWNER is a number.
 ROOT=/data/andrux
+# OWNER: who owns the base, its folders and its programs, a number. Root, 0,
+# by default, so nothing a user can write is run by root; another number
+# makes the base that user's to change, the door among it, and so hands that
+# user what root runs at every entry. tmp and root stay root's.
+OWNER=0
 PREFIX=usr
 BINDIR=usr/bin
 SBINDIR=usr/sbin
