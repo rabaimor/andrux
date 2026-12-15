@@ -71,7 +71,7 @@ Every decision so far, and what is still open; started 2026-11-26, rewritten 202
 
 - Every program is built against Android's own C library, bionic; musl only for a program that exists for nothing else. The users' library `libbionic-passwd` answers user and group lookups from `etc/passwd`, `etc/group` and Android's own data, and shadow's own functions, `getspnam` and the rest, from `etc/shadow`, and hands every other name and number to bionic, so a stock program finds andrux's users as on Linux.
 - Password hashing is libxcrypt's, as on Arch, yescrypt by default, ported as Arch builds it.
-- The packages are PKGBUILDs we host, converted from Termux's recipes and checked, since a conversion on each phone would pay only if it never failed; pacman is the manager. A Termux patch is kept only where Android forces it.
+- The packages are PKGBUILDs we host, converted from Termux's recipes and checked, since a conversion on each phone would pay only if it never failed; pacman is the manager. A Termux patch is kept only where Android forces it: the six `TERMUX_USB_FD` patches of libusb, adb and fastboot, which hand a USB device over from the Termux:API app, are gone.
 - Two repositories by pacman, one of sources and one of built packages, with the same package names, so anyone can switch between fast and flexible, as the AUR beside Chaotic-AUR.
 - The repository of the core packages is `core`, as Arch's; `extra` later.
 - Static libraries are dropped from packages, as Arch's `!staticlibs`; a package opts in to ship its own.
