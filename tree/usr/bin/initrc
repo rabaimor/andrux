@@ -41,17 +41,17 @@
 # words are wrong. --in-init and the variable INITRC are its own.
 
 # Its own place, from the path the kernel started it by: the tree's root is
-# the folder above usr/sbin, and busybox is that tree's.
+# the folder above usr/bin, and busybox is that tree's.
 case $0 in
 /*) self=$0 ;;
-*) echo "[-] initrc: started as '$0', not by its full path: start it as <root>/usr/sbin/initrc; nothing ran" >&2; exit 2 ;;
+*) echo "[-] initrc: started as '$0', not by its full path: start it as <root>/usr/bin/initrc; nothing ran" >&2; exit 2 ;;
 esac
 case $self in
 *[!A-Za-z0-9._/-]*) echo "[-] initrc: its path, $self, holds a character a line would have to quote; nothing ran" >&2; exit 2 ;;
-*/usr/sbin/initrc) ;;
-*) echo "[-] initrc: this file is not a system's usr/sbin/initrc, $self; nothing ran" >&2; exit 2 ;;
+*/usr/bin/initrc) ;;
+*) echo "[-] initrc: this file is not a system's usr/bin/initrc, $self; nothing ran" >&2; exit 2 ;;
 esac
-R=${self%/usr/sbin/initrc}
+R=${self%/usr/bin/initrc}
 BB=$R/usr/bin/busybox
 
 # Once, first: the same file started again with nothing of the caller's, its
@@ -265,7 +265,7 @@ set -- "$@" "HOME=$R/root" USER=root LOGNAME=root SHELL=/system/bin/sh
 
 # Android's environment for sshd's logins, rewritten at every start: SetEnv
 # lines of every NAME=VALUE environ.sh adds, for an ordinary user and, by a
-# Match, for root, system and shell, whose PATH holds usr/sbin. A value with
+# Match, for root, system and shell, whose PATH is login.defs' ENV_SUPATH. A value with
 # a double quote or a line break is left out, said, since SetEnv's own
 # quoting can't carry it.
 sshenv() (

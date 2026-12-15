@@ -15,7 +15,7 @@ SH_FORM=${RIG_SH:-/bin/bash}
 M=/tmp/enter-mutant.$$
 bad=0
 row() { # row <name> <case> <sed program> [the file under tree/, the door without it] [the rig, enter-rig without it]
-	f=${4:-usr/sbin/enter}
+	f=${4:-usr/bin/enter}
 	rig=${5:-enter-rig}
 	/usr/bin/rm -rf "$M"
 	/usr/bin/cp -R "$HERE/tree" "$M"
@@ -37,28 +37,28 @@ row "PATH set again after the drop" 5 '/^\tPATH=\$ENTER_PATH$/d'
 row "the refusal of any caller but root" 10 '/^if \[ "\$guide" = 0 \] && \[ "\$me" != 0 \]; then$/,+2d'
 row "the caller's environment left behind before any tool runs" 5 's/exec "\$BB" env -i ENTER_DOOR=clean "\$@"/exec "$BB" env ENTER_DOOR=clean "$@"/'
 row "the door's proof of its own path in init's view" 20 '/^\t\[ "\/proc\/1\/root\$self" -ef "\$self" \] ||$/,+1d'
-row "the boot entry's proof of its own path" 21 '/^\t\[ "\/proc\/1\/root\$self" -ef "\$self" \] || die/d' usr/sbin/initrc
-row "the boot entry's refusal of any caller but root" 19 '/^\[ "\$me" = 0 \] || die "as root only/d' usr/sbin/initrc
+row "the boot entry's proof of its own path" 21 '/^\t\[ "\/proc\/1\/root\$self" -ef "\$self" \] || die/d' usr/bin/initrc
+row "the boot entry's refusal of any caller but root" 19 '/^\[ "\$me" = 0 \] || die "as root only/d' usr/bin/initrc
 row "etc/environment read" 5 's|for f in "\$R/etc/environment" "\$HOME|for f in "$HOME|'
 row "environment.d's .conf files alone" 5 's|/\.config/environment\.d"/\*\.conf; do$|/.config/environment.d"/*; do|'
 row "a value's double quotes taken off" 5 '/^\t\t\t\\"\*\\") \[ "\${#val}" -lt 2 \]/d'
 row "a leading export taken off" 5 's/^\t\t\tcase \$ln in .export .\*|.export\t.\*) ln=/\t\t\tcase $ln in xexport*) ln=/'
-row "ENV_SUPATH for root, system and shell" 9 's/^case \$U in 0|1000|2000) ev_key=ENV_SUPATH; /case $U in 0|1000|2000) /' usr/lib/base/environ.sh
+row "ENV_SUPATH for root, system and shell" 9 's/^case \$U in 0|1000|2000) ev_key=ENV_SUPATH ;; esac$/case $U in 0|1000|2000) : ;; esac/' usr/lib/base/environ.sh
 row "a user's own limits line over its group's" 15 's/^\t\t\t\t"\$N") rk=3 ;;$/\t\t\t\t"$N") rk=1 ;;/'
 row "a group's limits line for its members alone" 15 's/^\t\t\t\t\t\tcase " \$gl " in \*" \$gi "\*) rk=2 ;; esac$/\t\t\t\t\t\trk=2/'
 row "the umask of login.defs" 15 's/^\tif key "\$R\/etc\/login.defs" UMASK; then$/\tif false; then/'
 row "the default user of enter.conf" 15 's/^\tif key "\$C" user; then D=\$val; fi$/\t:/'
-row "the boot entry's one umask" 18 '/^umask "\$um"$/d' usr/sbin/initrc
-row "a new boot only when initrc mounted run" 18 's/^\t\[ "\$p" != run \] || newboot=1$/\t:/' usr/sbin/initrc
-row "a RAM folder already mounted left as it is" 43 '/is a RAM folder already: left as it is"$/{n;s/^\t\tcontinue$/\t\t:/;}' usr/sbin/initrc
-row "a RAM folder's label from the table" 18 's/ || ! "\$BB" setfattr -n security.selinux -v "\$tl" "\$R\/\$p"; then$/; then/' usr/sbin/initrc
-row "sshd's environment for an ordinary user" 18 's/^\tsshenv 2$/\t:/' usr/sbin/initrc
-row "sshd's environment for root, system and shell by a Match" 18 '/^\tprintf .%s\\n. "Match User root,system,shell"$/d' usr/sbin/initrc
-row "/dev/shm left as it is when mounted" 43 's/^if mounted \/dev\/shm; then$/if false; then/' usr/sbin/initrc
-row "a valid machine-id kept" 43 's/^if \[ "\${#mid}" != 32 \]; then$/if true; then/' usr/sbin/initrc
-row "a RAM folder unmounted again when its label fails" 43 '/^\t\t"\$BB" umount "\$R\/\$p"$/d' usr/sbin/initrc
+row "the boot entry's one umask" 18 '/^umask "\$um"$/d' usr/bin/initrc
+row "a new boot only when initrc mounted run" 18 's/^\t\[ "\$p" != run \] || newboot=1$/\t:/' usr/bin/initrc
+row "a RAM folder already mounted left as it is" 43 '/is a RAM folder already: left as it is"$/{n;s/^\t\tcontinue$/\t\t:/;}' usr/bin/initrc
+row "a RAM folder's label from the table" 18 's/ || ! "\$BB" setfattr -n security.selinux -v "\$tl" "\$R\/\$p"; then$/; then/' usr/bin/initrc
+row "sshd's environment for an ordinary user" 18 's/^\tsshenv 2$/\t:/' usr/bin/initrc
+row "sshd's environment for root, system and shell by a Match" 18 '/^\tprintf .%s\\n. "Match User root,system,shell"$/d' usr/bin/initrc
+row "/dev/shm left as it is when mounted" 43 's/^if mounted \/dev\/shm; then$/if false; then/' usr/bin/initrc
+row "a valid machine-id kept" 43 's/^if \[ "\${#mid}" != 32 \]; then$/if true; then/' usr/bin/initrc
+row "a RAM folder unmounted again when its label fails" 43 '/^\t\t"\$BB" umount "\$R\/\$p"$/d' usr/bin/initrc
 row "a half-made home taken away again" 25 '/^\t\t\t"\$BB" rmdir "\$H"/d'
-row "the boot entry's own word proven in init's view" 27 '/^\t\[ "\$ininit" = 0 \] || die/d' usr/sbin/initrc
+row "the boot entry's own word proven in init's view" 27 '/^\t\[ "\$ininit" = 0 \] || die/d' usr/bin/initrc
 row "a number is digits alone" 29 '/^\tcase \$user in 0?\*|\[0-9\]\*\[!0-9\]\*) die/d'
 row "Android's own variables taken by the list's names alone" 5 '/^\t\tcase \$ev_want in \*" \$ev_n "\*) ;; \*) continue ;; esac$/d' usr/lib/base/environ.sh
 row "no name a session may not take, whatever list names it" 30 '/^\t\tev_ok "\$ev_n" || continue$/d' usr/lib/base/environ.sh
@@ -74,8 +74,8 @@ row "the door says when zygote's environment was not read" 39 '/^\t\t\[ -z "\$ev
 row "every process read when pidof finds no zygote" 39 's/^if \[ "\$ev_count" = 0 \]; then$/if false; then/' usr/lib/base/environ.sh
 row "a name Android hands keeps Android's value over the caller's" 30 '/^\t\t\tcase " \$ev_names \$passed " in \*" \$name "\*) continue ;; esac$/d'
 row "the session's environment handed whole, by env -i" 5 's|"\$BB" env -i "\$@" "SHELL=|"$BB" env "$@" "SHELL=|'
-row "dinit started with the one environment, by env -i" 18 's/"\$BB" env -i "\$@" \$cmd/"$BB" env "$@" $cmd/' usr/sbin/initrc
-row "the boot entry starts itself again with an empty environment" 18 's/exec "\$BB" env -i INITRC=clean/exec "$BB" env INITRC=clean/' usr/sbin/initrc
+row "dinit started with the one environment, by env -i" 18 's/"\$BB" env -i "\$@" \$cmd/"$BB" env "$@" $cmd/' usr/bin/initrc
+row "the boot entry starts itself again with an empty environment" 18 's/exec "\$BB" env -i INITRC=clean/exec "$BB" env INITRC=clean/' usr/bin/initrc
 row "a passwd line's home a full path" 33 '/^\tcase \$6 in \/\*) ;; \*) pwbad=/d' usr/lib/base/users.sh
 row "a passwd line's number digits alone" 33 '/^\tcase \$3 in .*pwbad="its number/d' usr/lib/base/users.sh
 row "a group by its members alone" 33 '/^\t\tcase ,\$gd, in \*",\$1,"\*) ;; \*) continue ;; esac$/d' usr/lib/base/users.sh
@@ -104,9 +104,9 @@ row "the user's lines written at its entry" 35 's/^\t\t\tpw_add "\$N"/\t\t\ttrue
 row "a users' file written anew takes the old one's owner" 35 's/"\$BB" chown "\$up_o" "\$1+" && //' usr/lib/base/users.sh
 row "a home's mode from login.defs' HOME_MODE" 8 's/^\t\tif \[ "\$U" != 0 \] && key "\$R\/etc\/login.defs" HOME_MODE; then$/\t\tif false; then/'
 # layout-rig takes no case: the whole rig runs, 0 standing for it
-row "a users' file written only when missing" 0 's/put "\[ -e \$P \] || \[ -L \$P \] || /put "[ -L $P ] || /' usr/sbin/base-layout layout-rig
-row "a users' file never written through a link" 0 's/ || \[ -L \$P \] || / || /' usr/sbin/base-layout layout-rig
-row "an empty users' file never moved into place" 0 's/put "\[ ! -s \$P.new \] || mv -n/put "mv -n/' usr/sbin/base-layout layout-rig
+row "a users' file written only when missing" 0 's/put "\[ -e \$P \] || \[ -L \$P \] || /put "[ -L $P ] || /' usr/bin/base-layout layout-rig
+row "a users' file never written through a link" 0 's/ || \[ -L \$P \] || / || /' usr/bin/base-layout layout-rig
+row "an empty users' file never moved into place" 0 's/put "\[ ! -s \$P.new \] || mv -n/put "mv -n/' usr/bin/base-layout layout-rig
 row "root enters the door itself, no ssh" 6 's/^if \[ "\$me" = 0 \]; then$/if false; then/' usr/bin/su su-rig
 row "any other user: refused while nothing listens" 1 's/^if \[ "\$listening" = 0 \] && \[ "\$guide" = 0 \]; then$/if false; then/' usr/bin/su su-rig
 row "any other user: ssh by its own path, never PATH's" 1 's|^ssh=\$R/usr/bin/ssh$|ssh=ssh|' usr/bin/su su-rig

@@ -95,7 +95,7 @@ def tool(word, src=False):
         sh = os.path.join(b, 'sh')
         pathlib.Path(sh).write_text('#!/bin/sh\nexec %s "$@"\n' % MKSH)
         os.chmod(sh, 0o755)
-        p = pathlib.Path(root, 'usr/sbin/base-layout')
+        p = pathlib.Path(root, 'usr/bin/base-layout')
         text = p.read_text()
         p.write_text(text.replace('/system/bin', b))
         args = [MKSH, str(p), word, '--root', ROOT] + (['--from', FROM] if src else [])
@@ -128,7 +128,7 @@ def srcsums(part):
                 fails='a file of the release is not the one this list was made from: push the release again, whole')
 
 
-USERS = re.compile(r'\[ -e (\S+) \] \|\| \[ -L \1 \] \|\| \S+/usr/sbin/base-layout (passwd|group) > \1\.new')
+USERS = re.compile(r'\[ -e (\S+) \] \|\| \[ -L \1 \] \|\| \S+/usr/bin/base-layout (passwd|group) > \1\.new')
 USERS_PUT = re.compile(r'\[ ! -s (\S+)\.new \] \|\| mv -n \1\.new \1')
 
 

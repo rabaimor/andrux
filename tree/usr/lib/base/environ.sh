@@ -1,7 +1,7 @@
 # environ.sh: the environment every entry starts from, built by root and
 # handed on whole, so nothing of the caller's, of init's or of the root
 # solution's reaches a session unless it is named here. Read as root by
-# usr/sbin/enter, in init's view before the drop, and by usr/sbin/initrc
+# usr/bin/enter, in init's view before the drop, and by usr/bin/initrc
 # for its root parts, with three words: R, the system's root; U, the
 # entering user's number; BB, the base's busybox, its one tool. Sourced, it adds NAME=VALUE words to the
 # positional parameters of the shell that reads it, and leaves ev_names, the
@@ -16,7 +16,7 @@
 #     no session may take, ev_ok's, whatever list names it.
 #   PATH: etc/login.defs' ENV_PATH, ENV_SUPATH for root, system and shell,
 #     each PATH=a:b as shadow writes it, a folder that is no plain full path
-#     left out; usr/bin, and usr/sbin for those three, without it; then
+#     left out; usr/bin without it, as for every user; then
 #     Android's own PATH, read from Android by name, or Android's default
 #     without it, which Android's own tools need.
 #   TMPDIR: the tree's own tmp, a RAM folder, where Linux's programs would
@@ -150,7 +150,7 @@ if [ -z "$ev_ipath" ]; then
 fi
 ev_key=ENV_PATH
 ev_path=$R/usr/bin
-case $U in 0|1000|2000) ev_key=ENV_SUPATH; ev_path=$ev_path:$R/usr/sbin ;; esac
+case $U in 0|1000|2000) ev_key=ENV_SUPATH ;; esac
 ev_lp=
 ev_set=
 if [ -r "$R/etc/login.defs" ]; then

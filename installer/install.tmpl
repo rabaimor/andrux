@@ -163,12 +163,12 @@ show  4
 fails this phone's own host keys are not all in etc/ssh/ssh_known_hosts, so su would ask about them
 
 == 3. The door, from this root shell
-do    {ROOT}/usr/sbin/enter --guide -c 'id -u'
+do    {ROOT}/usr/bin/enter --guide -c 'id -u'
 capture GUIDE
-do    {ROOT}/usr/sbin/enter root -c 'id -u'
+do    {ROOT}/usr/bin/enter root -c 'id -u'
 show  0
 fails the door could not enter root's own session
-do    {ROOT}/usr/sbin/enter -c 'id -u'
+do    {ROOT}/usr/bin/enter -c 'id -u'
 undo  [ ! -d {ROOT}/home/bin ] || rmdir {ROOT}/home/bin
 show  2
 fails the door could not enter a session of the default user, bin

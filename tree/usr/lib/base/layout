@@ -2,7 +2,7 @@
 # label. The one source for all five: what makes a path sets each of them by
 # a line of its own and reads it back against this table, so nothing is left
 # to what a shell, a folder or a rename happens to give. Read by
-# usr/sbin/base-layout, which prints the lines, runs them or checks a tree,
+# usr/bin/base-layout, which prints the lines, runs them or checks a tree,
 # and by the door, for the mode and label of a home it makes.
 #
 # A line: path, kind, owner, group, mode, label, and for a link its target.
@@ -26,12 +26,12 @@
 .                                   d base base 755  data
 usr                                 d base base 755  data
 usr/bin                             d base base 755  prog
-usr/sbin                            d base base 755  prog
 usr/lib                             d base base 755  prog
 usr/lib/base                      d base base 755  prog
 usr/local                           d base base 755  data
+usr/sbin                            l base base -    data bin
 bin                                 l base base -    data usr/bin
-sbin                                l base base -    data usr/sbin
+sbin                                l base base -    data usr/bin
 lib                                 l base base -    data usr/lib
 etc                                 d base base 755  data
 etc/skel                            d base base 755  data
@@ -44,9 +44,9 @@ tmp                                 d 0    0    1777 data
 home                                d base base 755  data
 home/*                              d user user 700  data
 root                                d 0    0    700  data
-usr/sbin/enter                      f base base 755  prog
-usr/sbin/initrc                     f base base 755  prog
-usr/sbin/base-layout              f base base 755  prog
+usr/bin/enter                       f base base 755  prog
+usr/bin/initrc                      f base base 755  prog
+usr/bin/base-layout                 f base base 755  prog
 usr/bin/su                          f base base 755  prog
 usr/lib/base/layout               f base base 644  prog
 usr/lib/base/environ.sh           f base base 644  prog

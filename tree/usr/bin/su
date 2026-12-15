@@ -12,7 +12,7 @@
 #                    shell; the exit code is the command's
 #   --guide          the line su would run, printed; nothing runs
 #
-# The session is the door's, usr/sbin/enter: a view of its own, its
+# The session is the door's, usr/bin/enter: a view of its own, its
 # environment built whole with nothing of the caller's in it but the
 # terminal's kind, and the shell the user's configuration names.
 #
@@ -61,7 +61,7 @@ usage() {
 	put "  --guide       the line su would run, and nothing runs"
 	put "  -h, --help    this"
 	put ""
-	put "Typed by root, su enters the door, $R/usr/sbin/enter."
+	put "Typed by root, su enters the door, $R/usr/bin/enter."
 	put "Typed by another user, it goes through sshd: ssh USER@127.0.0.1 with your"
 	put "key, which USER's ~/.ssh/authorized_keys must hold."
 }
@@ -134,11 +134,11 @@ if [ "$me" = 0 ]; then
 	[ -z "$here" ] || set -- --dir "$here" "$@"
 	[ "$hasc" = 0 ] || set -- "$@" -c "$cmd"
 	if [ "$guide" = 1 ]; then
-		quoted "$R/usr/sbin/enter" "$@"
+		quoted "$R/usr/bin/enter" "$@"
 		exit 0
 	fi
-	exec "$R/usr/sbin/enter" "$@"
-	die "the door could not be started, $R/usr/sbin/enter"
+	exec "$R/usr/bin/enter" "$@"
+	die "the door could not be started, $R/usr/bin/enter"
 fi
 
 # Any other user: through sshd on this phone, with the caller's own key.
@@ -154,7 +154,7 @@ for t in /proc/net/tcp /proc/net/tcp6; do
 	[ "$listening" = 0 ] || break
 done
 if [ "$listening" = 0 ] && [ "$guide" = 0 ]; then
-	die "as uid ${me:-unknown}, su goes through sshd, and nothing listens on port 22: root starts it with $R/usr/sbin/enter root -c 'dinitctl start sshd'; nothing was run"
+	die "as uid ${me:-unknown}, su goes through sshd, and nothing listens on port 22: root starts it with $R/usr/bin/enter root -c 'dinitctl start sshd'; nothing was run"
 fi
 # The remote line, read by the user's own shell, whatever it is: the base's
 # busybox sh keeps the folder when it is the same folder there, by its device and inode,

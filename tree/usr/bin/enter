@@ -80,7 +80,7 @@
 #                         without it; ENV_PATH and ENV_SUPATH, PATH=a:b, the
 #                         system's folders for PATH, ENV_SUPATH for root,
 #                         system and shell, Android's own PATH always after
-#                         them; usr/bin, and usr/sbin for those three, without
+#                         them; usr/bin, for every user, without
 #   etc/security/limits.conf
 #                         pam_limits': <who> <soft|hard|-> nproc <n>, the
 #                         ceiling on a user's processes, who a user's name,
@@ -152,14 +152,14 @@ if [ "${ENTER_DOOR-}" != clean ]; then
 	fi
 	case $self in
 	*[!A-Za-z0-9._/-]*) self= ;;
-	/*/usr/sbin/*) ;;
+	/*/usr/bin/*) ;;
 	*) self= ;;
 	esac
 	if [ -n "$self" ]; then
-		BB=${self%/usr/sbin/*}/usr/bin/busybox
+		BB=${self%/usr/bin/*}/usr/bin/busybox
 		cl_n=$#
 		cl_names="TERM COLORTERM SSH_TTY SSH_CONNECTION SSH_CLIENT"
-		cl_f=${self%/usr/sbin/*}/etc/enter.conf
+		cl_f=${self%/usr/bin/*}/etc/enter.conf
 		if [ -r "$cl_f" ]; then
 			while read -r cl_k cl_rest || [ -n "$cl_k" ]; do
 				[ "$cl_k" = pass ] && cl_names="$cl_names $cl_rest"
@@ -238,7 +238,7 @@ skel() {
 	done
 }
 
-# This file's own place gives the system's root: <root>/usr/sbin/<this file>.
+# This file's own place gives the system's root: <root>/usr/bin/<this file>.
 case $0 in
 */*) self=$(cd "${0%/*}" 2>/dev/null && pwd -P)/${0##*/} ;;
 *) self=$(pwd -P)/$0 ;;
@@ -251,12 +251,12 @@ case $self in
 *[!A-Za-z0-9._/-]*) die "this file's path, $self, holds a character a line would have to quote: it belongs in a folder of plain characters; nothing was done" ;;
 esac
 case $self in
-*/usr/sbin/"${self##*/}") ;;
-*) die "this file is not in a system's usr/sbin, $self: it belongs at <root>/usr/sbin/${self##*/}; nothing was done" ;;
+*/usr/bin/"${self##*/}") ;;
+*) die "this file is not in a system's usr/bin, $self: it belongs at <root>/usr/bin/${self##*/}; nothing was done" ;;
 esac
 [ -f "$self" ] && [ -r "$self" ] ||
 	die "this file can't be read back at $self: start it by its path, never on a shell's input; nothing was done"
-R=${self%/usr/sbin/*}
+R=${self%/usr/bin/*}
 BB=$R/usr/bin/busybox
 L=$R/usr/lib/base
 C=$R/etc/enter.conf

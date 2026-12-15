@@ -66,8 +66,8 @@ fresh() {
 	standin "$RIG/bin/sh" "exec $SH_FORM \"\$@\""
 	standin "$RIG/bin/stat" '[ ! -e "$RIG/stat-fails" ] || exit 1; exec /usr/bin/stat "$@"'
 	# the door: its words, one a line, and where it was started
-	printf '%s\n' '#!/bin/sh' "for a in \"\$@\"; do echo \"\$a\"; done > $RIG/door.args" "pwd > $RIG/door.pwd" 'exit 0' > "$R/usr/sbin/enter"
-	/usr/bin/chmod 755 "$R/usr/sbin/enter"
+	printf '%s\n' '#!/bin/sh' "for a in \"\$@\"; do echo \"\$a\"; done > $RIG/door.args" "pwd > $RIG/door.pwd" 'exit 0' > "$R/usr/bin/enter"
+	/usr/bin/chmod 755 "$R/usr/bin/enter"
 	# ssh: its words, one a line, so any call of it shows; on PATH too, which
 	# su never uses
 	standin "$R/usr/bin/ssh" 'for a in "$@"; do echo "$a"; done >> "$RIG/ssh.args"; exit $(cat "$RIG/ssh.rc" 2>/dev/null || echo 0)'
@@ -118,7 +118,7 @@ run_case() {
 if run_case 1; then
 	su_as 2 shell
 	want "nothing listening: exit 125, got $rc" [ "$rc" = 125 ]
-	want "said, with sshd's path" has "$RIG/err" "as uid 2, su goes through sshd, and nothing listens on port 22: root starts it with $R/usr/sbin/enter root -c 'dinitctl start sshd'; nothing was run"
+	want "said, with sshd's path" has "$RIG/err" "as uid 2, su goes through sshd, and nothing listens on port 22: root starts it with $R/usr/bin/enter root -c 'dinitctl start sshd'; nothing was run"
 	want "no ssh, no door" [ ! -e "$RIG/ssh.args" ] && [ ! -e "$RIG/door.args" ]
 	listen
 	su_as 2 - shell
@@ -203,10 +203,10 @@ fi
 # nothing run.
 if run_case 7; then
 	su_as 0 --guide - bin
-	want "root's line" [ "$(/usr/bin/cat "$RIG/out")" = "$R/usr/sbin/enter bin" ]
+	want "root's line" [ "$(/usr/bin/cat "$RIG/out")" = "$R/usr/bin/enter bin" ]
 	want "no door run" [ ! -e "$RIG/door.args" ]
 	SU_IN="$RIG/work/a b" su_as 0 --guide shell -c "it's"
-	want "a folder and a quote in a word" [ "$(/usr/bin/cat "$RIG/out")" = "$R/usr/sbin/enter --dir '$RIG/work/a b' shell -c 'it'\\''s'" ]
+	want "a folder and a quote in a word" [ "$(/usr/bin/cat "$RIG/out")" = "$R/usr/bin/enter --dir '$RIG/work/a b' shell -c 'it'\\''s'" ]
 fi
 
 if [ -n "${RIG_KEEP:-}" ]; then echo "kept: $RIG"; else case $RIG in /tmp/su-rig.[0-9]*) /usr/bin/rm -rf "$RIG" ;; esac; fi

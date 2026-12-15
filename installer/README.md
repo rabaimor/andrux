@@ -18,4 +18,4 @@ RELEASE=<release folder> python3 -I -B installer/lines.py script installer/insta
 - `RELEASE` is the release folder: one folder a processor, `aarch64`, `armv7h` and `x86_64`, each holding `pacman`, its `bootstrap.conf` and the base's four packages, `filesystem`, `andrux`, `openssh` and `pacman`, one file each. The list sums every one of them, so the installer and its folders go out together.
 - The base is put in by pacman, from those packages; the installer makes the empty root, the folders pacman needs before it can start, the table's owners, modes and labels, the users' files read back and sshd's host keys.
 
-It runs `tree/usr/sbin/base-layout` under mksh, at `/usr/bin/mksh`, so the base's lines come from the table itself, `tree/usr/lib/base/layout`.
+It runs `tree/usr/bin/base-layout` under mksh, at `/usr/bin/mksh`, so the base's lines come from the table itself, `tree/usr/lib/base/layout`.

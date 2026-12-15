@@ -180,7 +180,7 @@ cd / || refuse "it could not enter /"
 
 # --restore onto an andrux already here restores alone: the list only read
 restoreonly=0
-if [ "$renew" = restore ] && [ -d "$R/usr/sbin" ]; then restoreonly=1; undo=1; fi
+if [ "$renew" = restore ] && [ -d "$R/usr/bin" ]; then restoreonly=1; undo=1; fi
 n=0
 over=
 caps=
@@ -691,7 +691,7 @@ keepout() {
 }
 restore() {
 	[ -d "$KEEP/tree" ] && [ ! -L "$KEEP" ] || refuse "no $KEEP/tree, a --keep's, to move back"
-	[ -d "$R" ] && [ -x "$R/usr/sbin/enter" ] || { say "[-] no installed andrux at $R to move the users' data back into: nothing was moved back"; exit 1; }
+	[ -d "$R" ] && [ -x "$R/usr/bin/enter" ] || { say "[-] no installed andrux at $R to move the users' data back into: nothing was moved back"; exit 1; }
 	# a folder at a time, from the mirror's top: a path the tree lacks is
 	# moved back whole; into a folder both hold, the walk goes on; anything
 	# else stays, said. So a moved folder's thousands of files are never read.
@@ -770,9 +770,9 @@ finish() {
 	say ""
 	say "[+] andrux is on this phone, at @ROOT@: every step that ran showed what it must${over:+; passed over, as not this phone's, steps$over}."
 	say "[*] Come in from any root shell, as its default user, bin:"
-	say "      @ROOT@/usr/sbin/enter"
+	say "      @ROOT@/usr/bin/enter"
 	say "    or as root:"
-	say "      @ROOT@/usr/sbin/enter root"
+	say "      @ROOT@/usr/bin/enter root"
 	say "[*] OpenSSH is in, its sshd not started: services start under dinit, pacman -S dinit, then initrc and dinitctl enable sshd."
 	if [ "$renew" = restore ]; then say ""; say "[*] now the users' data moved back from $KEEP"; restore; fi
 	say "[*] The way back, whenever you want it: sh $self --undo"

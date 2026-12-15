@@ -2,7 +2,7 @@
 # system's root, in Linux's own formats:
 #   etc/passwd  name:x:number:group:comment:home:shell
 #   etc/group   name:x:number:member,member
-# Read as root by usr/sbin/enter, to enter a user, and by anything else that
+# Read as root by usr/bin/enter, to enter a user, and by anything else that
 # must know the same users, as an ssh door's starter will: one reading for
 # all, so a line the one takes the others take too. Sourced with R, the system's
 # root, BB, the base's busybox, every tool's, CR, a carriage return, NL, a
@@ -10,7 +10,7 @@
 # so a bad line never locks the way in. An empty shell field means the
 # system's default.
 # Neither file is shipped: the installer writes both once, from Android's
-# own ids, usr/sbin/base-layout's words passwd and group, and never again;
+# own ids, usr/bin/base-layout's words passwd and group, and never again;
 # the door adds a user's lines with its home, pw_add below, and andrux's
 # useradd will add its users' the same way.
 

@@ -17,7 +17,7 @@ Every value andrux reads, where it lives and what holds without it; started 2026
 | `~/.config/environment.d/*.conf` | a user's own variables, the same form, each file in its name's order, a later value winning, as systemd's `environment.d`; nothing expanded | none |
 | `etc/login.defs`, `UMASK` | every session's umask, and dinit's | `022` |
 | `etc/login.defs`, `HOME_MODE` | a new home's mode, as `useradd -m` gives it; root's stays `0700` | `0700`, as Arch's `login.defs` |
-| `etc/login.defs`, `ENV_PATH` and `ENV_SUPATH` | `PATH=a:b`, the system's folders for `PATH`, `ENV_SUPATH` for `root`, `system` and `shell`; Android's own `PATH` always after them, which Android's tools need | `usr/bin`, and `usr/sbin` for those three |
+| `etc/login.defs`, `ENV_PATH` and `ENV_SUPATH` | `PATH=a:b`, the system's folders for `PATH`, `ENV_SUPATH` for `root`, `system` and `shell`; Android's own `PATH` always after them, which Android's tools need | `usr/bin`, for every user |
 | `etc/security/limits.conf`, `nproc` lines | `<who> <soft, hard or -> nproc <n>`, the ceiling on a user's processes, as `pam_limits` reads it: a user's line over a group's, `@group`, over `*`'s; `root`, `system` and `shell` take none, since their numbers hold Android's own processes | no limit |
 | `etc/enter.conf`, `user` | the default user, the one `enter` alone enters | `bin` |
 | `etc/enter.conf`, `shell` | the shell of a user whose `etc/passwd` line names none, as Android's own users have no lines | Android's own, `/system/bin/sh` |

@@ -76,13 +76,13 @@ fresh() {
 	/usr/bin/mkdir -p "$RIG/bin" "$RIG/proc/self/ns" "$RIG/proc/1/ns" "$RIG/views" "$RIG/t" "$RIG/tu/projects" "$RIG/tu/res"
 	/usr/bin/cp -R "$TREE" "$RIG/root"
 	local f
-	for f in usr/sbin/enter usr/sbin/initrc usr/lib/base/environ.sh usr/lib/base/users.sh usr/sbin/base-layout; do
+	for f in usr/bin/enter usr/bin/initrc usr/lib/base/environ.sh usr/lib/base/users.sh usr/bin/base-layout; do
 		/usr/bin/sed -i -e "s|^#!/data/andrux/usr/bin/busybox sh|#!$RIG/root/usr/bin/busybox sh|" -e "s|/system/bin|$RIG/bin|g" -e "s|/proc/|$RIG/proc/|g" -e "s|/dev/shm|$RIG/dev/shm|g" "$RIG/root/$f"
 	done
 	# the base's busybox: each applet handed to the stand-in of its name
 	printf '%s\n' '#!/bin/bash' "RIG=$RIG" 'a=$1; shift; exec "$RIG/bin/$a" "$@"' > "$RIG/root/usr/bin/busybox"
 	/usr/bin/chmod 755 "$RIG/root/usr/bin/busybox"
-	/usr/bin/chmod 755 "$RIG/root/usr/sbin/enter" "$RIG/root/usr/sbin/initrc"
+	/usr/bin/chmod 755 "$RIG/root/usr/bin/enter" "$RIG/root/usr/bin/initrc"
 	PROG=enter
 	R=$RIG/root
 	BBX=$R/usr/bin/busybox
@@ -90,7 +90,7 @@ fresh() {
 	/usr/bin/mkdir -p "$R/tmp" "$R/run" "$R/home/bin/projects" "$R/home/bin/res" "$R/home/bin/.config/environment.d" "$R/root" \
 		"$R/etc/security" "$R/etc/skel"
 	printf '%s\n' "shell $RIG/bin/fakeshell" 'pass MY_OWN_NAME' >> "$R/etc/enter.conf"
-	printf '%s\n' '# shadow' "ENV_SUPATH	PATH=$R/usr/bin:$R/usr/sbin:$RIG/t/files/usr/bin" "ENV_PATH	PATH=$R/usr/bin:$RIG/t/files/usr/bin" > "$R/etc/login.defs"
+	printf '%s\n' '# shadow' "ENV_SUPATH	PATH=$R/usr/bin:$RIG/t/rootonly:$RIG/t/files/usr/bin" "ENV_PATH	PATH=$R/usr/bin:$RIG/t/files/usr/bin" > "$R/etc/login.defs"
 	printf '%s\n' '# every session' 'LANG=en_US.UTF-8' "  export PREFIX=$RIG/t/files/usr" 'BOTH=system-wide' 'TERM=dumb' 'HOME=/nowhere' 'no line of a name' "SINGLE='one quoted'" > "$R/etc/environment"
 	printf '%s\n' 'BOTH=early' 'QUOTED="two words"' > "$R/home/bin/.config/environment.d/10-a.conf"
 	printf '%s\n' 'BOTH=own' > "$R/home/bin/.config/environment.d/20-b.conf"
@@ -214,7 +214,7 @@ exit 0'
 	# andrux's users as the installer writes them, by base-layout's own words
 	# from the stand-in id, their homes where this copy of the tree is; then a
 	# group of the kind his phones add
-	"$SH_FORM" "$R/usr/sbin/base-layout" passwd > "$R/etc/passwd" && "$SH_FORM" "$R/usr/sbin/base-layout" group > "$R/etc/group" ||
+	"$SH_FORM" "$R/usr/bin/base-layout" passwd > "$R/etc/passwd" && "$SH_FORM" "$R/usr/bin/base-layout" group > "$R/etc/group" ||
 		{ echo "the rig could not write the users' files: nothing ran"; exit 2; }
 	printf '%s\n' 'media_rw:x:1023:bin' >> "$R/etc/group"
 	: > "$RIG/log"
@@ -238,7 +238,7 @@ door() { # door <view> <uid> <words...>
 		umask "${CALLER_UMASK:-022}"
 		# no exec: this subshell stays the door's parent, the caller
 		/usr/bin/env -i TERM=xterm-256color COLORTERM=truecolor MY_OWN_NAME=1 LD_LIBRARY_PATH=/evil-dir FROM_CALLER=leak ENTER_C=stale ENTER_DIR=/stale \
-			"${DOORPATH:-$RIG/root/usr/sbin/$PROG}" "$@"
+			"${DOORPATH:-$RIG/root/usr/bin/$PROG}" "$@"
 		exit $?
 	) > "$RIG/out" 2> "$RIG/err" < /dev/null
 	rc=$?
@@ -285,10 +285,10 @@ if run_case 5; then
 	want "silent" [ ! -s "$RIG/err" ]
 	want "in init's view already: no nsenter" [ "$(lines "$RIG/log" 'nsenter ')" = 0 ]
 	want "no view of its own: nothing mounted" [ "$(lines "$RIG/log" 'mount ')" = 0 ]
-	want "the door started again with an empty environment" has "$RIG/log" "env -i <4 values> $BBX sh $RIG/root/usr/sbin/enter"
-	want "the drop, with the groups of its file" has "$RIG/log" "chpst -u :2:2:3003:1023 $BBX sh $R/usr/sbin/enter --landed"
-	want "the door started by the rig's shell" has "$RIG/shells" "$SH_FORM $RIG/root/usr/sbin/enter"
-	want "the user's part by the rig's shell" has "$RIG/shells" "$SH_FORM $RIG/root/usr/sbin/enter --landed"
+	want "the door started again with an empty environment" has "$RIG/log" "env -i <4 values> $BBX sh $RIG/root/usr/bin/enter"
+	want "the drop, with the groups of its file" has "$RIG/log" "chpst -u :2:2:3003:1023 $BBX sh $R/usr/bin/enter --landed"
+	want "the door started by the rig's shell" has "$RIG/shells" "$SH_FORM $RIG/root/usr/bin/enter"
+	want "the user's part by the rig's shell" has "$RIG/shells" "$SH_FORM $RIG/root/usr/bin/enter --landed"
 	want "the shell, as a login" [ "$(/usr/bin/cat "$RIG/final.args")" = "-l" ]
 	want "HOME" has "$RIG/final.env" "HOME=$R/home/bin"
 	want "USER" has "$RIG/final.env" "USER=bin"
@@ -329,8 +329,8 @@ fi
 if run_case 6; then
 	door app 0
 	want "exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
-	want "into init's view, one line" has "$RIG/log" "nsenter --mount=$RIG/proc/1/ns/mnt -- $BBX sh $RIG/root/usr/sbin/enter --in-init bin"
-	want "its part in init's view by the rig's shell" has "$RIG/shells" "$SH_FORM $RIG/root/usr/sbin/enter --in-init bin"
+	want "into init's view, one line" has "$RIG/log" "nsenter --mount=$RIG/proc/1/ns/mnt -- $BBX sh $RIG/root/usr/bin/enter --in-init bin"
+	want "its part in init's view by the rig's shell" has "$RIG/shells" "$SH_FORM $RIG/root/usr/bin/enter --in-init bin"
 	want "no view of its own: nothing mounted" [ "$(lines "$RIG/log" 'mount ')" = 0 ]
 	want "the drop" has "$RIG/log" "chpst -u :2:2:3003:1023"
 	want "the shell" [ "$(/usr/bin/cat "$RIG/final.args")" = "-l" ]
@@ -384,18 +384,18 @@ if run_case 8; then
 	want "login.defs' HOME_MODE" has "$RIG/log" "chmod 0750 $R/home/5432"
 fi
 
-# 9. Root: no drop; usr/sbin on its PATH.
+# 9. Root: no drop; login.defs' ENV_SUPATH its PATH.
 if run_case 9; then
 	door init 0 root
 	want "exit 0" [ "$rc" = 0 ]
 	want "no su" [ "$(drops)" = 0 ]
-	want "root's own part by the rig's shell" has "$RIG/shells" "$SH_FORM $RIG/root/usr/sbin/enter --landed"
+	want "root's own part by the rig's shell" has "$RIG/shells" "$SH_FORM $RIG/root/usr/bin/enter --landed"
 	want "HOME" has "$RIG/final.env" "HOME=$R/root"
-	want "usr/sbin on PATH" has "$RIG/final.env" "PATH=$R/usr/bin:$R/usr/sbin:"
+	want "ENV_SUPATH's own folder on PATH" has "$RIG/final.env" "PATH=$R/usr/bin:$RIG/t/rootonly:"
 	door init 0 shell -c 'echo $PATH'
-	want "shell has usr/sbin too" has "$RIG/out" "$R/usr/sbin"
+	want "shell has it too" has "$RIG/out" "$RIG/t/rootonly"
 	door init 0 bin -c 'echo $PATH'
-	want "bin has not" hasnt "$RIG/out" "$R/usr/sbin"
+	want "bin has not" hasnt "$RIG/out" "$RIG/t/rootonly"
 fi
 
 # 10. Not root: one line, and nothing at all runs.
@@ -446,9 +446,9 @@ if run_case 12; then
 	want "lines compared: $n" [ "$n" -ge 9 ]
 	: > "$RIG/log"
 	door app 2000 --guide
-	want "the guide shows the way into init's view" has "$RIG/err" "$BBX nsenter --mount=$RIG/proc/1/ns/mnt -- $BBX sh $R/usr/sbin/enter --in-init"
+	want "the guide shows the way into init's view" has "$RIG/err" "$BBX nsenter --mount=$RIG/proc/1/ns/mnt -- $BBX sh $R/usr/bin/enter --in-init"
 	want "and ran nothing" [ "$(acted)" = 0 ]
-	want "the guide names the drop" has "$RIG/guide.lines" "$BBX chpst -u :9999:9999:3003 $BBX sh $R/usr/sbin/enter --landed"
+	want "the guide names the drop" has "$RIG/guide.lines" "$BBX chpst -u :9999:9999:3003 $BBX sh $R/usr/bin/enter --landed"
 fi
 
 # 14. Fallbacks that never lock the way in.
@@ -523,18 +523,18 @@ if run_case 18; then
 	PROG=initrc
 	CALLER_UMASK=027 door app 0
 	want "exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
-	want "started again with an empty environment" has "$RIG/log" "env -i <1 values> $BBX sh $R/usr/sbin/initrc"
-	want "it went on in init's view" has "$RIG/log" "nsenter --mount=$RIG/proc/1/ns/mnt -- $BBX sh $R/usr/sbin/initrc --in-init boot"
+	want "started again with an empty environment" has "$RIG/log" "env -i <1 values> $BBX sh $R/usr/bin/initrc"
+	want "it went on in init's view" has "$RIG/log" "nsenter --mount=$RIG/proc/1/ns/mnt -- $BBX sh $R/usr/bin/initrc --in-init boot"
 	want "dinit in its own session" has "$RIG/log" "setsid $R/usr/bin/dinit -s -o -q -l $R/var/log/dinit.log -t boot"
 	want "run a RAM folder, its mode from the table" exact "$RIG/log" "mount -t tmpfs -o mode=755,nosuid,nodev tmpfs $R/run"
 	want "tmp a RAM folder, its mode from the table" exact "$RIG/log" "mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs $R/tmp"
 	want "run's owner from the table" exact "$RIG/log" "chown 0:0 $R/run"
 	want "tmp's label from the table" exact "$RIG/log" "setfattr -n security.selinux -v u:object_r:media_rw_data_file:s0 $R/tmp"
 	want "a new boot: tmpfiles' rules with --boot" exact "$RIG/log" "tmpfiles --create --remove --boot"
-	want "tmpfiles in dinit's own environment" has "$RIG/tmpfiles.env" "PATH=$R/usr/bin:$R/usr/sbin:"
+	want "tmpfiles in dinit's own environment" has "$RIG/tmpfiles.env" "PATH=$R/usr/bin:$RIG/t/rootonly:"
 	want "sshd's environment in RAM, for an ordinary user" has "$R/run/sshd/android-environ.conf" "SetEnv PATH=\"$R/usr/bin:$RIG/t/files/usr/bin:/product/bin:/system/bin\" "
 	want "with Android's own, by name" has "$R/run/sshd/android-environ.conf" "BOOTCLASSPATH=\"/apex/a.jar:/apex/b.jar\""
-	want "and root, system and shell by a Match, usr/sbin on their PATH" has "$R/run/sshd/android-environ.conf" "SetEnv PATH=\"$R/usr/bin:$R/usr/sbin:"
+	want "and root, system and shell by a Match, ENV_SUPATH's own folder on their PATH" has "$R/run/sshd/android-environ.conf" "SetEnv PATH=\"$R/usr/bin:$RIG/t/rootonly:"
 	want "the Match line" exact "$R/run/sshd/android-environ.conf" "Match User root,system,shell"
 	want "/dev/shm a RAM folder, 1777" exact "$RIG/log" "mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs $RIG/dev/shm"
 	want "made where it was not" [ -d "$RIG/dev/shm" ]
@@ -548,7 +548,7 @@ if run_case 18; then
 	want "nothing else of Android's source" hasnt "$RIG/dinit.env" "VENDOR_ONLY"
 	want "root's home" has "$RIG/dinit.env" "HOME=$R/root"
 	want "TMPDIR the tree's own tmp" has "$RIG/dinit.env" "TMPDIR=$R/tmp"
-	want "the one PATH" has "$RIG/dinit.env" "PATH=$R/usr/bin:$R/usr/sbin:$RIG/t/files/usr/bin:/product/bin:/system/bin"
+	want "the one PATH" has "$RIG/dinit.env" "PATH=$R/usr/bin:$RIG/t/rootonly:$RIG/t/files/usr/bin:/product/bin:/system/bin"
 	want "nothing of the caller's" hasnt "$RIG/dinit.env" "FROM_CALLER"
 	want "nor its terminal" hasnt "$RIG/dinit.env" "TERM="
 	want "nor its library path" hasnt "$RIG/dinit.env" "evil-dir"
@@ -1063,12 +1063,12 @@ fi
 # absolute or relative: it finds its root by its own real path.
 if run_case 41; then
 	/usr/bin/mkdir -p "$RIG/elsewhere"
-	/usr/bin/ln -s "$R/usr/sbin/enter" "$RIG/elsewhere/e"
+	/usr/bin/ln -s "$R/usr/bin/enter" "$RIG/elsewhere/e"
 	DOORPATH=$RIG/elsewhere/e door app 0 -c 'echo "$USER $HOME"'
 	want "by a link elsewhere: exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
 	want "the default user, its home under the real root" [ "$(/usr/bin/cat "$RIG/out")" = "bin $R/home/bin" ]
-	want "its part in init's view started by its real path" has "$RIG/log" "$BBX sh $R/usr/sbin/enter --in-init"
-	/usr/bin/ln -s ../root/usr/sbin/enter "$RIG/elsewhere/rel"
+	want "its part in init's view started by its real path" has "$RIG/log" "$BBX sh $R/usr/bin/enter --in-init"
+	/usr/bin/ln -s ../root/usr/bin/enter "$RIG/elsewhere/rel"
 	DOORPATH=$RIG/elsewhere/rel door init 0 root -c 'echo "$USER $HOME"'
 	want "by a relative link: exit 0, got $rc" [ "$rc" = 0 ]
 	want "root, its home under the real root" [ "$(/usr/bin/cat "$RIG/out")" = "root $R/root" ]

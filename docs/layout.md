@@ -6,9 +6,9 @@ The tree under `/data/andrux`; started 2026-11-26, merged into `usr` on 2026-11-
 
 ```text
 /data/andrux/
-  bin -> usr/bin    sbin -> usr/sbin    lib -> usr/lib     three links
-  usr/bin/    what any user runs
-  usr/sbin/   what needs uid 2000 or more: the door, andrux, among it
+  bin -> usr/bin    sbin -> usr/bin    lib -> usr/lib     three links
+  usr/bin/    every program, the door and the boot entry among them
+  usr/sbin -> bin   a link, so a path through sbin still works
   usr/lib/    libraries; usr/lib/base/ holds the door's own parts
   usr/share/  usr/include/   the packages' own
   usr/local/  what someone builds by hand, outside the package manager
@@ -32,18 +32,18 @@ The tree under `/data/andrux`; started 2026-11-26, merged into `usr` on 2026-11-
 
 - `/data` is where root solutions keep their own trees, `/data/adb`.
 - Every program is compiled with these folders from the system's layout file, `default.layout` for this tree, as Linux's packages carry `/usr` and `/etc`; another root is a rebuild from that system's own layout file, and the installer can't choose another root yet.
-- The layout is the merged one of today's Linux: `bin`, `sbin` and `lib` are links into `usr`, and `usr/sbin` stays apart from `usr/bin`, as Debian and Fedora have it.
+- The layout is the merged one of today's Linux: `bin`, `sbin` and `lib` are links into `usr`, and `usr/sbin` is a link to `bin`, one folder for every program, as Arch has had it since 2013.
 - Which files are andrux's own and which a package's is the package manager's record, not a folder.
-- The door, `usr/sbin/enter`, also reached as `sbin/enter`, is run only by root, from any root shell, so every way in works the same.
+- The door, `usr/bin/enter`, also reached as `sbin/enter` and `usr/sbin/enter`, is run only by root, from any root shell, so every way in works the same.
 - Base programs stand without the packages' libraries, so a package upgrade can never break the way in: with `lib` a link to `usr/lib`, no folder could keep the two apart.
-- `usr/sbin` holds only what needs uid 2000 or more: no package of Termux's needs root, so only andrux's own Android tools land there, scanmem among them.
+- What only root may run is told by its own refusal, as on Arch, never by a folder of its own.
 
 ## 3. One table for every path
 
 - Every path of the base stands in one table with its kind, owner, group, mode and label: `tree/usr/lib/base/layout`.
 - `sysroot/` is no path of the base: no line of the table names it and nothing of andrux makes it, so it will keep the owner of whoever makes it.
 - What makes a path sets each of the four by a line of its own and reads it back against the table. Nothing is left to a default: on one phone a root shell made a new folder 700 and on another 755, a new file takes its folder's label, and a renamed one keeps its own, each measured.
-- `usr/sbin/base-layout` puts the table to work: `lines` prints every line that makes a tree as the table has it, `undo` the lines that take it away again, `read` the lines that read one back, `expect` what those must print, and `check` reads a tree back itself and names each difference. None of its words writes.
+- `usr/bin/base-layout` puts the table to work: `lines` prints every line that makes a tree as the table has it, `undo` the lines that take it away again, `read` the lines that read one back, `expect` what those must print, and `check` reads a tree back itself and names each difference. None of its words writes.
 - `etc/passwd` and `etc/group` are written, not shipped: the installer's two lines for each run `base-layout passwd` or `group` on the phone, so the ids are that phone's own, and put the file in place only when none is there; from then on it is the system's, as on Linux. The door adds a user's lines with its home, under the lock shadow's own tools take, so `etc/passwd` lists the users that have homes.
 - Who owns the base is one value in the table, `base`: root by default, so nothing a user can write is run by root. Another number makes the base that user's to change, the door and its parts among it, and so hands that user what root runs at every entry.
 - A folder's label decides what an app may do there: the base's data folders carry the label Android gives shared media, so an app the owner lists can be let in, and its program folders the label of system files, so every app can run a program there and none can write one.

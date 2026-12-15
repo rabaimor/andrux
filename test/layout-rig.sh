@@ -28,7 +28,7 @@ bad() { fail=$((fail + 1)); echo "FAIL: $*"; }
 want() { local what=$1; shift; if "$@"; then ok; else bad "$what"; fi; }
 /usr/bin/rm -rf "$RIG"; /usr/bin/mkdir -p "$RIG/bin"
 /usr/bin/cp -R "$TREE" "$RIG/root"
-/usr/bin/sed -i "s|/system/bin|$RIG/bin|g" "$RIG/root/usr/sbin/base-layout"
+/usr/bin/sed -i "s|/system/bin|$RIG/bin|g" "$RIG/root/usr/bin/base-layout"
 printf '%s\n' '#!/bin/bash' "exec $SH_FORM \"\$@\"" > "$RIG/bin/sh"
 # stat and readlink answer from the list $RIG/state: "path|what stat prints" and "path>target"
 printf '%s\n' '#!/bin/bash' 'RIG=${0%/bin/*}' 'p=${@: -1}' 'while IFS="|" read -r a b; do if [ "$a" = "$p" ]; then echo "$b"; exit 0; fi; done < "$RIG/state"' 'echo "stat: $p: No such file or directory"; exit 1' > "$RIG/bin/stat"
@@ -36,7 +36,7 @@ printf '%s\n' '#!/bin/bash' 'RIG=${0%/bin/*}' 'while IFS=">" read -r a b; do if 
 # ls -1Zd answers a link's own label from the list $RIG/lslabels: "path|label"
 printf '%s\n' '#!/bin/bash' 'RIG=${0%/bin/*}' '[ "$1" = -1Zd ] && [ $# = 2 ] || { echo "ls stand-in: -1Zd PATH only" >&2; exit 97; }' 'while IFS="|" read -r a b; do if [ "$a" = "$2" ]; then echo "$b $2"; exit 0; fi; done < "$RIG/lslabels"' 'echo "ls: $2: No such file or directory"; exit 1' > "$RIG/bin/ls"
 /usr/bin/chmod 755 "$RIG/bin/sh" "$RIG/bin/stat" "$RIG/bin/readlink" "$RIG/bin/ls"
-T="$RIG/root/usr/sbin/base-layout"
+T="$RIG/root/usr/bin/base-layout"
 L() { "$SH_FORM" "$T" "$@"; }
 
 L lines --root /data/andrux --from /src > "$RIG/lines" 2> "$RIG/err"; want "lines: exit 0" [ $? = 0 ]
@@ -45,11 +45,11 @@ want "the root's folder first" [ "$(/usr/bin/sed -n 1p "$RIG/lines")" = "mkdir /
 want "its owner by a line of its own, root by default" [ "$(/usr/bin/sed -n 2p "$RIG/lines")" = "chown 0:0 /data/andrux" ]
 want "its mode" [ "$(/usr/bin/sed -n 3p "$RIG/lines")" = "chmod 755 /data/andrux" ]
 want "its label" [ "$(/usr/bin/sed -n 4p "$RIG/lines")" = "chcon u:object_r:media_rw_data_file:s0 /data/andrux" ]
-want "a program folder's label" /usr/bin/grep -qxF "chcon u:object_r:system_file:s0 /data/andrux/usr/sbin" "$RIG/lines"
+want "a program folder's label" /usr/bin/grep -qxF "chcon u:object_r:system_file:s0 /data/andrux/usr/lib" "$RIG/lines"
 want "a link" /usr/bin/grep -qxF "ln -sn usr/bin /data/andrux/bin" "$RIG/lines"
 want "a link's owner, the link's own" /usr/bin/grep -qxF "chown -h 0:0 /data/andrux/bin" "$RIG/lines"
-want "the door copied in" /usr/bin/grep -qxF "cp /src/usr/sbin/enter /data/andrux/usr/sbin/enter" "$RIG/lines"
-want "the door's mode" /usr/bin/grep -qxF "chmod 755 /data/andrux/usr/sbin/enter" "$RIG/lines"
+want "the door copied in" /usr/bin/grep -qxF "cp /src/usr/bin/enter /data/andrux/usr/bin/enter" "$RIG/lines"
+want "the door's mode" /usr/bin/grep -qxF "chmod 755 /data/andrux/usr/bin/enter" "$RIG/lines"
 want "tmp sticky and root's" /usr/bin/grep -qxF "chmod 1777 /data/andrux/tmp" "$RIG/lines"
 want "root's home tight" /usr/bin/grep -qxF "chmod 700 /data/andrux/root" "$RIG/lines"
 want "no line for home/*" [ "$(/usr/bin/grep -c 'home/\*' "$RIG/lines")" = 0 ]
@@ -57,7 +57,7 @@ want "every folder is made before anything in it" /usr/bin/awk '$1=="mkdir"{made
 want "every folder its label before a file is copied into it" /usr/bin/awk '$1=="chcon"{lab[$NF]=1} $1=="cp"{p=$NF; sub(/\/[^\/]*$/,"",p); if (!(p in lab)) bad=1} END{exit bad}' "$RIG/lines"
 L undo --root /data/andrux > "$RIG/undo"; want "undo: exit 0" [ $? = 0 ]
 want "undo: the root's folder last" [ "$(/usr/bin/tail -n 1 "$RIG/undo")" = "rmdir /data/andrux" ]
-want "undo: a file by rm, by its name" /usr/bin/grep -qxF "rm /data/andrux/usr/sbin/enter" "$RIG/undo"
+want "undo: a file by rm, by its name" /usr/bin/grep -qxF "rm /data/andrux/usr/bin/enter" "$RIG/undo"
 want "undo: a link by rm" /usr/bin/grep -qxF "rm /data/andrux/bin" "$RIG/undo"
 want "undo: no rm with a flag" [ "$(/usr/bin/grep -c '^rm -' "$RIG/undo")" = 0 ]
 # a path is made by mkdir, cp or ln, a users' file by the first of its two lines
@@ -71,15 +71,15 @@ L read --root /data/andrux > "$RIG/read"
 want "the read-back: four lines, stat's, the links' stat, their labels by ls, readlink" [ "$(/usr/bin/wc -l < "$RIG/read")" = 4 ]
 want "stat's two lines name every path" [ "$(/usr/bin/sed -n 1,2p "$RIG/read" | /usr/bin/tr ' ' '\n' | /usr/bin/grep -c '^/data/andrux')" = "$(/usr/bin/grep -c '^[0-9].* /data/andrux' "$RIG/expect")" ]
 want "the links' stat line reads no label, which toybox's stat takes through the link" [ "$(/usr/bin/sed -n 2p "$RIG/read" | /usr/bin/cut -d"'" -f2)" = "%a %u %g %F %n" ]
-want "each link's own label read by ls -Z" [ "$(/usr/bin/sed -n 3p "$RIG/read")" = 'for p in /data/andrux/bin /data/andrux/sbin /data/andrux/lib; do ls -1Zd $p; done' ]
+want "each link's own label read by ls -Z" [ "$(/usr/bin/sed -n 3p "$RIG/read")" = 'for p in /data/andrux/usr/sbin /data/andrux/bin /data/andrux/sbin /data/andrux/lib; do ls -1Zd $p; done' ]
 want "expect: a folder's line as toybox prints it" /usr/bin/grep -qxF "755 0 0 u:object_r:system_file:s0 directory /data/andrux/usr/bin" "$RIG/expect"
 want "expect: a link's" /usr/bin/grep -qxF "777 0 0 symbolic link /data/andrux/sbin" "$RIG/expect"
 want "expect: a link's own label, as ls -1Zd prints it" /usr/bin/grep -qxF "u:object_r:media_rw_data_file:s0 /data/andrux/sbin" "$RIG/expect"
-want "expect: the links' targets last" [ "$(/usr/bin/tail -n 3 "$RIG/expect" | /usr/bin/tr '\n' ' ')" = "usr/bin usr/sbin usr/lib " ]
+want "expect: the links' targets last" [ "$(/usr/bin/tail -n 4 "$RIG/expect" | /usr/bin/tr '\n' ' ')" = "bin usr/bin usr/bin usr/lib " ]
 /usr/bin/grep '^[0-9].* /data/andrux' "$RIG/expect" | /usr/bin/sed 's/^\(.*\) \(\/data\/andrux[^ ]*\)$/\2|\1/' > "$RIG/state"
 /usr/bin/grep '^u:.* /data/andrux' "$RIG/expect" | /usr/bin/sed 's/^\(.*\) \(\/data\/andrux[^ ]*\)$/\2|\1/' > "$RIG/lslabels"
 /usr/bin/cp "$RIG/lslabels" "$RIG/lslabels.good"
-printf '%s\n' '/data/andrux/bin>usr/bin' '/data/andrux/sbin>usr/sbin' '/data/andrux/lib>usr/lib' > "$RIG/links"
+printf '%s\n' '/data/andrux/usr/sbin>bin' '/data/andrux/bin>usr/bin' '/data/andrux/sbin>usr/bin' '/data/andrux/lib>usr/lib' > "$RIG/links"
 L check --root /data/andrux > "$RIG/check"; want "check on a tree as the table has it: exit 0" [ $? = 0 ]
 /usr/bin/cp "$RIG/state" "$RIG/state.good"
 # one difference at a time
@@ -87,14 +87,14 @@ L check --root /data/andrux > "$RIG/check"; want "check on a tree as the table h
 L check --root /data/andrux > "$RIG/check"; want "a mode as a root shell with a tight umask gives it: exit 1" [ $? = 1 ]
 want "named" /usr/bin/grep -qF "differs: /data/andrux/usr" "$RIG/check"
 want "one difference" /usr/bin/grep -qF "1 differences" "$RIG/check"
-/usr/bin/cp "$RIG/state.good" "$RIG/state"; /usr/bin/sed -i 's#^\(/data/andrux/usr/sbin/enter|.*\)system_file#\1shell_data_file#' "$RIG/state"
+/usr/bin/cp "$RIG/state.good" "$RIG/state"; /usr/bin/sed -i 's#^\(/data/andrux/usr/bin/enter|.*\)system_file#\1shell_data_file#' "$RIG/state"
 L check --root /data/andrux > "$RIG/check"; want "a label a rename carried: exit 1" [ $? = 1 ]
 /usr/bin/cp "$RIG/state.good" "$RIG/state"; /usr/bin/sed -i '\#^/data/andrux/run|#d' "$RIG/state"
 L check --root /data/andrux > "$RIG/check"; want "a folder that is not there: exit 1" [ $? = 1 ]
-/usr/bin/cp "$RIG/state.good" "$RIG/state"; printf '%s\n' '/data/andrux/bin>usr/sbin' '/data/andrux/sbin>usr/sbin' '/data/andrux/lib>usr/lib' > "$RIG/links"
+/usr/bin/cp "$RIG/state.good" "$RIG/state"; printf '%s\n' '/data/andrux/usr/sbin>bin' '/data/andrux/bin>usr/lib' '/data/andrux/sbin>usr/bin' '/data/andrux/lib>usr/lib' > "$RIG/links"
 L check --root /data/andrux > "$RIG/check"; want "a link that leads elsewhere: exit 1" [ $? = 1 ]
 /usr/bin/cp "$RIG/state.good" "$RIG/state"; /usr/bin/sed -i 's#^\(/data/andrux/tmp|\)1777 0 0#\11777 2 2#' "$RIG/state"
-printf '%s\n' '/data/andrux/bin>usr/bin' '/data/andrux/sbin>usr/sbin' '/data/andrux/lib>usr/lib' > "$RIG/links"
+printf '%s\n' '/data/andrux/usr/sbin>bin' '/data/andrux/bin>usr/bin' '/data/andrux/sbin>usr/bin' '/data/andrux/lib>usr/lib' > "$RIG/links"
 L check --root /data/andrux > "$RIG/check"; want "an owner: exit 1" [ $? = 1 ]
 /usr/bin/cp "$RIG/state.good" "$RIG/state"; /usr/bin/sed -i 's#^\(/data/andrux/bin|\).*#\1u:object_r:system_file:s0#' "$RIG/lslabels"
 L check --root /data/andrux > "$RIG/check"; want "a link's own label: exit 1" [ $? = 1 ]
@@ -109,11 +109,11 @@ printf '%s\n' '#!/bin/bash' 'RIG=${0%/bin/*}' '[ ! -e "$RIG/fail-id" ] || exit 1
 	'"-gn root") echo root ;; "-gn bin") echo bin ;; "-gn system") echo system ;; "-gn shell") echo shell ;; "-gn alice") echo alice ;; "-gn inet") echo inet ;;' \
 	'*) echo "id: no such user" >&2; exit 1 ;;' 'esac' > "$RIG/bin/id"
 /usr/bin/chmod 755 "$RIG/bin/id"
-want "lines: a users' file only when missing, by the tool's own word" /usr/bin/grep -qxF "[ -e /data/andrux/etc/passwd ] || [ -L /data/andrux/etc/passwd ] || /data/andrux/usr/sbin/base-layout passwd > /data/andrux/etc/passwd.new" "$RIG/lines"
+want "lines: a users' file only when missing, by the tool's own word" /usr/bin/grep -qxF "[ -e /data/andrux/etc/passwd ] || [ -L /data/andrux/etc/passwd ] || /data/andrux/usr/bin/base-layout passwd > /data/andrux/etc/passwd.new" "$RIG/lines"
 want "then moved only when it holds something, never over a file" /usr/bin/grep -qxF "[ ! -s /data/andrux/etc/passwd.new ] || mv -n /data/andrux/etc/passwd.new /data/andrux/etc/passwd" "$RIG/lines"
 want "then its owner, as any file's" /usr/bin/grep -qxF "chown 0:0 /data/andrux/etc/passwd" "$RIG/lines"
-want "etc/group's the same way" /usr/bin/grep -qxF "[ -e /data/andrux/etc/group ] || [ -L /data/andrux/etc/group ] || /data/andrux/usr/sbin/base-layout group > /data/andrux/etc/group.new" "$RIG/lines"
-want "the tool copied in before a line runs it" /usr/bin/awk '/^cp .*\/usr\/sbin\/base-layout /{c=NR} /base-layout passwd >/{if (!c || c > NR) bad=1} END{exit bad}' "$RIG/lines"
+want "etc/group's the same way" /usr/bin/grep -qxF "[ -e /data/andrux/etc/group ] || [ -L /data/andrux/etc/group ] || /data/andrux/usr/bin/base-layout group > /data/andrux/etc/group.new" "$RIG/lines"
+want "the tool copied in before a line runs it" /usr/bin/awk '/^cp .*\/usr\/bin\/base-layout /{c=NR} /base-layout passwd >/{if (!c || c > NR) bad=1} END{exit bad}' "$RIG/lines"
 want "expect: a users' file as a file" /usr/bin/grep -qxF "644 0 0 u:object_r:media_rw_data_file:s0 regular file /data/andrux/etc/passwd" "$RIG/expect"
 want "undo: a users' file by rm" /usr/bin/grep -qxF "rm /data/andrux/etc/group" "$RIG/undo"
 L passwd > "$RIG/passwd" 2> "$RIG/err"; want "passwd: exit 0" [ $? = 0 ]
@@ -138,10 +138,10 @@ want "said" /usr/bin/grep -qF "no number for 'ghost'" "$RIG/err"
 # the two lines run in a scratch root, each as a line alone: written once, then
 # the system's, kept as it is at every run after
 S=$RIG/s
-/usr/bin/mkdir -p "$S/usr/sbin" "$S/usr/lib/base" "$S/etc"
-/usr/bin/cp "$T" "$S/usr/sbin/base-layout"
+/usr/bin/mkdir -p "$S/usr/bin" "$S/usr/lib/base" "$S/etc"
+/usr/bin/cp "$T" "$S/usr/bin/base-layout"
 /usr/bin/cp "$TREE/usr/lib/base/layout" "$S/usr/lib/base/layout"
-"$SH_FORM" "$S/usr/sbin/base-layout" lines --root "$S" > "$RIG/slines"
+"$SH_FORM" "$S/usr/bin/base-layout" lines --root "$S" > "$RIG/slines"
 /usr/bin/grep -F "$S/etc/passwd" "$RIG/slines" | /usr/bin/grep -v '^ch' > "$RIG/sp"
 want "two lines make etc/passwd" [ "$(/usr/bin/wc -l < "$RIG/sp")" = 2 ]
 run_two() { while IFS= read -r l; do "$SH_FORM" -c "$l" 2>> "$RIG/serr"; done < "$RIG/sp"; }

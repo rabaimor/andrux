@@ -54,10 +54,10 @@ case $0 in
 *) self=$(pwd -P)/$0 ;;
 esac
 case $self in
-*/usr/sbin/"${self##*/}") ;;
-*) die "this file is not in a system's usr/sbin, $self; nothing was done" ;;
+*/usr/bin/"${self##*/}") ;;
+*) die "this file is not in a system's usr/bin, $self; nothing was done" ;;
 esac
-OWN=${self%/usr/sbin/*}
+OWN=${self%/usr/bin/*}
 TABLE=$OWN/usr/lib/base/layout
 [ -r "$TABLE" ] || die "the table, $TABLE, can't be read; nothing was done"
 
@@ -152,7 +152,7 @@ row_lines() {
 	u)
 		# only when missing, and nothing through a link; a failed read of the
 		# ids leaves P.new empty, and the second line then moves nothing
-		put "[ -e $P ] || [ -L $P ] || $ROOT/usr/sbin/base-layout ${p#etc/} > $P.new"
+		put "[ -e $P ] || [ -L $P ] || $ROOT/usr/bin/base-layout ${p#etc/} > $P.new"
 		put "[ ! -s $P.new ] || mv -n $P.new $P" ;;
 	l)
 		put "ln -sn $t $P"
