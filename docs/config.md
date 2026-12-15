@@ -36,4 +36,4 @@ The door takes the first of these that names one, as Linux takes a user's shell 
 - A shell that is not there or can't be run is replaced by `/system/bin/sh`, said, so a wrong value never locks the way in.
 - The installer and the door write each user's line with an empty shell field, so every user follows the system's default until someone sets one, and a change of the default reaches them all.
 - Every program sees the same shell: andrux's lookup library fills an empty field with the system's default, so sshd starts the shell the door would.
-- `chsh` is andrux's own, as `su` is: Linux's rewrites `/etc/passwd` by setuid, and `/data` is mounted `nosuid`, so andrux's rewrites the line through root. Not built yet; until then root edits the line.
+- `chsh` is shadow's own, stock, run by root: Linux's rewrites `/etc/passwd` by setuid, and `/data` is mounted `nosuid`, so a user's own `chsh` goes through `su -c chsh`. Until shadow's package is in the release, root edits the line.

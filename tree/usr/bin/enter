@@ -37,8 +37,7 @@
 #      already. The door makes no view of its own: a mount made in a session
 #      is the system's, as root's mounts are on Linux.
 #   5. In init's view, checked to be it: the home is made if this is the
-#      user's first entry, and the user's lines are written if etc/passwd
-#      lists it not.
+#      user's first entry.
 #   6. The session's environment, built whole by root, usr/lib/base/environ.sh:
 #      Android's own variables, each by its name, read from Android; PATH;
 #      the caller's terminal and ssh session; nothing else of the caller's,
@@ -58,14 +57,13 @@
 # it, the home of its line and the shell of its line; any other user Android
 # knows, by Android's own id, with its own group and inet, 3003, the home
 # home/NAME, root's root. A line it can't take is passed over, said, so a bad
-# line never locks the way in. A user Android knows and no line lists gets
-# its lines at that entry, with its home, so etc/passwd lists the users that
-# have homes, as on Linux: NAME:x:NUMBER:GROUP::HOME: in etc/passwd, its own
-# group in etc/group and its name among inet's members, each file written
-# anew under shadow's own lock and renamed over the old, usr/lib/base/
-# users.sh; a number Android has no name for is its own name there. Neither
-# file is made by the door: the installer writes both once, from Android's
-# own ids, and a missing one stays missing.
+# line never locks the way in. A user Android knows and no line lists, an
+# app's among them, is written nowhere, as Linux's name service answers users
+# nobody writes down: the users' library answers it from Android's own ids,
+# its home home/NAME, and the door makes only that home, at its first entry;
+# a number Android has no name for is its own name. Neither file is written
+# by the door: the installer writes both once, and shadow's useradd adds a
+# user's lines.
 # What it reads beside, each in Linux's own file and format, or the door's
 # own where only Android makes a value needed:
 #   etc/environment       NAME=value a line, every session's variables, as
@@ -101,8 +99,7 @@
 #                                         beside TERM, COLORTERM, SSH_TTY,
 #                                         SSH_CONNECTION, SSH_CLIENT
 # A new home takes login.defs' HOME_MODE, 0700 without it, and its folder's
-# label; etc/passwd and etc/group, written anew, the old file's owner and
-# mode, as shadow's tools give them, and etc's label.
+# label.
 #
 # Before the drop, root reads nothing that a user other than the base's owner
 # can write: the entering user's own files, its variables and its shell, are
@@ -630,33 +627,6 @@ in_init() {
 			die "the home $H could not be given its mode or its owner, and was taken away again: nothing entered"
 		fi
 		newhome=1
-	fi
-
-	# Its lines in etc/passwd and etc/group, when etc/passwd lists it not:
-	# written with its home, so etc/passwd lists the users that have homes,
-	# as on Linux; a write a lock or a fault stopped is done at its next
-	# entry. This entry's groups are the ones its lines give it either way:
-	# its own and inet.
-	if [ "$PW" = 0 ]; then
-		if [ "$guide" = 1 ]; then
-			note "    $N's lines, under shadow's locks, $R/etc/passwd.lock and $R/etc/group.lock, each a second name $BB ln makes for a file holding this pid:"
-			note "    $R/etc/group+ written: $R/etc/group's lines, $N:x:$G: unless a line holds the name or the number, $N among the members of 3003, inet"
-			note "    $BB chown $("$BB" stat -c %u:%g "$R/etc/group" 2>/dev/null) $R/etc/group+"
-			note "    $BB chmod $("$BB" stat -c %a "$R/etc/group" 2>/dev/null) $R/etc/group+"
-			note "    $BB mv -f $R/etc/group+ $R/etc/group"
-			note "    $R/etc/passwd+ written: $R/etc/passwd's lines and $N:x:$U:$G::$H:"
-			note "    $BB chown $("$BB" stat -c %u:%g "$R/etc/passwd" 2>/dev/null) $R/etc/passwd+"
-			note "    $BB chmod $("$BB" stat -c %a "$R/etc/passwd" 2>/dev/null) $R/etc/passwd+"
-			note "    $BB mv -f $R/etc/passwd+ $R/etc/passwd"
-		else
-			pw_add "$N" "$U" "$G" "$H"
-			pa_rc=$?
-			case $pa_rc in
-			0) note "[+] $N's lines: in $R/etc/passwd and $R/etc/group" ;;
-			2) note "    $N's lines are not written: $pwwhy" ;;
-			*) say "[!] $N's lines are not in $R/etc/passwd and $R/etc/group: $pwwhy; its next entry tries again" ;;
-			esac
-		fi
 	fi
 
 	# 6. The session's environment, built here by root, whole, and with it the

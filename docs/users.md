@@ -56,7 +56,7 @@ Each claim says how it is known: **read** in source code, **measured** on a devi
 - A user goes by its Android name everywhere: `whoami` prints it, `ls -l` shows its files as its own, its home is `home/<name>` under `/data/andrux`, and `ssh <name>@<phone>` reaches it.
 - `root` is the one exception: its home is `/data/andrux/root`, beside `home/`, as on Linux: [layout](layout.md).
 - An alias for a user, and another user as someone's default, are always opt-in.
-- andrux's own `useradd` makes a user of a free number, its lines in `etc/passwd` and `etc/group`, which the door, `su` and ssh read; its shell field stays empty unless one is given, so the user follows the system's default shell: [configuration](config.md).
+- shadow's own `useradd`, stock, makes a user of a free number, its lines in `etc/passwd` and `etc/group`, which the door, `su` and ssh read; a user no line lists, an app's among them, is answered by the users' library from Android's own ids, written nowhere, and the door makes only its home; its shell field stays empty unless one is given, so the user follows the system's default shell: [configuration](config.md).
 - A name only andrux's table holds shows in andrux's tools alone: Android's own, such as `ls -l` and `ps` in `/system/bin`, print the bare number, **inferred** from bionic's lookup in section 1.
 - Abilities come mostly from supplementary groups, given at login: the default user's follow Linux, what a plain Linux user reaches, as close as Android allows, and their list is still open: [section 6](#6-what-is-still-open).
 - `su` from root enters any user; between other users it waits for andrux's own ssh door: [su](su.md).

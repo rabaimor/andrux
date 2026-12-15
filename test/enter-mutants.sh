@@ -89,19 +89,6 @@ S=usr/lib/base/sshd/start
 row "the drop read back" 40 's/^\t\t\[ "\$dropped" = 1 \] || die/\t\t: || die/'
 row "the groups held read back" 40 '/^\t\tfor x in \$hs; do case \$ia in/d'
 row "the ids the drop asked handed on" 40 's| "ENTER_IDS=\$U \$G \$gl" | |'
-row "the lock on etc/passwd" 36 's/^\tif ! us_lock "\$R\/etc\/passwd"; then/\tif false; then/' usr/lib/base/users.sh
-row "etc/passwd's lock let go when etc/group's is held" 36 '/^\t\tus_unlock "\$R\/etc\/passwd"$/d' usr/lib/base/users.sh
-row "a lock left over taken away" 36 's/if \[ ! -d "\/proc\/\$ul_p" \]; then/if false; then/' usr/lib/base/users.sh
-row "both locks let go after the write" 35 '/^\tus_unlock "\$R\/etc\/group"$/d' usr/lib/base/users.sh
-row "no second line for a name etc/passwd holds" 35 's/then pa_pwnew=0; fi/then :; fi/' usr/lib/base/users.sh
-row "no second group for a name or number etc/group holds" 35 's/then pa_own=1; fi/then :; fi/' usr/lib/base/users.sh
-row "the user among inet's members" 35 's/^\t\t\t\t\*) ln="\$ln,\$1"; pa_grnew=1 ;;$/\t\t\t\t*) ;;/' usr/lib/base/users.sh
-row "a link in place of a users' file left as it is" 36 's/if \[ -L "\$R\/etc\/\$pa_f" \] || \[ ! -f "\$R\/etc\/\$pa_f" \]; then/if [ ! -f "$R\/etc\/$pa_f" ]; then/' usr/lib/base/users.sh
-row "FILE+ taken away when a step fails" 36 '/^\t"\$BB" rm -f "\$1+"$/d' usr/lib/base/users.sh
-row "a lock's pid with nothing after it, as shadow's" 35 's/^\tus_outn "\$\$" 2>/\tus_out "$$" 2>/' usr/lib/base/users.sh
-row "no wait when no lock is there" 36 's/^\t\t\[ -e "\$1.lock" \] || \[ -L "\$1.lock" \] || continue$/\t\t:/' usr/lib/base/users.sh
-row "the user's lines written at its entry" 35 's/^\t\t\tpw_add "\$N"/\t\t\ttrue "$N"/'
-row "a users' file written anew takes the old one's owner" 35 's/"\$BB" chown "\$up_o" "\$1+" && //' usr/lib/base/users.sh
 row "a home's mode from login.defs' HOME_MODE" 8 's/^\t\tif \[ "\$U" != 0 \] && key "\$R\/etc\/login.defs" HOME_MODE; then$/\t\tif false; then/'
 # layout-rig takes no case: the whole rig runs, 0 standing for it
 row "a users' file written only when missing" 0 's/put "\[ -e \$P \] || \[ -L \$P \] || /put "[ -L $P ] || /' usr/bin/base-layout layout-rig

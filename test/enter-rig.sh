@@ -189,19 +189,13 @@ echo "$out"'
 	standin chmod 'echo "chmod $*" >> "$RIG/log"; exec /usr/bin/chmod "$@"'
 	standin cp 'echo "cp $*" >> "$RIG/log"; exec /usr/bin/cp "$@"'
 	standin chown 'echo "chown $*" >> "$RIG/log"; [ ! -e "$RIG/mutant-chown-fails" ] || exit 1
-if [ -e "$RIG/fail-chown-users" ]; then case ${@: -1} in */etc/passwd+|*/etc/group+) exit 1 ;; esac; fi
 exit 0'
 	standin rmdir 'echo "rmdir $*" >> "$RIG/log"; exec /usr/bin/rmdir "$@"'
 	standin setfattr 'echo "setfattr $*" >> "$RIG/log"; [ ! -e "$RIG/fail-setfattr" ] || exit 1; exit 0'
 	standin cat 'exec /usr/bin/cat "$@"'
 	standin setsid 'echo "setsid $*" >> "$RIG/log"; exec "$@"'
-	standin ln 'echo "ln $*" >> "$RIG/log"; [ ! -e "$RIG/fail-ln" ] || exit 1
-# what the linked file holds, each byte as od names it: a line break shows as \n
-[ ! -f "$1" ] || echo "ln-src $(/usr/bin/od -An -c "$1" | /usr/bin/tr -d " \n")" >> "$RIG/log"
-exec /usr/bin/ln "$@"'
-	standin mv 'echo "mv $*" >> "$RIG/log"; [ ! -e "$RIG/fail-mv" ] || exit 1
-if [ -e "$RIG/fail-mv-passwd" ]; then case ${@: -1} in */etc/passwd) exit 1 ;; esac; fi
-exec /usr/bin/mv "$@"'
+	standin ln 'echo "ln $*" >> "$RIG/log"; exec /usr/bin/ln "$@"'
+	standin mv 'echo "mv $*" >> "$RIG/log"; exec /usr/bin/mv "$@"'
 	standin rm 'echo "rm $*" >> "$RIG/log"; exec /usr/bin/rm "$@"'
 	standin sleep 'echo "sleep $*" >> "$RIG/log"; exit 0'
 	standin fakeshell 'printf "%s\n" "$@" > "$RIG/final.args"
@@ -250,7 +244,6 @@ acted() { /usr/bin/grep -E '^(mount|mkdir|chmod|chown|setfattr|cp|chpst|nsenter|
 drops() { /usr/bin/grep -c '^chpst .* --landed' "$RIG/log"; }
 exact() { /usr/bin/grep -qxF -- "$2" "$1"; }
 # the users' files: no lock left, and nothing beside them but what $1 names
-nolock() { [ ! -e "$R/etc/passwd.lock" ] && [ ! -e "$R/etc/group.lock" ]; }
 nobeside() { [ -z "$(/usr/bin/find "$R/etc" -maxdepth 1 \( -name 'passwd?*' -o -name 'group?*' \) ! -name "${1:-none}" -print)" ]; }
 
 run_case() {
@@ -436,14 +429,14 @@ if run_case 12; then
 		case $ln in
 		"nsenter "*) g="$BBX nsenter ${ln#nsenter }" ;;
 		"mkdir "*|"chmod "*|"chown "*|"setfattr "*) g="${ln%% *} ${ln#* }"; case $ln in "mkdir $R/home"*|"chmod 0700 $R/home"*|"chown 9999:9999 $R/home"*|"setfattr "*) g="$BBX $ln" ;; esac ;;
-		# the users' files written anew and renamed: each rename by its own line
+		# a rename: none runs since the door writes no users' file
 		"mv "*) g="$BBX $ln" ;;
 		*) continue ;;
 		esac
 		n=$((n + 1))
 		has "$RIG/guide.lines" "$g" || bad "a line that ran is not in the guide: $g"
 	done < "$RIG/log"
-	want "lines compared: $n" [ "$n" -ge 9 ]
+	want "lines compared, the home's mkdir, chmod and chown: $n" [ "$n" = 3 ]
 	: > "$RIG/log"
 	door app 2000 --guide
 	want "the guide shows the way into init's view" has "$RIG/err" "$BBX nsenter --mount=$RIG/proc/1/ns/mnt -- $BBX sh $R/usr/bin/enter --in-init"
@@ -772,149 +765,37 @@ exit 0'
 	want "no etc/passwd at all: the default user still entered, exit $rc" [ "$rc" = 0 ]
 fi
 
-# 35. A user Android knows and no line lists: its lines written with its home,
-# each file anew beside it under its lock, given the old file's owner and mode and
-# label, and renamed over the old one, etc/group first; a second entry finds
-# it listed, with the same groups, and writes nothing; a number Android has no
-# name for is its own name; a line the door can't take still holds its name,
-# so nothing is added twice; the guide writes nothing.
+# 35. A user Android knows and no line lists: entered with its own group and
+# inet, its home made at its first entry, and nothing written: etc/passwd and
+# etc/group stay as they were, no lock taken, nothing beside them; a second
+# entry the same; a number Android has no name for is its own name; the guide
+# writes nothing either.
 if run_case 35; then
-	door init 0 nobody -c true
-	want "a first entry: exit 0, got $rc" [ "$rc" = 0 ]
-	want "its home made" [ -d "$R/home/nobody" ]
-	want "each lock's file holds its pid and nothing after it, as shadow's" [ "$(/usr/bin/grep -c '^ln-src [0-9][0-9]*$' "$RIG/log")" = 2 ]
-	want "its line in etc/passwd" exact "$R/etc/passwd" "nobody:x:9999:9999::$R/home/nobody:"
-	want "its own group in etc/group" exact "$R/etc/group" "nobody:x:9999:"
-	want "inet names it" exact "$R/etc/group" "inet:x:3003:bin,system,shell,nobody"
-	want "the installer's users kept, in their order" [ "$(/usr/bin/cut -d: -f1 "$R/etc/passwd" | /usr/bin/tr '\n' ' ')" = "root bin system shell nobody " ]
-	want "a group of his kept" exact "$R/etc/group" "media_rw:x:1023:bin"
-	want "this entry's groups: its own and inet" has "$RIG/log" "chpst -u :9999:9999:3003"
-	want "passwd+ given the old file's owner, as shadow's tools" exact "$RIG/log" "chown $(/usr/bin/stat -c %u:%g "$R/etc/passwd") $R/etc/passwd+"
-	want "and its mode" exact "$RIG/log" "chmod $(/usr/bin/stat -c %a "$R/etc/passwd") $R/etc/passwd+"
-	want "its label etc's: none set" hasnt "$RIG/log" "setfattr -n security.selinux -v u:object_r:media_rw_data_file:s0 $R/etc/passwd+"
-	want "and renamed over the old" exact "$RIG/log" "mv -f $R/etc/passwd+ $R/etc/passwd"
-	want "etc/group the same way" exact "$RIG/log" "mv -f $R/etc/group+ $R/etc/group"
-	want "etc/group first" [ "$(/usr/bin/grep '^mv -f ' "$RIG/log" | /usr/bin/head -n 1)" = "mv -f $R/etc/group+ $R/etc/group" ]
-	want "under both locks" [ "$(/usr/bin/grep -c "^ln $R/etc/passwd\.[0-9]* $R/etc/passwd\.lock\$\|^ln $R/etc/group\.[0-9]* $R/etc/group\.lock\$" "$RIG/log")" = 2 ]
-	want "no lock left" nolock
-	want "nothing beside the files left" nobeside
-	: > "$RIG/log"
-	door init 0 nobody -c true
-	want "a second entry: exit 0, got $rc" [ "$rc" = 0 ]
-	want "the same groups, now from etc/group" has "$RIG/log" "chpst -u :9999:9999:3003"
-	want "nothing written again" [ "$(lines "$RIG/log" 'mv ')" = 0 ]
-	want "one line of it" [ "$(/usr/bin/grep -c '^nobody:' "$R/etc/passwd")" = 1 ]
-	door init 0 9999 -c true
-	want "by its number: listed, nothing written" [ "$(lines "$RIG/log" 'mv ')" = 0 ]
-	# a number Android has no name for: the number is its name
-	door init 0 4321 -c true
-	want "a nameless number: entered, exit $rc" [ "$rc" = 0 ]
-	want "its line, the number its name" exact "$R/etc/passwd" "4321:x:4321:4321::$R/home/4321:"
-	want "its own group" exact "$R/etc/group" "4321:x:4321:"
-	want "and inet" exact "$R/etc/group" "inet:x:3003:bin,system,shell,nobody,4321"
-	# a line the door can't take still holds the name: nothing added twice
-	/usr/bin/sed -i "s|^nobody:x:9999:9999::$R/home/nobody:\$|nobody:x:9999:9999::home/nobody:|" "$R/etc/passwd"
-	want "the rig broke nobody's line" exact "$R/etc/passwd" "nobody:x:9999:9999::home/nobody:"
-	: > "$RIG/log"
-	door init 0 nobody -c true
-	want "a broken line: entered by the fallback" has "$RIG/log" "chpst -u :9999:9999:3003"
-	want "no second line of it" [ "$(/usr/bin/grep -c '^nobody:' "$R/etc/passwd")" = 1 ]
-	want "no second group of it" [ "$(/usr/bin/grep -c '^nobody:' "$R/etc/group")" = 1 ]
-	want "inet names it once" exact "$R/etc/group" "inet:x:3003:bin,system,shell,nobody,4321"
-	want "neither file written" [ "$(lines "$RIG/log" 'mv ')" = 0 ]
-	# the guide shows the lines and writes nothing
-	/usr/bin/cp "$R/etc/passwd" "$RIG/passwd.was"
-	: > "$RIG/log"
-	door app 2000 --guide 5555
-	want "the guide: exit 0, got $rc" [ "$rc" = 0 ]
-	want "it shows the line" has "$RIG/err" "5555:x:5555:5555::$R/home/5555:"
-	want "and writes nothing" /usr/bin/cmp -s "$R/etc/passwd" "$RIG/passwd.was"
-	want "nor takes a lock" [ "$(acted)" = 0 ]
-fi
-
-# 36. The users' files under a lock or a fault: the entry goes on and says so,
-# both files stay as they were, and nothing of this entry's is left, no lock,
-# no file beside; a lock whose process runs no more is taken away; a rename
-# that fails after etc/group's is mended at the next entry, nothing twice; a
-# link in place of a file is left as it is, and a missing file stays missing.
-if run_case 36; then
 	/usr/bin/cp "$R/etc/passwd" "$RIG/passwd.was"
 	/usr/bin/cp "$R/etc/group" "$RIG/group.was"
 	same() { /usr/bin/cmp -s "$R/etc/passwd" "$RIG/passwd.was" && /usr/bin/cmp -s "$R/etc/group" "$RIG/group.was"; }
-	/usr/bin/mkdir -p "$RIG/proc/777"
-	# shadow's own form: the pid and a zero byte
-	printf '777\0' > "$R/etc/passwd.lock"
 	door init 0 nobody -c true
-	want "a lock another holds: still entered, exit $rc" [ "$rc" = 0 ]
-	want "said" has "$RIG/err" "$R/etc/passwd is locked by another; its next entry tries again"
+	want "a first entry: exit 0, got $rc" [ "$rc" = 0 ]
+	want "its home made" [ -d "$R/home/nobody" ]
+	want "its groups: its own and inet" has "$RIG/log" "chpst -u :9999:9999:3003"
 	want "both files as they were" same
-	want "five tries, a second apart" [ "$(lines "$RIG/log" 'sleep 1')" = 4 ]
-	want "the other's lock left as it was" [ "$(/usr/bin/tr -d '\0' < "$R/etc/passwd.lock")" = 777 ]
-	want "nothing of this entry's left" nobeside passwd.lock
-	/usr/bin/mv "$R/etc/passwd.lock" "$R/etc/group.lock"
-	door init 0 nobody -c true
-	want "etc/group's lock held: entered, exit $rc" [ "$rc" = 0 ]
-	want "said" has "$RIG/err" "$R/etc/group is locked by another"
-	want "etc/passwd's lock let go again" [ ! -e "$R/etc/passwd.lock" ]
-	want "both as they were" same
-	/usr/bin/rm "$R/etc/group.lock"
-	# a lock left over: its process runs no more
-	echo 778 > "$R/etc/passwd.lock"
-	door init 0 nobody -c true
-	want "a lock left over: taken away, the line written" exact "$R/etc/passwd" "nobody:x:9999:9999::$R/home/nobody:"
-	want "no lock left" nolock
-	/usr/bin/cp "$RIG/passwd.was" "$R/etc/passwd"
-	/usr/bin/cp "$RIG/group.was" "$R/etc/group"
-	# each step failing in turn, the home there already
-	for fault in fail-ln fail-chown-users fail-mv; do
-		: > "$RIG/$fault"
-		: > "$RIG/log"
-		door init 0 nobody -c true
-		# a refused ln with no lock there costs no wait
-		[ "$fault" != fail-ln ] || want "fail-ln: no wait" [ "$(lines "$RIG/log" 'sleep ')" = 0 ]
-		want "$fault: entered, exit $rc" [ "$rc" = 0 ]
-		want "$fault: said" has "$RIG/err" "nobody's lines are not in"
-		want "$fault: both files as they were" same
-		want "$fault: no lock left" nolock
-		want "$fault: nothing beside left" nobeside
-		/usr/bin/rm "$RIG/$fault"
-	done
-	# the write itself failing: a folder where etc/group+ would be
-	/usr/bin/mkdir "$R/etc/group+"
-	door init 0 nobody -c true
-	want "a write that fails: entered, exit $rc" [ "$rc" = 0 ]
-	want "said" has "$RIG/err" "$R/etc/group could not be written anew"
-	want "both as they were" same
-	want "no lock left" nolock
-	/usr/bin/rmdir "$R/etc/group+"
-	# etc/group renamed, etc/passwd's rename failing: the next entry adds the rest, nothing twice
-	: > "$RIG/fail-mv-passwd"
-	door init 0 nobody -c true
-	want "half written: entered, exit $rc" [ "$rc" = 0 ]
-	want "etc/group has it" exact "$R/etc/group" "nobody:x:9999:"
-	want "etc/passwd has it not" [ "$(/usr/bin/grep -c '^nobody:' "$R/etc/passwd")" = 0 ]
+	want "no lock taken" [ "$(lines "$RIG/log" 'ln ')" = 0 ]
 	want "nothing beside left" nobeside
-	/usr/bin/rm "$RIG/fail-mv-passwd"
+	: > "$RIG/log"
 	door init 0 nobody -c true
-	want "the next entry: its line" exact "$R/etc/passwd" "nobody:x:9999:9999::$R/home/nobody:"
-	want "its group once" [ "$(/usr/bin/grep -c '^nobody:' "$R/etc/group")" = 1 ]
-	want "inet names it once" exact "$R/etc/group" "inet:x:3003:bin,system,shell,nobody"
-	# a link in place of etc/group: nothing written through it, nothing said without --verbose
-	/usr/bin/cp "$RIG/passwd.was" "$R/etc/passwd"
-	/usr/bin/mv "$R/etc/group" "$RIG/group.elsewhere"
-	/usr/bin/cp "$RIG/group.elsewhere" "$RIG/group.elsewhere.was"
-	/usr/bin/ln -s "$RIG/group.elsewhere" "$R/etc/group"
-	door init 0 nobody -c true
-	want "a link: entered, exit $rc" [ "$rc" = 0 ]
-	want "the link left a link" [ -L "$R/etc/group" ]
-	want "what it leads to as it was" /usr/bin/cmp -s "$RIG/group.elsewhere" "$RIG/group.elsewhere.was"
-	want "etc/passwd as it was" /usr/bin/cmp -s "$R/etc/passwd" "$RIG/passwd.was"
-	want "nothing said" hasnt "$RIG/err" "lines are not"
-	# no etc/passwd: the installer's to write, so none is made
-	/usr/bin/rm "$R/etc/group" "$R/etc/passwd"
-	door init 0 nobody -c true
-	want "no etc/passwd: entered, exit $rc" [ "$rc" = 0 ]
-	want "and none made" [ ! -e "$R/etc/passwd" ]
+	want "a second entry: exit 0, got $rc" [ "$rc" = 0 ]
+	want "the same groups" has "$RIG/log" "chpst -u :9999:9999:3003"
+	want "no home made again" [ "$(lines "$RIG/log" "mkdir $R/home/nobody")" = 0 ]
+	want "still as they were" same
+	door init 0 4321 -c true
+	want "a nameless number: entered, exit $rc" [ "$rc" = 0 ]
+	want "its home by the number" [ -d "$R/home/4321" ]
+	want "nothing written for it" same
+	: > "$RIG/log"
+	door app 2000 --guide 5555
+	want "the guide: exit 0, got $rc" [ "$rc" = 0 ]
+	want "it shows no line of etc/passwd" hasnt "$RIG/err" "5555:x:5555"
+	want "and writes nothing" same
 fi
 
 # 37. The place su keeps: --dir enters a folder as the user once its home is
