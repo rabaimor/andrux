@@ -16,7 +16,9 @@
 # table; when it mounted run itself, a new boot, it runs tmpfiles' rules once,
 # those marked for the boot among them, as Linux runs them once a boot. A
 # second start in the same boot finds both mounted and leaves them and
-# what they hold. It writes Android's environment for sshd's logins into
+# what they hold. /dev/shm, Linux's one fixed folder Android's own /dev can
+# hold, becomes a RAM folder too when it is not there; etc/machine-id is
+# written once, as systemd-machine-id-setup does. It writes Android's environment for sshd's logins into
 # run/sshd/android-environ.conf, sshd's own SetEnv lines, which an sshd
 # finds through its package's link in etc/ssh/sshd_config.d, as Linux's
 # /etc/resolv.conf leads into /run: Linux fills a login's environment
@@ -203,6 +205,40 @@ for p in run tmp; do
 	fi
 	[ "$p" != run ] || newboot=1
 done
+
+# /dev/shm: a RAM folder, 1777, in init's view, made when it is not there,
+# gone at every restart as Android's own /dev is; musl's shm_open names it.
+# The installer's way back leaves it, since only a restart tells it from one
+# another program made.
+if mounted /dev/shm; then
+	say "[+] /dev/shm is a RAM folder already: left as it is"
+elif [ -L /dev/shm ] || { [ -e /dev/shm ] && [ ! -d /dev/shm ]; }; then
+	say "[!] /dev/shm is there and is no folder: left as it is"
+elif "$BB" mkdir -p /dev/shm && "$BB" mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /dev/shm; then
+	say "[+] /dev/shm: a RAM folder, mode 1777"
+else
+	say "[!] /dev/shm could not be made a RAM folder, in SELinux context $(ctx)"
+fi
+
+# etc/machine-id, once: 32 hex digits from the kernel's random id, 0444,
+# root's, as systemd-machine-id-setup writes it; a valid one is kept ever
+# after, so the system keeps one id across restarts.
+MI=$R/etc/machine-id
+mid=
+[ ! -r "$MI" ] || read -r mid < "$MI" 2>/dev/null
+case $mid in *[!0-9a-f]*) mid= ;; esac
+if [ "${#mid}" != 32 ]; then
+	mu1= mu2= mu3= mu4= mu5=
+	IFS=- read -r mu1 mu2 mu3 mu4 mu5 < /proc/sys/kernel/random/uuid
+	mid=$mu1$mu2$mu3$mu4$mu5
+	case $mid in *[!0-9a-f]*) mid= ;; esac
+	if [ "${#mid}" = 32 ] && printf '%s\n' "$mid" > "$MI.new" && "$BB" chmod 444 "$MI.new" && "$BB" mv -f "$MI.new" "$MI"; then
+		say "[+] $MI: this system's id, $mid, written once"
+	else
+		"$BB" rm -f "$MI.new"
+		say "[!] $MI could not be written"
+	fi
+fi
 
 # One umask for dinit and its services, as a session has it.
 um=022

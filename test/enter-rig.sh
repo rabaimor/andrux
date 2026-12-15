@@ -77,7 +77,7 @@ fresh() {
 	/usr/bin/cp -R "$TREE" "$RIG/root"
 	local f
 	for f in usr/sbin/enter usr/sbin/initrc usr/lib/base/environ.sh usr/lib/base/users.sh usr/sbin/base-layout; do
-		/usr/bin/sed -i -e "s|^#!/data/andrux/usr/bin/busybox sh|#!$RIG/root/usr/bin/busybox sh|" -e "s|/system/bin|$RIG/bin|g" -e "s|/proc/|$RIG/proc/|g" "$RIG/root/$f"
+		/usr/bin/sed -i -e "s|^#!/data/andrux/usr/bin/busybox sh|#!$RIG/root/usr/bin/busybox sh|" -e "s|/system/bin|$RIG/bin|g" -e "s|/proc/|$RIG/proc/|g" -e "s|/dev/shm|$RIG/dev/shm|g" "$RIG/root/$f"
 	done
 	# the base's busybox: each applet handed to the stand-in of its name
 	printf '%s\n' '#!/bin/bash' "RIG=$RIG" 'a=$1; shift; exec "$RIG/bin/$a" "$@"' > "$RIG/root/usr/bin/busybox"
@@ -108,6 +108,8 @@ fresh() {
 	printf 'PATH=/init/bin:/system/bin\0FIRST_STAGE_STARTED_AT=1\0ANDROID_ROOT=/init-root\0' > "$RIG/proc/1/environ"
 	zygote 700 zygote64 '0 0 0 0' 1 'PATH=/product/bin:/system/bin\0ANDROID_ROOT=/system\0BOOTCLASSPATH=/apex/a.jar:/apex/b.jar\0HOME=/\0TERM=linux\0VENDOR_ONLY=1\0LD_PRELOAD=/evil.so\0bad name=1\0ENTER_C=evil\0ANDROID_SOCKET_zygote=12\0'
 	echo -1000 > "$RIG/proc/self/oom_score_adj"
+	/usr/bin/mkdir -p "$RIG/proc/sys/kernel/random" "$RIG/dev"
+	echo 0a1b2c3d-4e5f-6789-abcd-ef0123456789 > "$RIG/proc/sys/kernel/random/uuid"
 	: > "$RIG/log"
 	: > "$RIG/mounts"
 	# stand-ins: each writes its line, then does what a phone's would as far as a rig needs
@@ -534,6 +536,10 @@ if run_case 18; then
 	want "with Android's own, by name" has "$R/run/sshd/android-environ.conf" "BOOTCLASSPATH=\"/apex/a.jar:/apex/b.jar\""
 	want "and root, system and shell by a Match, usr/sbin on their PATH" has "$R/run/sshd/android-environ.conf" "SetEnv PATH=\"$R/usr/bin:$R/usr/sbin:"
 	want "the Match line" exact "$R/run/sshd/android-environ.conf" "Match User root,system,shell"
+	want "/dev/shm a RAM folder, 1777" exact "$RIG/log" "mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs $RIG/dev/shm"
+	want "made where it was not" [ -d "$RIG/dev/shm" ]
+	want "etc/machine-id: the kernel's random id, 32 hex digits" [ "$(/usr/bin/cat "$R/etc/machine-id")" = 0a1b2c3d4e5f6789abcdef0123456789 ]
+	want "0444" [ "$(/usr/bin/stat -c %a "$R/etc/machine-id")" = 444 ]
 	want "tmpfiles before dinit" [ "$(/usr/bin/grep -n '^tmpfiles \|^setsid ' "$RIG/log" | /usr/bin/head -n 1 | /usr/bin/cut -d' ' -f1)" = "$(/usr/bin/grep -n '^tmpfiles ' "$RIG/log" | /usr/bin/cut -d' ' -f1)" ]
 	want "its first service boot" [ "$(/usr/bin/tr '\n' ' ' < "$RIG/dinit.args")" = "-s -o -q -l $R/var/log/dinit.log -t boot " ]
 	want "said" has "$RIG/out" "dinit runs; its services"
@@ -617,15 +623,18 @@ fi
 if run_case 43; then
 	dinitstand
 	PROG=initrc
-	printf '%s\n' "31 22 0:40 / $R/run rw - tmpfs tmpfs rw" "32 22 0:41 / $R/tmp rw - tmpfs tmpfs rw" >> "$RIG/views/init.mountinfo"
+	printf '%s\n' "31 22 0:40 / $R/run rw - tmpfs tmpfs rw" "32 22 0:41 / $R/tmp rw - tmpfs tmpfs rw" "33 22 0:42 / $RIG/dev/shm rw - tmpfs tmpfs rw" >> "$RIG/views/init.mountinfo"
+	printf '%s\n' ffffffffffffffffffffffffffffffff > "$R/etc/machine-id"
 	door init 0
 	want "the same boot: exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
 	want "nothing mounted again" [ "$(lines "$RIG/log" 'mount ')" = 0 ]
 	want "no rule of the boot again" [ "$(lines "$RIG/log" 'tmpfiles ')" = 0 ]
 	want "said" has "$RIG/out" "$R/tmp is a RAM folder already: left as it is"
+	want "/dev/shm left as it is" has "$RIG/out" "/dev/shm is a RAM folder already: left as it is"
+	want "a valid machine-id kept" [ "$(/usr/bin/cat "$R/etc/machine-id")" = ffffffffffffffffffffffffffffffff ]
 	want "dinit started" has "$RIG/log" "setsid $R/usr/bin/dinit"
 	/usr/bin/rm -f "$RIG/dinit-up"
-	/usr/bin/sed -i '/ 0:4[01] /d' "$RIG/views/init.mountinfo"
+	/usr/bin/sed -i '/ 0:4[012] /d' "$RIG/views/init.mountinfo"
 	: > "$RIG/log"
 	: > "$RIG/fail-mount"
 	door init 0

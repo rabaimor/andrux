@@ -54,6 +54,8 @@ row "a RAM folder already mounted left as it is" 43 '/is a RAM folder already: l
 row "a RAM folder's label from the table" 18 's/ || ! "\$BB" setfattr -n security.selinux -v "\$tl" "\$R\/\$p"; then$/; then/' usr/sbin/initrc
 row "sshd's environment for an ordinary user" 18 's/^\tsshenv 2$/\t:/' usr/sbin/initrc
 row "sshd's environment for root, system and shell by a Match" 18 '/^\tprintf .%s\\n. "Match User root,system,shell"$/d' usr/sbin/initrc
+row "/dev/shm left as it is when mounted" 43 's/^if mounted \/dev\/shm; then$/if false; then/' usr/sbin/initrc
+row "a valid machine-id kept" 43 's/^if \[ "\${#mid}" != 32 \]; then$/if true; then/' usr/sbin/initrc
 row "a RAM folder unmounted again when its label fails" 43 '/^\t\t"\$BB" umount "\$R\/\$p"$/d' usr/sbin/initrc
 row "a half-made home taken away again" 25 '/^\t\t\t"\$BB" rmdir "\$H"/d'
 row "the boot entry's own word proven in init's view" 27 '/^\t\[ "\$ininit" = 0 \] || die/d' usr/sbin/initrc
