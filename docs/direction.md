@@ -1,6 +1,6 @@
 # Direction
 
-Every decision so far, and what is still open; started 2026-11-26, rewritten 2026-12-15 for the decisions of 2026-12-14 and 12-15, every stale line replaced.
+Every decision so far, and what is still open; started 2026-11-26, rewritten 2026-12-15 for the decisions of 2026-12-14 and 12-15, every stale line replaced; the decisions of 12-15 01:21 to 01:5x added the same night.
 
 ## 1. Decided
 
@@ -36,7 +36,8 @@ Every decision so far, and what is still open; started 2026-11-26, rewritten 202
 
 - Android's fixed users and groups, `system` 1000, `shell` 2000, `inet` 3003 and the rest of AOSP's table, are a `sysusers.d/android.conf` in the base, generated at build from AOSP's own table, applied by `opensysusers` from `initrc`.
 - Apps' users are never written down: the users' library ahead of bionic, `libbionic-passwd`, answers apps' numbers from Android's own `packages.list` at each lookup, as Linux's name service answers users nobody writes down.
-- `useradd`, `usermod`, `chsh` and `passwd` are shadow's own, stock, run by root; a non-root `chsh` goes through `su`. The number range for andrux's own users, `UID_MIN` and `UID_MAX` in `login.defs`, is chosen once Android's reserved ranges are measured on the phones.
+- `useradd`, `usermod`, `chsh` and `passwd` are shadow's own, stock, run by root; a non-root `chsh` goes through `su`. The number range for andrux's own users, `UID_MIN` and `UID_MAX` in `login.defs`, is still open.
+- Passwords are real, as on every Linux system: shadow's `etc/shadow`, every user locked until a password is set; the installer's opt-in sets the main user's.
 - The default main user is `bin`, uid 2, the same on every install, and the installer targets whichever main user is chosen, never `bin` by name; an alias, and another user as someone's default, are opt-in.
 - The install puts no user in `wheel` or any other group and changes no shell unless the owner opts in: with a terminal it asks whether the main user may become root, which recommended groups it joins, `media_rw` among them, and its shell; without one, `--wheel`, `--group <name>` and `--shell <path>`. `--restore` keeps every membership and shell the users' data holds.
 - `inet` is given to every user, since Android refuses any network socket to a process outside it, where any Linux user may open one; the installer says so.
@@ -54,6 +55,11 @@ Every decision so far, and what is still open; started 2026-11-26, rewritten 202
 - `sud` is started at every boot by default, being the base's own `su`.
 - The only programs of andrux's own design are the replacers Android forces: `su`, `sud` and `enter`; `initrc` starts the system.
 
+### SELinux
+
+- andrux's processes run in domains of its own, Fedora's shape: sessions in `unconfined`, dinit and its services in `unconfined_service`, both allowing everything, a service confined later only for a reason; files keep Android's types.
+- The policy is loaded by a small static loader of our own through `/sys/fs/selinux/load`, the only path: no root solution's tool is read or required.
+
 ### Services and the base
 
 - Services run under dinit, by its own names: [services](services.md).
@@ -63,8 +69,9 @@ Every decision so far, and what is still open; started 2026-11-26, rewritten 202
 
 ### Packages
 
-- Every program is built against Android's own C library, bionic; musl only for a program that exists for nothing else. The users' library `libbionic-passwd` answers user and group lookups from `etc/passwd`, `etc/group` and Android's own data, and hands every other name and number to bionic, so a stock program finds andrux's users as on Linux.
-- The packages are PKGBUILDs we host, converted from Termux's recipes and checked, since a conversion on each phone would pay only if it never failed; pacman is the manager.
+- Every program is built against Android's own C library, bionic; musl only for a program that exists for nothing else. The users' library `libbionic-passwd` answers user and group lookups from `etc/passwd`, `etc/group` and Android's own data, and shadow's own functions, `getspnam` and the rest, from `etc/shadow`, and hands every other name and number to bionic, so a stock program finds andrux's users as on Linux.
+- Password hashing is libxcrypt's, as on Arch, yescrypt by default, ported as Arch builds it.
+- The packages are PKGBUILDs we host, converted from Termux's recipes and checked, since a conversion on each phone would pay only if it never failed; pacman is the manager. A Termux patch is kept only where Android forces it.
 - Two repositories by pacman, one of sources and one of built packages, with the same package names, so anyone can switch between fast and flexible, as the AUR beside Chaotic-AUR.
 - The repository of the core packages is `core`, as Arch's; `extra` later.
 - Static libraries are dropped from packages, as Arch's `!staticlibs`; a package opts in to ship its own.
@@ -79,7 +86,8 @@ Every decision so far, and what is still open; started 2026-11-26, rewritten 202
 
 ## 2. Open
 
-- **The layout table:** whether `usr/lib/base/layout` and its tools split into Linux's own, owners and modes into `filesystem` and `tmpfiles.d`, labels into a `file_contexts` table applied by `setfattr`; until then the table, `base-layout` and `base-put` stay.
-- **SELinux:** domains of andrux's own, allowing all, files keeping Android's types, loaded by a small static loader of our own through `/sys/fs/selinux/load` wherever the root's domain may load a policy, in place of a root solution's tool.
+- **The label tool:** the layout table splits into Linux's own, decided: owners and modes into `filesystem` and `tmpfiles.d`, labels into a `file_contexts` file; which tool applies the labels, busybox built with SELinux and its own `setfiles`, or a small script of ours, is open; until then the table and `base-layout` stay.
+- **su without a service:** whether a universal way to switch users without a running service exists, for fewer moving parts and nothing that can be killed; until then `sud` stays.
+- **`__TERMUX__`:** whether programs keep Termux's build macro.
 - Where Android's own variables are read on a phone: init's own environment holds few of them, and which process's holds them all is to be measured.
 - The number range for andrux's own users, once Android's reserved ranges are read from his phones' `passwd` and `group`.
