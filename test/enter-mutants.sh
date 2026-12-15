@@ -41,7 +41,7 @@ row "the boot entry's proof of its own path" 21 '/^\t\[ "\/proc\/1\/root\$self" 
 row "the boot entry's refusal of any caller but root" 19 '/^\[ "\$me" = 0 \] || die "as root only/d' usr/sbin/initrc
 row "the boot entry's one umask" 18 '/^umask "\$um"$/d' usr/sbin/initrc
 row "a new boot only when initrc mounted run" 18 's/^\t\[ "\$p" != run \] || newboot=1$/\t:/' usr/sbin/initrc
-row "a RAM folder already mounted left as it is" 43 '/^\t\tsay "\[+\] \$R\/\$p is a RAM folder already: left as it is"$/,+1d' usr/sbin/initrc
+row "a RAM folder already mounted left as it is" 43 '/is a RAM folder already: left as it is"$/{n;s/^\t\tcontinue$/\t\t:/;}' usr/sbin/initrc
 row "a RAM folder's label from the table" 18 's/ || ! "\$BB" setfattr -n security.selinux -v "\$tl" "\$R\/\$p"; then$/; then/' usr/sbin/initrc
 row "a RAM folder unmounted again when its label fails" 43 '/^\t\t"\$BB" umount "\$R\/\$p"$/d' usr/sbin/initrc
 row "a half-made home taken away again" 25 '/^\t\t\t"\$BB" rmdir "\$H"/d'
