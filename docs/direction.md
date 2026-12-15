@@ -34,7 +34,7 @@ Every decision so far, and what is still open; started 2026-11-26, rewritten 202
 
 ### Users
 
-- Android's fixed users and groups, `system` 1000, `shell` 2000, `inet` 3003 and the rest of AOSP's table, are a `sysusers.d/android.conf` in the base, generated at build from AOSP's own table, applied by `opensysusers` from `initrc`.
+- Android's fixed users and groups, `system` 1000, `shell` 2000, `inet` 3003 and the rest of AOSP's table, are a `sysusers.d/android.conf` in the base, generated at build from AOSP's own table by AOSP's own naming rules, `tools/android-sysusers.py`, applied by `opensysusers` from a pacman hook whenever a `sysusers.d` file changes, as Arch's sysusers hook does; nothing runs at boot, so `initrc` stays static.
 - Apps' users are never written down: the users' library ahead of bionic, `libbionic-passwd`, answers apps' numbers from Android's own `packages.list` at each lookup, as Linux's name service answers users nobody writes down.
 - `useradd`, `usermod`, `chsh` and `passwd` are shadow's own, stock, run by root; a non-root `chsh` goes through `su`. The number range for andrux's own users, `UID_MIN` and `UID_MAX` in `login.defs`, is still open.
 - Passwords are real, as on every Linux system: shadow's `etc/shadow`, every user locked until a password is set; the installer's opt-in sets the main user's.
