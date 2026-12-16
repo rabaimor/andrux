@@ -9,16 +9,16 @@ Read before touching anything of andrux's. The current direction, short; its rec
 
 ## The stance
 
-- **The user's choice comes first, then faithfulness, then minimalism.** Where andrux must choose for everyone, or leaving a thing out would cost most users, it takes the most faithful path, Arch's; everywhere else the base is the most minimal and efficient one, and everything beyond it an opt-in, as many as can be offered, so no one's needs start out left out.
+- **The user's choice comes first, then faithfulness, then minimalism.** Where andrux must choose for everyone, or leaving a thing out would cost most users, it takes the most faithful path; everywhere else the base is the most minimal and efficient one, and everything beyond it an opt-in, as many as can be offered, so no one's needs start out left out.
 - **Every non-standard part is done the way a proper Linux system does it.** A workaround that a proper solution would one day replace is replaced now, while it is cheap; nothing leans on a shaky foundation.
 - **Default behaviour is as close to Linux's default as it can get;** every opinion beyond it, a group, a shell, a service started, is an opt-in, and one owner's choice never changes anyone else's default.
 - **Native, never redirected:** paths outside the root work as Android has them, and andrux's own are compiled in; no interception layer, no overhead.
-- **As on a regular Linux distribution,** Arch the reference: stock upstream, stock config, installed but not started until its owner enables it. A question is answered from Arch, never by designing an andrux version.
+- **As on a regular Linux distribution,** Alpine the reference: a minimal base, stock upstream, stock config, everything heavier a package one adds, installed but not started until its owner enables it. A question is answered from Alpine, then from other distributions, never by designing an andrux version.
 - **Minimal and self-contained, the fewest moving parts.** The base stands on dinit and busybox, both static, and nothing else: no ssh, no network, no library, no environment variable required.
 - **Any root, in any state, gets a complete system:** early boot, an exploit's bare shell, recovery, or su in a booted phone. Nothing assumes its caller.
 - **The environment is set whole by design,** every value a Linux program expects written to its correct value from Linux's standards, never added after something fails.
-- **sud is setuid as a service:** a small root service under dinit starts the stock setuid programs (su, doas, passwd, chsh…) with the caller's real uid and effective uid 0, as the kernel would; never through ssh, never our own copy of their logic.
-- **Every user is Linux's system account until taken:** nologin and a locked password; taking one is stock chsh and passwd, its home made at first login.
+- **sud is setuid as a service:** a small root service under dinit starts the stock setuid programs (su, passwd, doas…) as root and gives them the caller's real uid and effective uid 0 before their first instruction, as the kernel would; never through ssh, never our own copy of their logic.
+- **Every user is Linux's system account until taken:** nologin and a locked password; taking one is setting its shell and password with stock tools, its home made at first login.
 - **Our own core is written in a memory-safe language that compiles to a static binary,** Rust first; assembly is weighed only if no such language can do it.
 - **The project's name stays out of the core.** No `andrux` in non-optional system internals (the entries are `enter` and `initrc`); the name only on optional tools. `/data/andrux` is only the default root.
 - **What Android forces is fixed once, below the packages,** never patched in each package. The only programs of andrux's own design are what Android forces: sud and its stand-ins, enter and initrc; su, doas and the users' tools are stock.
