@@ -1,6 +1,6 @@
-# sud-rig.layout: the sud rig's layout, default.layout with ROOT a scratch folder,
+# kernel-rig.layout: the kernel rig's layout, default.layout with ROOT a scratch folder,
 # which the rig mounts a tmpfs over inside its own namespace
-ROOT=/tmp/sud-rig/root
+ROOT=/tmp/kernel-rig/root
 OWNER=0
 PREFIX=usr
 BINDIR=usr/bin

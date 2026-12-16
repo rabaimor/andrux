@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# sud-client.py: the sud rig's own caller, for what a stand-in can't do.
-# Run by the namespace's root, inside sud-rig.sh:
+# sud-client.py: the kernel rig's own caller, for what a stand-in can't do.
+# Run by the namespace's root, inside kernel-rig.sh:
 #   sud-client.py SOCKET raw NAME     uid 2000 asks for NAME, a name no stand-in
 #                                     would send; prints sud's answer
 #   sud-client.py SOCKET gone         uid 2000 connects and ends; another
