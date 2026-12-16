@@ -1,20 +1,23 @@
 # Direction
 
-Every decision so far, and what is still open; started 2026-11-26, rewritten 2026-12-15 for the decisions of 2026-12-14 and 12-15, every stale line replaced; the decisions of 12-15 01:21 to 01:5x added the same night.
+Every decision so far, and what is still open; started 2026-11-26, rewritten 2026-12-15 for the decisions of 2026-12-14 and 12-15, every stale line replaced; the decisions of 12-15 01:21 to 01:5x added the same night; rewritten again 2026-12-16 for that night's, 03:15 to 06:33, each with the time of the owner's words.
 
 ## 1. Decided
 
 ### The stance
 
+- The user's choice comes first, then faithfulness, then minimalism: where andrux must choose for everyone, or leaving a thing out would cost most users, it takes the most faithful path; everywhere else the base is the most minimal and efficient one, and everything beyond it an opt-in, as many as can be offered, so no one's needs start out left out (12-16 05:39:43).
 - Rooted phones only: Android completed with Linux's userland and comforts, its own tools first-class; no distribution beside it, no chroot, no container, no virtual machine.
 - Every non-standard part is done the way a proper Linux system does it; a workaround a proper solution would one day replace is replaced now, while it is cheap.
 - Default behaviour is as close to Linux's default as it gets; every opinion beyond it, a group, a shell, a service started, is an opt-in, and one owner's choice never changes anyone else's default.
 - Native, never redirected: paths outside the root work as Android has them, `/system/bin/sh` among them, and andrux's own are compiled into each program; no interception layer, no overhead.
-- Every package is built and configured as on Arch, the reference: stock upstream, stock config, installed but not started until its owner enables it. A question is answered from Arch, never by designing an andrux version.
+- Alpine is the reference (12-16 06:22:51; Arch until then): a minimal base, stock upstream, stock config, everything heavier a package one adds, installed but not started until its owner enables it. A question is answered from Alpine, then from other distributions, never by designing an andrux version.
 - Minimal and self-contained: the base stands on dinit and busybox, both static, and nothing else; no ssh, no network, no library, no environment variable required.
 - Any root, in any state, gets a complete system: early boot, an exploit's bare shell, recovery, or su in a booted phone; nothing assumes its caller, and no root solution is required.
 - The footprint: `/data/andrux` and nothing else on storage, plus what lives in memory and what `initrc` makes again at each boot. No system file is edited and nothing is overlaid.
 - The project's name stays out of the core: no `andrux` in a non-optional internal, the name only on optional tools, the installer and the release, which are the distribution's own as `archinstall` is Arch's. `/data/andrux` is only the default root.
+- Our own core, `enter`, `initrc`, `sud` and the stand-ins, is one static multi-call program, bionicbox, in a memory-safe language that compiles to a static binary: Rust, measured linking fully static against bionic on aarch64, armv7 and x86_64 and running on the a53, about 400 to 630 KB stripped (12-16 04:50); assembly is weighed only if no such language can do it (12-16 04:41:53). It adds no extra rebuild of the packages.
+- `__TERMUX__` stays defined, final (12-15 01:44:14, confirmed 12-16 05:08:29): taking it away breaks upstream code that reads it as bionic outside an app, for no gain.
 - Every opinionated choice is one value, changeable in one place.
 - Built for everyone, tested on a few phones: no default rests on one owner's priorities or one maker's firmware.
 - No license yet, on purpose, until the project has found its people.
@@ -34,11 +37,14 @@ Every decision so far, and what is still open; started 2026-11-26, rewritten 202
 
 ### Users
 
+- Two presets, the owner's pick at install (12-16 05:39:43, 06:22:51). **Minimal**, the default and the base, Alpine's way: busybox's own `su`, `passwd` and `login`, no PAM, no shadow package; homes made by the door at first entry. **Recommended**, an opt-in: Arch's stack, Linux-PAM, util-linux `su`, OpenDoas, shadow, sshd built with PAM, each a package one could add by hand.
+- Every Android user, apps included, is Linux's system account until taken: `nologin` and a locked password; root still enters any of them by the door or `su -s` (12-16 04:04:52, 04:23:34). Taking one is setting its shell and password with the preset's stock tools; its home is made at its first login by the door, the `pam_mkhomedir` way.
 - Android's fixed users and groups, `system` 1000, `shell` 2000, `inet` 3003 and the rest of AOSP's table, are a `sysusers.d/android.conf` in the base, generated at build from AOSP's own table by AOSP's own naming rules, `tools/android-sysusers.py`, applied by `opensysusers` from a pacman hook whenever a `sysusers.d` file changes, as Arch's sysusers hook does; nothing runs at boot, so `initrc` stays static.
-- Apps' users are never written down: the users' library ahead of bionic, `libbionic-passwd`, answers apps' numbers from Android's own `packages.list` at each lookup, as Linux's name service answers users nobody writes down.
-- `useradd`, `usermod`, `chsh` and `passwd` are shadow's own, stock, run by root; a non-root `chsh` goes through `su`. The number range for andrux's own users, `UID_MIN` and `UID_MAX` in `login.defs`, is still open.
-- Passwords are real, as on every Linux system: shadow's `etc/shadow`, every user locked until a password is set; the installer's opt-in sets the main user's.
-- The default main user is `bin`, uid 2, the same on every install, and the installer targets whichever main user is chosen, never `bin` by name; an alias, and another user as someone's default, are opt-in.
+- Apps' users are never written down: the users' library ahead of bionic, `libbionic-passwd`, answers apps' numbers from Android's own `packages.list` at each lookup, as Linux's name service answers users nobody writes down. Every user `etc/passwd` lacks, apps and Android's named ids alike, is answered as an untaken system account: password field `x`, shell `nologin`, and `!` from `getspnam`; root keeps bionic's home and shell.
+- Numbers: system accounts that packages make get 101 to 999, Arch's range, where AOSP defines nothing; people get no range, since every person takes an Android user, so a plain `useradd bob` refuses (12-16 04:04:52). With the recommended preset, an app user's fixed line is stock `useradd -u <n> -g <n> <name>`, its group bionic's already, or `-N`: `useradd -u <n>` alone refuses, its user group needing the people range (measured by stock shadow on the seed builder's ranges, 12-16).
+- Passwords are real, as on every Linux system: `etc/shadow`, every user locked until a password is set.
+- The default main user is `bin`, uid 2, the same on every install, and the installer targets whichever main user is chosen, never `bin` by name. The installer takes it as one would by hand: a shell and a password, set with the preset's stock tools (12-16 05:26:35).
+- Aliasing a user is a toolbox script, never the core (12-16 04:04:52).
 - The install puts no user in `wheel` or any other group and changes no shell unless the owner opts in: with a terminal it asks whether the main user may become root, which recommended groups it joins, `media_rw` among them, and its shell; without one, `--wheel`, `--group <name>` and `--shell <path>`. `--restore` keeps every membership and shell the users' data holds.
 - `inet` is given to every user, since Android refuses any network socket to a process outside it, where any Linux user may open one; the installer says so.
 - Every user goes by its Android name everywhere.
@@ -50,28 +56,29 @@ Every decision so far, and what is still open; started 2026-11-26, rewritten 202
 - The door builds every session's environment whole: Android's own variables, each by its name from AOSP's list, read from Android at each entry; `PATH`, the tree's folders, then Android's own; `TMPDIR`; the terminal's kind; `LANG=C.UTF-8`; then `etc/environment` and the user's own. Nothing else of the caller's, init's or the root solution's reaches a session, so every way in hands a session the same names on every phone. Every value a Linux program expects is written to its correct value from Linux's standards, never added after something fails.
 - The door enters every user but root by busybox's `chpst`, static, its group list taught by our one patch, `0018`, until upstream decides: `busybox chpst -u :<uid>:<gid>:<groups>`, numbers alone, so no root tool's `su` is needed and any root shell enters any user. No runit.
 - The door reads nothing a user can write before it drops to the entering user. A value in `etc/environment` that names a folder a user owns hands that user what runs in the sessions that read it, root's among them.
-- `su` is a small root service under dinit, `sud`, our own C program, static against bionic: the client `usr/bin/su` connects to the abstract socket `@<root>/run/su`, checks the server is uid 0, and the service knows its caller by `SO_PEERCRED` and `SO_PEERSEC`, reads `etc/sud.conf`, and starts the door as the target user, on a new pty with a terminal, with the caller's fds handed over without one. Root's `su` is the door itself. Never through ssh.
-- su's policy ships as `:wheel *`, with `wheel` empty until someone opts in, so nobody but root switches until the owner says so.
-- `sud` is started at every boot by default, being the base's own `su`.
-- The only programs of andrux's own design are the replacers Android forces: `su`, `sud` and `enter`; `initrc` starts the system.
+- `sud` is setuid as a service (12-16 04:41:45): a small root service under dinit starts the stock setuid programs, busybox's `su` and `passwd` in the minimal preset, util-linux `su`, OpenDoas and shadow's `passwd`, `chsh`, `chfn`, `gpasswd` and `newgrp` in the recommended one, as the kernel would start a setuid file: real uid the caller, effective and saved uid 0. Small stand-ins in `usr/bin`, part of bionicbox, ask it; none of the programs' logic is ours. Never through ssh. A setuid file can't serve: Samsung's DEFEX kills an app or adb's shell that one makes root (measured on the a53).
+- sud's start is by ptrace (12-16 05:26:35): the program is exec'd as full root, held at its exec stop before the loader or its first instruction, and the caller's groups, gids and uid are set inside it as syscalls, then it is let go; it works for static and dynamic programs alike, busybox's `su` and `passwd` included, with nothing in the programs. Measured on the a53, aarch64 and armv7, and on x86_64: they live with real uid the caller and effective 0, no DEFEX line, and stock passwd behaves as setuid, its own password only. A start that drops the ids after an exec under /data is killed by DEFEX's Safeplace; a preloaded library does it too, but leaves static programs out. The kernel sets no `AT_SECURE` for such a start, so the loader honours `LD_*`: sud hands every program a clean environment itself. On 32-bit ARM a Thumb pc carries bit 0, and sud checks at each entry stop that the stop is its own call.
+- The only programs of andrux's own design are what Android forces: `sud` and its stand-ins, `enter` and `initrc`; `su`, `doas` and the users' tools are stock (12-16).
 
 ### SELinux
 
 - andrux's processes run in domains of its own, Fedora's shape: sessions in `unconfined`, dinit and its services in `unconfined_service`, both allowing everything, a service confined later only for a reason; files keep Android's types.
 - The policy is loaded by a small static loader of our own through `/sys/fs/selinux/load`, the only path: no root solution's tool is read or required.
+- Labels are applied by busybox's own `setfiles`, `CONFIG_SELINUX` and `CONFIG_SETFILES`, no patch, from a `file_contexts` file; owners and modes go into `filesystem` and `tmpfiles.d` (12-15 03:28).
+- sud's own domain, once confined, needs `process ptrace` on what it starts, and on the new domain when the exec transitions (inferred from SELinux's exec rules, not measured).
 
 ### Services and the base
 
 - Services run under dinit, by its own names: [services](services.md).
-- The base is one package, `base`, as on Arch: dinit, busybox, the entries, `sud`, the layout's tools and `filesystem`; base programs stand without the packages' libraries, static, so a package upgrade can never break the way in.
-- OpenSSH is out of the base, a package like any other: its sshd stock, started by `dinitctl start sshd` when its owner enables it; Android's variables reach its logins through a drop-in in `etc/ssh/sshd_config.d/` that `initrc` writes at boot, since Linux fills a login's environment through PAM, which Android lacks.
+- The base is one package, `base`: dinit, busybox, bionicbox, the layout's tools and `filesystem`; base programs stand without the packages' libraries, static, so a package upgrade can never break the way in.
+- OpenSSH is out of the base, a package like any other: its sshd stock, started by `dinitctl start sshd` when its owner enables it; Android's variables reach its logins through a drop-in in `etc/ssh/sshd_config.d/` that `initrc` writes at boot, since without PAM nothing else fills a login's environment; the recommended preset builds it with PAM. A non-PAM sshd refuses key login to any user whose `etc/shadow` field starts with `!`, and lets `*` in (measured, Arch's OpenSSH 10.6p2).
 - What Android forces is fixed once, below the packages, never patched in each package.
 
 ### Packages
 
 - Every program is built against Android's own C library, bionic; musl only for a program that exists for nothing else. The users' library `libbionic-passwd` answers user and group lookups from `etc/passwd`, `etc/group` and Android's own data, and shadow's own functions, `getspnam` and the rest, from `etc/shadow`, and hands every other name and number to bionic, so a stock program finds andrux's users as on Linux.
-- Password hashing is libxcrypt's, as on Arch, yescrypt by default, ported as Arch builds it.
-- The packages are PKGBUILDs we host, converted from Termux's recipes and checked, since a conversion on each phone would pay only if it never failed; pacman is the manager. A Termux patch is kept only where Android forces it: the six `TERMUX_USB_FD` patches of libusb, adb and fastboot, which hand a USB device over from the Termux:API app, are gone.
+- Password hashing in the recommended preset is libxcrypt's, yescrypt by default, ported as Arch builds it; the minimal preset's is busybox's own.
+- The packages are PKGBUILDs we host, converted from Termux's recipes and checked, since a conversion on each phone would pay only if it never failed; pacman is the manager until apk's measurement decides, below. A Termux patch is kept only where Android forces it: the six `TERMUX_USB_FD` patches of libusb, adb and fastboot, which hand a USB device over from the Termux:API app, are gone.
 - Two repositories by pacman, one of sources and one of built packages, with the same package names, so anyone can switch between fast and flexible, as the AUR beside Chaotic-AUR.
 - The repository of the core packages is `core`, as Arch's; `extra` later.
 - Static libraries are dropped from packages, as Arch's `!staticlibs`; a package opts in to ship its own.
@@ -86,8 +93,7 @@ Every decision so far, and what is still open; started 2026-11-26, rewritten 202
 
 ## 2. Open
 
-- **The label tool:** the layout table splits into Linux's own, decided: owners and modes into `filesystem` and `tmpfiles.d`, labels into a `file_contexts` file; which tool applies the labels, busybox built with SELinux and its own `setfiles`, or a small script of ours, is open; until then the table and `base-layout` stay.
-- **su without a service:** whether a universal way to switch users without a running service exists, for fewer moving parts and nothing that can be killed; until then `sud` stays.
-- **`__TERMUX__`:** whether programs keep Termux's build macro.
+- **apk over pacman:** his question of 12-16 06:22:51, and at 06:33:10, "this is now the most obvious yes, this isn't arch, it doesn't has to be arch"; measured before it's settled: apk built against bionic, its build system beside makepkg; the one rebuild waits on it.
+- **Taking a user in the minimal preset:** busybox has no `chsh` or `usermod`, and its `passwd` and `chpasswd` rewrite only an existing line: for a user the users' library answers and no file lists, they report success and write nothing, and `adduser` refuses the name as in use (measured on the a53, 12-16). How a taken user's lines come to be in the minimal preset is open. Key-only login is `*`, written by `chpasswd -e`; `passwd -u` on a bare `!` leaves an empty field, no password, and busybox's su then asks for none.
+- **sud's policy file:** which programs sud starts as setuid, the list a setuid bit would be, and where it lives.
 - Where Android's own variables are read on a phone: init's own environment holds few of them, and which process's holds them all is to be measured.
-- The number range for andrux's own users, once Android's reserved ranges are read from his phones' `passwd` and `group`.
