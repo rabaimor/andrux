@@ -14,8 +14,8 @@ Every decision so far, and what is still open; started 2026-11-26, rewritten 202
 - Alpine is the reference (12-16 06:22:51; Arch until then): a minimal base, stock upstream, stock config, everything heavier a package one adds, installed but not started until its owner enables it. A question is answered from Alpine, then from other distributions, never by designing an andrux version.
 - Minimal and self-contained: the base stands on dinit and busybox, both static, and nothing else; no ssh, no network, no library, no environment variable required.
 - Any root, in any state, gets a complete system: early boot, an exploit's bare shell, recovery, or su in a booted phone; nothing assumes its caller, and no root solution is required.
-- The footprint: `/data/andrux` and nothing else on storage, plus what lives in memory and what `initrc` makes again at each boot. No system file is edited and nothing is overlaid.
-- The project's name stays out of the core: no `andrux` in a non-optional internal, the name only on optional tools, the installer and the release, which are the distribution's own as `archinstall` is Arch's. `/data/andrux` is only the default root.
+- The footprint: `/data/sysroot` and nothing else on storage, plus what lives in memory and what `initrc` makes again at each boot. No system file is edited and nothing is overlaid.
+- The project's name stays out of the core: no `andrux` in a non-optional internal, the name only on optional tools, never in a path.
 - Our own core, `enter`, `initrc`, `sud` and the stand-ins, is one static multi-call program, bionicbox, in a memory-safe language that compiles to a static binary: Rust, measured linking fully static against bionic on aarch64, armv7 and x86_64 and running on the a53, about 400 to 630 KB stripped (12-16 04:50); assembly is weighed only if no such language can do it (12-16 04:41:53). It adds no extra rebuild of the packages.
 - `__TERMUX__` stays defined, final (12-15 01:44:14, confirmed 12-16 05:08:29): taking it away breaks upstream code that reads it as bionic outside an app, for no gain.
 - Every opinionated choice is one value, changeable in one place.
@@ -24,7 +24,7 @@ Every decision so far, and what is still open; started 2026-11-26, rewritten 202
 
 ### The tree
 
-- The root is `/data/andrux`, `default.layout`'s `ROOT`; another layout builds another tree. A link `/andrux` at the top is a documented option for phones whose system partition is writable.
+- The root is `/data/sysroot`, `default.layout`'s `ROOT` (12-16 07:34, his word; `/data/andrux` until then); another layout builds another tree. The project's name is in no path.
 - Renaming has three tiers: run-time values change any time; where the tree lives is free, since the build scripts hold no path and every binary is compiled with its own system's layout; the variable names change only by a fork and a full rebuild.
 - No hardcoded path in any build script or installer list: `lines.py` reads `ROOT` from the layout file as the recipes do, and `test/layout-guard.sh` builds the base, the seed and the installer for another root and fails on any path of the default left in them; the release step runs it.
 - The layout is Linux's own, merged as Arch's: `bin`, `sbin` and `lib` are links into `usr`, and `usr/sbin` is a link to `bin`, one folder for every program; root's home `root`, an empty `usr/local/` for what someone builds by hand.

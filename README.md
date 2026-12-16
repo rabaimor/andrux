@@ -5,7 +5,7 @@ Status: early: the installer puts the base on a rooted phone, at your own respon
 
 ## 1. What it is
 
-- andrux lives in `/data/andrux` on a rooted phone, outside any app.
+- andrux lives in `/data/sysroot` on a rooted phone, outside any app.
 - Its programs are built against Android's own C library, bionic, so they run beside Android's own tools and can load what Android loads, the phone's GPU drivers among it.
 - Android's tools stay first-class commands: `input`, `screencap`, `wm`, `settings`, `am`.
 - One system holds root, system, shell, every other Android user and users of your own, each with a home, entered from any root shell by `su` or the door; `su` from one user to another comes once OpenSSH is in the release.
@@ -42,7 +42,7 @@ Then, in any root shell on the phone, each step shown and run on your Enter:
 sh /data/local/tmp/andrux-release/install --walk
 ```
 
-- It makes `/data/andrux` and nothing else, and reads before its first write that it runs as root in Android's own view of the mounts.
+- It makes `/data/sysroot` and nothing else, and reads before its first write that it runs as root in Android's own view of the mounts.
 - A step that shows anything else than it must stops it, and it offers to take back every step done.
 - `sh /data/local/tmp/andrux-release/install --undo` takes away whatever a run of it left, once a read shows nothing else is there.
 - Its sources and how it is made: [installer](installer/README.md).
@@ -50,7 +50,7 @@ sh /data/local/tmp/andrux-release/install --walk
 ## 5. Documents
 
 - [Direction](docs/direction.md): every decision so far, and what is open.
-- [Layout](docs/layout.md): the tree under `/data/andrux`.
+- [Layout](docs/layout.md): the tree under `/data/sysroot`.
 - [Users](docs/users.md): which user to choose: every Android user, andrux's homes, and the default, `bin`.
 - [su](docs/su.md): why `su` is andrux's own.
 - [Configuration](docs/config.md): every value andrux reads, and a user's shell.

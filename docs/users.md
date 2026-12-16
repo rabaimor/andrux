@@ -53,8 +53,8 @@ Each claim says how it is known: **read** in source code, **measured** on a devi
 
 - andrux keeps Android's users as they are and gives each what Linux expects of a user: a home, a shell, and one name that every tool agrees on.
 - Every Android user gets a working home on its first `su`, never ahead of time: the first `su nobody` makes `home/nobody` from `etc/skel`, so a phone holds homes only for the users someone has used.
-- A user goes by its Android name everywhere: `whoami` prints it, `ls -l` shows its files as its own, its home is `home/<name>` under `/data/andrux`, and `ssh <name>@<phone>` reaches it.
-- `root` is the one exception: its home is `/data/andrux/root`, beside `home/`, as on Linux: [layout](layout.md).
+- A user goes by its Android name everywhere: `whoami` prints it, `ls -l` shows its files as its own, its home is `home/<name>` under `/data/sysroot`, and `ssh <name>@<phone>` reaches it.
+- `root` is the one exception: its home is `/data/sysroot/root`, beside `home/`, as on Linux: [layout](layout.md).
 - An alias for a user, and another user as someone's default, are always opt-in.
 - shadow's own `useradd`, stock, makes a user of a free number, its lines in `etc/passwd` and `etc/group`, which the door, `su` and ssh read; a user no line lists, an app's among them, is answered by the users' library from Android's own ids, written nowhere, and the door makes only its home; its shell field stays empty unless one is given, so the user follows the system's default shell: [configuration](config.md).
 - A name only andrux's table holds shows in andrux's tools alone: Android's own, such as `ls -l` and `ps` in `/system/bin`, print the bare number, **inferred** from bionic's lookup in section 1.
@@ -64,7 +64,7 @@ Each claim says how it is known: **read** in source code, **measured** on a devi
 ## 3. The default, bin
 
 - andrux logs everyone in as `bin`, uid 2, by default, on every install.
-- Logged in as it, `whoami` prints `bin`, files show as owned by `bin`, the home is `home/bin` under `/data/andrux`, and `ssh <phone>` lands as `ssh bin@<phone>`.
+- Logged in as it, `whoami` prints `bin`, files show as owned by `bin`, the home is `home/bin` under `/data/sysroot`, and `ssh <phone>` lands as `ssh bin@<phone>`.
 - It is one of AOSP's own users, so bionic names it from its built-in table: Android's own tools and Termux's packages print `bin`, and no maker's file can rename it, **read** in `getpwuid_internal`.
 - It is named from Android 9 on and a bare number before, so on a phone older than Android 9 this default has no name, **read** in the header at `android-8.0.0_r1` and `android-9.0.0_r1`; both phones answer `uid=2(bin)`, **measured**.
 - AOSP keeps it, with `daemon` and `sys`, "for tests like LTP and should only be used for testing", **read** in the header; LTP is the Linux Test Project, which checks the kernel and expects the classic accounts to exist.

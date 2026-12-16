@@ -1,11 +1,11 @@
 # Layout
 
-The tree under `/data/andrux`; started 2026-11-26, merged into `usr` on 2026-11-27; `etc` and `tmp` brought in line with Alpine's way, 2026-12-16.
+The tree under `/data/sysroot`; started 2026-11-26, merged into `usr` on 2026-11-27; `etc` and `tmp` brought in line with Alpine's way, 2026-12-16.
 
 ## 1. The tree
 
 ```text
-/data/andrux/
+/data/sysroot/
   bin -> usr/bin    sbin -> usr/bin    lib -> usr/lib     three links
   usr/bin/    every program, the door and the boot entry among them
   usr/sbin -> bin   a link, so a path through sbin still works

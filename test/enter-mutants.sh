@@ -111,6 +111,8 @@ row "fstab's options added for tmp" 44 's/^\t\[ "\$p" != tmp \] || \[ "\$ft" = d
 row "fstab's options checked" 44 '/etc\/fstab.s options for \$R\/tmp, /d' usr/bin/initrc
 row "run/user at a new boot" 18 's/^if \[ "\$newboot" = 1 \] || \[ ! -d "\$R\/run\/user" \]; then$/if false; then/' usr/bin/initrc
 row "sshd's environment written" 18 "s/^\tsshenv ''\$/\t:/" usr/bin/initrc
+row "sys as AOSP's table where Android names no 3" 0 '/^\t\tif \[ "\$un" = sys \] && \[ -z "\$uu\$ug\$ugn" \]; then/d' usr/bin/base-layout layout-rig
+row "sys the default user" 5 's/^\tD=sys$/\tD=bin/'
 /usr/bin/rm -rf "$M" "$M.out"
 [ "$bad" = 0 ] && echo "enter-mutants: every mutant caught, under $SH_FORM" || echo "enter-mutants: a mutant went through, under $SH_FORM"
 [ "$bad" = 0 ]

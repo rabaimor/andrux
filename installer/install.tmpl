@@ -132,18 +132,18 @@ fails a file of the base's packages is missing: the one it named
 @tablepass
 do    cat {ROOT}/etc/passwd
 show  root:x:0:0::{ROOT}/root:
-show  bin:x:2:2::{ROOT}/home/bin:
+show  sys:x:3:3::{ROOT}/home/sys:
 show  system:x:1000:1000::{ROOT}/home/system:
 show  shell:x:2000:2000::{ROOT}/home/shell:
 show  alpm:x:9990:3003::/:
-fails Android's own names and numbers for root, bin, system and shell are not AOSP's on this phone, or pacman's user alpm is not as its package adds it
+fails Android's own names and numbers for root, sys, system and shell are not AOSP's on this phone, or pacman's user alpm is not as its package adds it
 do    cat {ROOT}/etc/group
 show  root:x:0:
-show  bin:x:2:
+show  sys:x:3:
 show  system:x:1000:
 show  shell:x:2000:
-show  inet:x:3003:bin,system,shell
-fails Android's own groups for root, bin, system, shell and inet are not AOSP's on this phone
+show  inet:x:3003:sys,system,shell
+fails Android's own groups for root, sys, system, shell and inet are not AOSP's on this phone
 do    {ROOT}/usr/bin/ssh-keygen -A > /dev/null
 undo  rm -f {ROOT}/etc/ssh/sshd_config.d/50-android-environ.conf
 undo  rm -f {ROOT}/etc/ssh/ssh_host_rsa_key
@@ -169,12 +169,12 @@ do    {ROOT}/usr/bin/enter root -c 'id -u'
 show  0
 fails the door could not enter root's own session
 do    {ROOT}/usr/bin/enter -c 'id -u'
-undo  [ ! -d {ROOT}/home/bin ] || rmdir {ROOT}/home/bin
-show  2
-fails the door could not enter a session of the default user, bin
+undo  [ ! -d {ROOT}/home/sys ] || rmdir {ROOT}/home/sys
+show  3
+fails the door could not enter a session of the default user, sys
 partial
-do    stat -c '%a %u %g %C %F %n' {ROOT}/home/bin
-show  700 2 2 u:object_r:media_rw_data_file:s0 directory {ROOT}/home/bin
+do    stat -c '%a %u %g %C %F %n' {ROOT}/home/sys
+show  2755 3 3 u:object_r:media_rw_data_file:s0 directory {ROOT}/home/sys
 fails the default user's home, made by the door at its first entry, is not as the table's line home/* has it
 
 == 4. The base read back

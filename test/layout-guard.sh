@@ -4,7 +4,7 @@
 # binaries carry their system's paths compiled in". The base is built for a
 # second layout, ROOT=/data/other, and every file that comes out, each
 # package's names and contents and the installer made from them, must hold no
-# /data/andrux; every recipe and build script, the base's and the seed's,
+# /data/sysroot; every recipe and build script, the base's and the seed's,
 # must not write it either: the build entry points by name, never the
 # packages line's one-off run scripts. The release ships only once this passes.
 #

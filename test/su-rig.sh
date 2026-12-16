@@ -55,7 +55,7 @@ fresh() {
 	/usr/bin/cp -R "$TREE" "$RIG/root"
 	local f
 	for f in usr/bin/su usr/lib/base/users.sh; do
-		/usr/bin/sed -i -e "s|^#!/data/andrux/usr/bin/busybox sh|#!$RIG/root/usr/bin/busybox sh|" -e "s|/system/bin|$RIG/bin|g" -e "s|/proc/|$RIG/proc/|g" "$RIG/root/$f"
+		/usr/bin/sed -i -e "s|^#!/data/sysroot/usr/bin/busybox sh|#!$RIG/root/usr/bin/busybox sh|" -e "s|/system/bin|$RIG/bin|g" -e "s|/proc/|$RIG/proc/|g" "$RIG/root/$f"
 	done
 	R=$RIG/root
 	BBX=$R/usr/bin/busybox

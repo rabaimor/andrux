@@ -21,7 +21,7 @@ else
 	[ "$(id -u)" -eq 0 ] && PS1="${PS1}# " || PS1="${PS1}\$ "
 fi
 
-for script in /data/andrux/etc/profile.d/*.sh ; do
+for script in /data/sysroot/etc/profile.d/*.sh ; do
 	if [ -r "$script" ] ; then
 		. "$script"
 	fi

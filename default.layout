@@ -3,7 +3,7 @@
 # carry /usr and /etc. A system with another root or other folders gets its
 # own layout file and builds again; nothing finds its paths at run time.
 # ROOT is a full path; every other folder is under ROOT; OWNER is a number.
-ROOT=/data/andrux
+ROOT=/data/sysroot
 # OWNER: who owns the base, its folders and its programs, a number. Root, 0,
 # by default, so nothing a user can write is run by root; another number
 # makes the base that user's to change, the door among it, and so hands that

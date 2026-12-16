@@ -1,4 +1,4 @@
-#!/data/andrux/usr/bin/busybox sh
+#!/data/sysroot/usr/bin/busybox sh
 # enter: the door, the one way into this system for every user.
 #
 #   enter                      a login as the default user
@@ -70,7 +70,8 @@
 # What the door reads beside, its own keys, each for what Android makes
 # needed:
 #   etc/enter.conf        KEY VALUE... a line:
-#                           user NAME     the default user; bin without it
+#                           user NAME     the default user; sys, uid 3,
+#                                         without it
 #                           shell PATH    the shell of a user whose line of
 #                                         etc/passwd names none, as Android's
 #                                         users have no lines; usr/bin/sh,
@@ -247,7 +248,7 @@ usage() {
 	say "usage: $self [--verbose | --guide] [--shell SHELL] [USER] [-c COMMAND ...]"
 	say ""
 	say "  (nothing)   a login as the default user, the one $C's user line"
-	say "              names, bin without it"
+	say "              names, sys without it"
 	say "  USER        a login as USER: a name of $R/etc/passwd, a name Android"
 	say "              knows, or a number"
 	say "  -c COMMAND ...  every word after it is one command, run by that user's"
@@ -367,11 +368,11 @@ view_ok() {
 resolve() {
 	[ -r "$L/users.sh" ] || die "$L/users.sh is not there: the users can't be read; nothing was done"
 	. "$L/users.sh"
-	D=bin
+	D=sys
 	if key "$C" user; then D=$val; fi
 	case $D in ''|.*|-*|[0-9]*|*[!A-Za-z0-9._-]*)
-		say "[!] the default user's name in $C, '$D', is no plain name: bin goes in its place"
-		D=bin ;;
+		say "[!] the default user's name in $C, '$D', is no plain name: sys goes in its place"
+		D=sys ;;
 	esac
 	[ -n "$user" ] || user=$D
 	case $user in ''|.*|-*|*[!A-Za-z0-9._-]*) die "'$user' is no plain name or number of a user; nothing was done" ;; esac

@@ -25,8 +25,10 @@
 #   base-layout group  [--root DIR]
 #       a users' file as a new system starts it, from Android's own ids,
 #       read now: root, the default user, enter.conf's user line
-#       under the root, bin without it, then system and shell, each with its
-#       own group, and inet's line naming each but root. Printed whole, or
+#       under the root, sys without it, then system and shell, each with its
+#       own group, and inet's line naming each but root. sys is AOSP's
+#       AID_SYS, 3, which bionic names from Android 14 on: before it, its
+#       line is written as AOSP's table has it, 3 and the group sys. Printed whole, or
 #       nothing when Android can't give one of them. The two lines of
 #       `lines` for the file run it on the phone, so the ids are that
 #       phone's, and write the file only when it is missing: it is the
@@ -241,7 +243,7 @@ users_file() {
 		done < "$ROOT/etc/enter.conf"
 	fi
 	D=${D%"$CR"}
-	case $D in ''|.*|-*|[0-9]*|*[!A-Za-z0-9._-]*) D=bin ;; esac
+	case $D in ''|.*|-*|[0-9]*|*[!A-Za-z0-9._-]*) D=sys ;; esac
 	ufp=
 	ufg=
 	ufgs=" "
@@ -252,6 +254,8 @@ users_file() {
 		uu=$(id -u "$un" 2>/dev/null) || uu=
 		ug=$(id -g "$un" 2>/dev/null) || ug=
 		ugn=$(id -gn "$un" 2>/dev/null) || ugn=
+		# AOSP's AID_SYS, which bionic names only from Android 14 on
+		if [ "$un" = sys ] && [ -z "$uu$ug$ugn" ]; then uu=3; ug=3; ugn=sys; fi
 		case $uu$ug in ''|*[!0-9]*) die "Android gives no number for '$un': nothing printed" ;; esac
 		[ -n "$uu" ] && [ -n "$ug" ] || die "Android gives no number for '$un': nothing printed"
 		case $ugn in ''|.*|-*|*[!A-Za-z0-9._-]*) die "Android gives no plain name for the group of '$un': nothing printed" ;; esac

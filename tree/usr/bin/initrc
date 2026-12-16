@@ -1,4 +1,4 @@
-#!/data/andrux/usr/bin/busybox sh
+#!/data/sysroot/usr/bin/busybox sh
 # initrc: dinit, the service manager, started from anything that runs as
 # root: init's own process or a line of an init script, an exploit's payload,
 # a root tool's su in a fully booted phone. It assumes nothing of its caller:

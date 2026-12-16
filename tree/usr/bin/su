@@ -1,4 +1,4 @@
-#!/data/andrux/usr/bin/busybox sh
+#!/data/sysroot/usr/bin/busybox sh
 # su: another user's shell, or one command as that user, as on Linux.
 #
 #   su [-] [USER] [-c COMMAND ...]
