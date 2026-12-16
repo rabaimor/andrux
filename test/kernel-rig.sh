@@ -245,9 +245,12 @@ else
 	echo nope | as2000 "$R/usr/bin/su" sys -c id > "$S/o" 2>&1; rc=$?
 	check "16 2000: su sys with a wrong password: refused by su" eval 'has "incorrect password" && hasnt "uid=3" && [ $rc = 1 ]'
 	old=$(grep '^sys:' "$R/etc/shadow")
-	printf 'syspw\nnewpw1\nnewpw1\n' | setpriv --reuid 3 --regid 3 --groups 3003 "$R/usr/bin/passwd" > "$S/o" 2>&1; rc=$?
+	# a new password busybox's weak check takes (PASSWD_WEAK_CHECK, on as
+	# Alpine's config has it): newpw1 is refused as too weak
+	newpw=Ng7-qL2v-Xw9
+	printf 'syspw\n%s\n%s\n' "$newpw" "$newpw" | setpriv --reuid 3 --regid 3 --groups 3003 "$R/usr/bin/passwd" > "$S/o" 2>&1; rc=$?
 	check "17 sys: passwd changes its own, shadow stays root's 600" eval '[ $rc = 0 ] && [ "$(grep "^sys:" "$R/etc/shadow")" != "$old" ] && [ "$(stat -c %u:%a "$R/etc/shadow")" = 0:600 ]'
-	echo newpw1 | as2000 "$R/usr/bin/su" sys -c id > "$S/o" 2>&1; rc=$?
+	echo "$newpw" | as2000 "$R/usr/bin/su" sys -c id > "$S/o" 2>&1; rc=$?
 	check "17 the new password lets 2000 in as sys" has "uid=3(sys)"
 	oldr=$(grep '^root:' "$R/etc/shadow")
 	printf 'x\ny\ny\n' | setpriv --reuid 3 --regid 3 --groups 3003 "$R/usr/bin/passwd" root > "$S/o" 2>&1; rc=$?
