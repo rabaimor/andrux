@@ -25,8 +25,8 @@ The tree under `/data/sysroot`; started 2026-11-26, merged into `usr` on 2026-11
             once a boot; in RAM when a line of etc/fstab names it a tmpfs
   root/     root's home
   home/     every other user's home, made on its first entry
-  sysroot/  the tree of an optional overlay of the system partition; not the
-            base's, and nothing makes it yet
+  system/   the tree of an optional overlay of Android's system partition,
+            named after it; not the base's, and nothing makes it yet
 ```
 
 ## 2. Why each part is where it is
@@ -42,7 +42,7 @@ The tree under `/data/sysroot`; started 2026-11-26, merged into `usr` on 2026-11
 ## 3. One table for every path
 
 - Every path of the base stands in one table with its kind, owner, group, mode and label: `tree/usr/lib/base/layout`.
-- `sysroot/` is no path of the base: no line of the table names it and nothing of andrux makes it, so it will keep the owner of whoever makes it.
+- `system/` is no path of the base: no line of the table names it and nothing of andrux makes it, so it will keep the owner of whoever makes it.
 - What makes a path sets each of the four by a line of its own and reads it back against the table. Nothing is left to a default: on one phone a root shell made a new folder 700 and on another 755, a new file takes its folder's label, and a renamed one keeps its own, each measured.
 - `usr/bin/base-layout` puts the table to work: `lines` prints every line that makes a tree as the table has it, `undo` the lines that take it away again, `read` the lines that read one back, `expect` what those must print, and `check` reads a tree back itself and names each difference. None of its words writes.
 - `etc/passwd` and `etc/group` are written, not shipped: the installer's two lines for each run `base-layout passwd` or `group` on the phone, so the ids are that phone's own, and put the file in place only when none is there; from then on it is the system's, as on Linux. The door writes neither: a user no line lists, an app's among them, is answered by the users' library from Android's own ids, its home `home/<name>`, and the door makes only that home, at its first entry. A user is taken by root writing its two lines, `etc/passwd`'s and `etc/shadow`'s, in the minimal preset, as on Alpine; by shadow's own `useradd` in the recommended one.
