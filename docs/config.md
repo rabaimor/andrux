@@ -1,39 +1,55 @@
 # Configuration
 
-Every value andrux reads, where it lives and what holds without it; started 2026-12-13.
+Every value andrux reads, where it lives and what holds without it; started 2026-12-13, rewritten 2026-12-16 for Alpine's way, decided that night.
 
 ## 1. How a value is kept
 
-- Every value is in Linux's own file and format, read as Linux's own programs read it; rewritten 2026-12-15, his yes to the sweep's section 2.
-- The door's own keys, those only Android makes needed, are in one file of its own, `etc/enter.conf`, as `doas.conf` and `login.defs` are each one program's.
+- Every value is in Linux's own file and format, read as Linux's own programs read it, Alpine the reference: a login's variables and umask are its shell's own files, `etc/profile` and `etc/profile.d`, not PAM's, systemd's or shadow's, which Alpine's base has none of.
+- The door's own keys, those only Android makes needed, are in one file of its own, `etc/enter.conf`.
 - A missing file or key means the default below, so every default is visible here.
 - Each file is edited as on Linux, by root; a file root writes in `etc` takes `etc`'s label.
 
-## 2. The values
+## 2. What the door hands every session
+
+Built whole by root at each entry, by `usr/lib/base/environ.sh`, and the same for dinit and its services, which `initrc` starts:
+
+| Name | Value |
+|---|---|
+| Android's own variables | each by its name from AOSP's list and `etc/enter.conf`'s `android` lines, read from Android at each entry |
+| `PATH` | the tree's `usr/local/bin` and `usr/bin`, the same for every user, then Android's own `PATH`, which Android's tools need |
+| `TMPDIR` | the tree's `tmp`, since Android has no `/tmp` |
+| `LANG` | `C.UTF-8`, bionic's one UTF-8 locale |
+| `XDG_RUNTIME_DIR` | `run/user/<uid>`, the user's own, 0700, made by the door before the drop and by `initrc` at a new boot |
+| `HOME`, `USER`, `LOGNAME`, `SHELL` | the user's |
+| the caller's terminal and ssh session | `TERM`, `COLORTERM`, `SSH_TTY`, `SSH_CONNECTION`, `SSH_CLIENT`, and `etc/enter.conf`'s `pass` names |
+
+- The umask is `022`, Linux's own, for every session and for dinit.
+- A new home is made `2755`, as busybox's `adduser` makes one on Alpine; root's `0700`.
+
+## 3. The files
 
 | File | What it sets | Without it |
 |---|---|---|
-| `etc/environment` | every session's variables, `NAME=value` a line, as `pam_env` reads it: `#` and blank lines passed over, a leading `export` and one pair of quotes round the value taken off, nothing expanded | none beyond the door's own |
-| `~/.config/environment.d/*.conf` | a user's own variables, the same form, each file in its name's order, a later value winning, as systemd's `environment.d`; nothing expanded | none |
-| `etc/login.defs`, `UMASK` | every session's umask, and dinit's | `022` |
-| `etc/login.defs`, `HOME_MODE` | a new home's mode, as `useradd -m` gives it; root's stays `0700` | `0700`, as Arch's `login.defs` |
-| `etc/login.defs`, `ENV_PATH` and `ENV_SUPATH` | `PATH=a:b`, the system's folders for `PATH`, `ENV_SUPATH` for `root`, `system` and `shell`; Android's own `PATH` always after them, which Android's tools need | `usr/bin`, for every user |
-| `etc/security/limits.conf`, `nproc` lines | `<who> <soft, hard or -> nproc <n>`, the ceiling on a user's processes, as `pam_limits` reads it: a user's line over a group's, `@group`, over `*`'s; `root`, `system` and `shell` take none, since their numbers hold Android's own processes | no limit |
+| `etc/profile` | a login shell's `PAGER`, umask and prompt, then every `etc/profile.d/*.sh`: Alpine's own file, its `PATH` line left out, since a fixed one would drop Android's | nothing beyond the door's |
+| `etc/profile.d/20locale.sh` | Alpine's: `CHARSET`, `LANG` and `LC_COLLATE`, each kept when already set | the door's `LANG` |
+| `~/.profile` | a user's own login variables, read by the shell after `etc/profile` | none |
+| `etc/fstab`, a line for the tree's `tmp` of type `tmpfs` | `tmp` in RAM, mounted by `initrc` at boot with the line's options after the table's mode, Linux's own way to opt in | `tmp` on storage, as Alpine's `/tmp`, emptied once a boot by its tmpfiles rule |
 | `etc/enter.conf`, `user` | the default user, the one `enter` alone enters | `bin` |
-| `etc/enter.conf`, `shell` | the shell of a user whose `etc/passwd` line names none, as Android's own users have no lines | Android's own, `/system/bin/sh` |
+| `etc/enter.conf`, `shell` | the shell of a user whose `etc/passwd` line names none, as Android's own users have no lines | busybox's `sh`, `usr/bin/sh` |
 | `etc/enter.conf`, `android` | names of Android's own variables handed to every session beside AOSP's | AOSP's list alone |
-| `etc/enter.conf`, `pass` | names of variables handed on from the caller, beside `TERM`, `COLORTERM`, `SSH_TTY`, `SSH_CONNECTION` and `SSH_CLIENT` | those five alone |
+| `etc/enter.conf`, `pass` | names of variables handed on from the caller, beside the five above | those five alone |
 
-## 3. A user's shell
+- A command, `enter -c` or a service's, reads no profile, as on Linux: only what the door hands.
+- busybox's `sh` reads `/etc/profile` by a path compiled in, which its recipe must point at the tree's `etc/profile`; until it does, a login of busybox's `sh` reads none.
+
+## 4. A user's shell
 
 The door takes the first of these that names one, as Linux takes a user's shell from its line of `/etc/passwd`:
 
-1. `--shell SHELL`, or `su -s SHELL`: this entry alone.
-2. The last field of the user's line in `etc/passwd`: a user changes it with `chsh`, as on Linux.
+1. `--shell SHELL`, this entry alone.
+2. The last field of the user's line in `etc/passwd`.
 3. `etc/enter.conf`'s `shell`: the system's default, for every user whose line names none.
-4. `/system/bin/sh`.
+4. busybox's `sh`, `usr/bin/sh`, Alpine's `/bin/sh`.
 
-- A shell that is not there or can't be run is replaced by `/system/bin/sh`, said, so a wrong value never locks the way in.
-- The installer and the door write each user's line with an empty shell field, so every user follows the system's default until someone sets one, and a change of the default reaches them all.
-- Every program sees the same shell: andrux's lookup library fills an empty field with the system's default, so sshd starts the shell the door would.
-- `chsh` is shadow's own, stock, run by root: Linux's rewrites `/etc/passwd` by setuid, and `/data` is mounted `nosuid`, so a user's own `chsh` goes through `su -c chsh`. Until shadow's package is in the release, root edits the line.
+- A shell that is not there or can't be run is replaced by Android's own `/system/bin/sh`, said, so a wrong value or a tree without its `sh` never locks the way in.
+- In the minimal preset busybox has no `chsh`: root rewrites the user's line, as Alpine's own answer is, his A of 2026-12-16 06:5x. In the recommended preset shadow's `chsh` does it, through sud.

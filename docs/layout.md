@@ -1,6 +1,6 @@
 # Layout
 
-The tree under `/data/andrux`; started 2026-11-26, merged into `usr` on 2026-11-27.
+The tree under `/data/andrux`; started 2026-11-26, merged into `usr` on 2026-11-27; `etc` and `tmp` brought in line with Alpine's way, 2026-12-16.
 
 ## 1. The tree
 
@@ -15,13 +15,14 @@ The tree under `/data/andrux`; started 2026-11-26, merged into `usr` on 2026-11-
   etc/        configuration
   etc/passwd  etc/group   the users and their groups, in Linux's own formats,
                           written at install from Android's own ids
-  etc/environment     every session's variables
-  etc/login.defs      the umask and PATH, shadow's
+  etc/profile  etc/profile.d/   a login's variables and umask, Alpine's own
   etc/enter.conf      the door's own keys
   etc/skel/           the template of a new home
   var/      state, logs, the package database
-  run/      sockets and pid files, a RAM folder mounted by initrc at each boot
-  tmp/      open to every user, sticky, a RAM folder mounted by initrc at each boot
+  run/      sockets and pid files, a RAM folder mounted by initrc at each boot;
+            run/user/<uid> each user's own, XDG_RUNTIME_DIR
+  tmp/      open to every user, sticky, on storage as Alpine's /tmp, emptied
+            once a boot; in RAM when a line of etc/fstab names it a tmpfs
   root/     root's home
   home/     every other user's home, made on its first entry
   sysroot/  the tree of an optional overlay of the system partition; not the
@@ -44,7 +45,7 @@ The tree under `/data/andrux`; started 2026-11-26, merged into `usr` on 2026-11-
 - `sysroot/` is no path of the base: no line of the table names it and nothing of andrux makes it, so it will keep the owner of whoever makes it.
 - What makes a path sets each of the four by a line of its own and reads it back against the table. Nothing is left to a default: on one phone a root shell made a new folder 700 and on another 755, a new file takes its folder's label, and a renamed one keeps its own, each measured.
 - `usr/bin/base-layout` puts the table to work: `lines` prints every line that makes a tree as the table has it, `undo` the lines that take it away again, `read` the lines that read one back, `expect` what those must print, and `check` reads a tree back itself and names each difference. None of its words writes.
-- `etc/passwd` and `etc/group` are written, not shipped: the installer's two lines for each run `base-layout passwd` or `group` on the phone, so the ids are that phone's own, and put the file in place only when none is there; from then on it is the system's, as on Linux. The door writes neither: a user no line lists, an app's among them, is answered by the users' library from Android's own ids, its home `home/<name>`, and the door makes only that home, at its first entry; shadow's own `useradd` adds a user's lines.
+- `etc/passwd` and `etc/group` are written, not shipped: the installer's two lines for each run `base-layout passwd` or `group` on the phone, so the ids are that phone's own, and put the file in place only when none is there; from then on it is the system's, as on Linux. The door writes neither: a user no line lists, an app's among them, is answered by the users' library from Android's own ids, its home `home/<name>`, and the door makes only that home, at its first entry. A user is taken by root writing its two lines, `etc/passwd`'s and `etc/shadow`'s, in the minimal preset, as on Alpine; by shadow's own `useradd` in the recommended one.
 - Who owns the base is one value in the table, `base`: root by default, so nothing a user can write is run by root. Another number makes the base that user's to change, the door and its parts among it, and so hands that user what root runs at every entry.
 - A folder's label decides what an app may do there: the base's data folders carry the label Android gives shared media, so an app the owner lists can be let in, and its program folders the label of system files, so every app can run a program there and none can write one.
 - A plain restart keeps the labels; a system update that changes Android's rules for `/data` relabels the tree, and andrux's boot then sets them again from the same table.
