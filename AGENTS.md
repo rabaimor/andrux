@@ -20,7 +20,7 @@ Read before touching anything of andrux's. The current direction, short; its rec
 - **Every user is Linux's system account until taken:** nologin and a locked password; taking one is stock chsh and passwd, its home made at first login.
 - **Our own core is written in a memory-safe language that compiles to a static binary,** Rust first; assembly is weighed only if no such language can do it.
 - **The project's name stays out of the core.** No `andrux` in non-optional system internals (the entries are `enter` and `initrc`); the name only on optional tools. `/data/andrux` is only the default root.
-- **What Android forces is fixed once, below the packages,** never patched in each package. The only programs of andrux's own design are the replacers Android forces: su and its service sud, and enter; users are shadow's own tools, stock.
+- **What Android forces is fixed once, below the packages,** never patched in each package. The only programs of andrux's own design are what Android forces: sud and its stand-ins, enter and initrc; su, doas and the users' tools are stock.
 - **No hardcoded paths in build scripts;** built binaries carry their system's paths compiled in, and nothing resolves paths at run time.
 - **One patch on purpose:** busybox's `chpst` group list, until upstream decides. No runit.
 - **Every opinionated choice is one value,** changeable in one place.
