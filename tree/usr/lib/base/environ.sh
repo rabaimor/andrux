@@ -3,7 +3,8 @@
 # solution's reaches a session unless it is named here. Read as root by
 # usr/bin/enter, in init's view before the drop, and by usr/bin/initrc
 # for its root parts, with three words: R, the system's root; U, the
-# entering user's number; BB, the base's busybox, its one tool. Sourced, it adds NAME=VALUE words to the
+# entering user's number, empty for words that hold for every user, as
+# sshd's lines; BB, the base's busybox, its one tool. Sourced, it adds NAME=VALUE words to the
 # positional parameters of the shell that reads it, and leaves ev_names, the
 # names it added beside PATH, ev_path, that PATH, ev_nopath, 1 when
 # Android's own PATH could not be read, and ev_nozygote, 1 when zygote's
@@ -14,15 +15,21 @@
 #     AOSP's init exports, ev_android below, and those of etc/enter.conf's
 #     android lines; a name Android does not set is left out, and so is one
 #     no session may take, ev_ok's, whatever list names it.
-#   PATH: etc/login.defs' ENV_PATH, ENV_SUPATH for root, system and shell,
-#     each PATH=a:b as shadow writes it, a folder that is no plain full path
-#     left out; usr/bin without it, as for every user; then
-#     Android's own PATH, read from Android by name, or Android's default
-#     without it, which Android's own tools need.
-#   TMPDIR: the tree's own tmp, a RAM folder, where Linux's programs would
-#     take /tmp, which Android lacks; measured on the a53 on 2026-12-14,
-#     Claude Code as bin stopped at mkdir /tmp without it. etc/environment
-#     or the user's own environment.d may set another.
+#   PATH: the tree's usr/local/bin and usr/bin, the same for every user, as
+#     Alpine's etc/profile has /usr/local/bin and /usr/bin (sbin and bin are
+#     links into usr/bin here); then Android's own PATH, read from Android by
+#     name, or Android's default without it, which Android's own tools need.
+#     etc/profile sets none, since a fixed line there would drop Android's.
+#   TMPDIR: the tree's own tmp, where Linux's programs would take /tmp, which
+#     Android lacks; measured on the a53 on 2026-12-14, Claude Code as bin
+#     stopped at mkdir /tmp without it. A user's own profile may set another.
+#   LANG: C.UTF-8, bionic's one UTF-8 locale, for every session and service,
+#     the shells that read no profile among them; Alpine's
+#     etc/profile.d/20locale.sh keeps it, ${LANG:-C.UTF-8}, so a profile.d
+#     file or the user's own profile may set another.
+#   XDG_RUNTIME_DIR: run/user/U, the user's own RAM folder, as the XDG base
+#     directory specification asks; made by the door before the drop and by
+#     initrc at a new boot. Left out when U is empty.
 # Android's values are read from zygote's environment, /proc/<pid>/environ,
 # NAME=VALUE records each ended by a zero byte: init starts with PATH and its
 # boot stamps alone, and exports the rest later, so only a process it starts
@@ -148,32 +155,15 @@ if [ -z "$ev_ipath" ]; then
 	ev_ipath=$ev_default
 	ev_nopath=1
 fi
-ev_key=ENV_PATH
-ev_path=$R/usr/bin
-case $U in 0|1000|2000) ev_key=ENV_SUPATH ;; esac
-ev_lp=
-ev_set=
-if [ -r "$R/etc/login.defs" ]; then
-	while read -r ev_k ev_v ev_rest || [ -n "$ev_k" ]; do
-		[ "$ev_k" = "$ev_key" ] || continue
-		ev_lp=${ev_v#PATH=}
-		ev_set=1
-	done < "$R/etc/login.defs"
-fi
-if [ -n "$ev_set" ]; then
-	ev_path=
-	ev_rest=$ev_lp:
-	while [ -n "$ev_rest" ]; do
-		ev_d=${ev_rest%%:*}
-		ev_rest=${ev_rest#*:}
-		case $ev_d in /*) ;; *) continue ;; esac
-		case $ev_d in *[!A-Za-z0-9._/-]*) continue ;; esac
-		ev_path=$ev_path${ev_path:+:}$ev_d
-	done
-fi
-ev_path=$ev_path${ev_path:+:}$ev_ipath
+ev_path=$R/usr/local/bin:$R/usr/bin:$ev_ipath
 set -- "$@" "PATH=$ev_path"
 if [ -d "$R/tmp" ]; then
 	set -- "$@" "TMPDIR=$R/tmp"
 	ev_names="$ev_names${ev_names:+ }TMPDIR"
+fi
+set -- "$@" "LANG=C.UTF-8"
+ev_names="$ev_names${ev_names:+ }LANG"
+if [ -n "$U" ]; then
+	set -- "$@" "XDG_RUNTIME_DIR=$R/run/user/$U"
+	ev_names="$ev_names${ev_names:+ }XDG_RUNTIME_DIR"
 fi

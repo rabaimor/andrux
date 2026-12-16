@@ -36,8 +36,9 @@
 #              config files changed by hand, etc/passwd, etc/group and the ssh
 #              host keys are kept there as copies; then the rest is taken
 #              away. It refuses while anything runs from the tree or is
-#              mounted in it but run and tmp, the RAM folders initrc mounts
-#              at boot, which --undo, with or without --keep, unmounts first.
+#              mounted in it but run, and tmp when etc/fstab puts it in RAM,
+#              the RAM folders initrc mounts at boot, which --undo, with or
+#              without --keep, unmounts first.
 #   --restore  the users' data of a --keep moved back from PATH,
 #              @ROOT@.data without one, each path to its place, the
 #              host keys and the users' lines of etc/passwd and etc/group with
@@ -597,9 +598,9 @@ busy() {
 	done
 	[ -n "$bz" ]
 }
-# run and tmp, the RAM folders initrc mounts at boot, unmounted before the
-# tree is read for its way back, once nothing runs from it: what they hold
-# goes, as at a restart. With --guide, the lines shown alone.
+# run, and tmp when etc/fstab puts it in RAM, the RAM folders initrc mounts
+# at boot, unmounted before the tree is read for its way back, once nothing
+# runs from it: what they hold goes, as at a restart. With --guide, the lines shown alone.
 ramout() {
 	rm_m=
 	for rm_p in "$R/run" "$R/tmp"; do

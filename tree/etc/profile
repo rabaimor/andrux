@@ -1,0 +1,29 @@
+# etc/profile: every login shell's, Alpine's own (alpine-baselayout 3.8.0's
+# profile), read by busybox's sh, bash and other shells started as a login,
+# then etc/profile.d/*.sh. One line of Alpine's left out: PATH, which the door
+# hands every session whole, the tree's folders then Android's own read from
+# Android at each entry, and which a fixed line here would drop. The folder
+# of profile.d is this system's root, written for the default layout.
+
+export PAGER=less
+umask 022
+
+# use nicer PS1 for bash and busybox ash
+if [ -n "$BASH_VERSION" -o "$BB_ASH_VERSION" ]; then
+	PS1='\h:\w\$ '
+# use nicer PS1 for zsh
+elif [ -n "$ZSH_VERSION" ]; then
+	PS1='%m:%~%# '
+# set up fallback default PS1
+else
+	: "${HOSTNAME:=$(hostname)}"
+	PS1='${HOSTNAME%%.*}:$PWD'
+	[ "$(id -u)" -eq 0 ] && PS1="${PS1}# " || PS1="${PS1}\$ "
+fi
+
+for script in /data/andrux/etc/profile.d/*.sh ; do
+	if [ -r "$script" ] ; then
+		. "$script"
+	fi
+done
+unset script

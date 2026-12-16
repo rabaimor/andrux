@@ -39,21 +39,10 @@ row "the caller's environment left behind before any tool runs" 5 's/exec "\$BB"
 row "the door's proof of its own path in init's view" 20 '/^\t\[ "\/proc\/1\/root\$self" -ef "\$self" \] ||$/,+1d'
 row "the boot entry's proof of its own path" 21 '/^\t\[ "\/proc\/1\/root\$self" -ef "\$self" \] || die/d' usr/bin/initrc
 row "the boot entry's refusal of any caller but root" 19 '/^\[ "\$me" = 0 \] || die "as root only/d' usr/bin/initrc
-row "etc/environment read" 5 's|for f in "\$R/etc/environment" "\$HOME|for f in "$HOME|'
-row "environment.d's .conf files alone" 5 's|/\.config/environment\.d"/\*\.conf; do$|/.config/environment.d"/*; do|'
-row "a value's double quotes taken off" 5 '/^\t\t\t\\"\*\\") \[ "\${#val}" -lt 2 \]/d'
-row "a leading export taken off" 5 's/^\t\t\tcase \$ln in .export .\*|.export\t.\*) ln=/\t\t\tcase $ln in xexport*) ln=/'
-row "ENV_SUPATH for root, system and shell" 9 's/^case \$U in 0|1000|2000) ev_key=ENV_SUPATH ;; esac$/case $U in 0|1000|2000) : ;; esac/' usr/lib/base/environ.sh
-row "a user's own limits line over its group's" 15 's/^\t\t\t\t"\$N") rk=3 ;;$/\t\t\t\t"$N") rk=1 ;;/'
-row "a group's limits line for its members alone" 15 's/^\t\t\t\t\t\tcase " \$gl " in \*" \$gi "\*) rk=2 ;; esac$/\t\t\t\t\t\trk=2/'
-row "the umask of login.defs" 15 's/^\tif key "\$R\/etc\/login.defs" UMASK; then$/\tif false; then/'
 row "the default user of enter.conf" 15 's/^\tif key "\$C" user; then D=\$val; fi$/\t:/'
-row "the boot entry's one umask" 18 '/^umask "\$um"$/d' usr/bin/initrc
 row "a new boot only when initrc mounted run" 18 's/^\t\[ "\$p" != run \] || newboot=1$/\t:/' usr/bin/initrc
 row "a RAM folder already mounted left as it is" 43 '/is a RAM folder already: left as it is"$/{n;s/^\t\tcontinue$/\t\t:/;}' usr/bin/initrc
 row "a RAM folder's label from the table" 18 's/ || ! "\$BB" setfattr -n security.selinux -v "\$tl" "\$R\/\$p"; then$/; then/' usr/bin/initrc
-row "sshd's environment for an ordinary user" 18 's/^\tsshenv 2$/\t:/' usr/bin/initrc
-row "sshd's environment for root, system and shell by a Match" 18 '/^\tprintf .%s\\n. "Match User root,system,shell"$/d' usr/bin/initrc
 row "/dev/shm left as it is when mounted" 43 's/^if mounted \/dev\/shm; then$/if false; then/' usr/bin/initrc
 row "a valid machine-id kept" 43 's/^if \[ "\${#mid}" != 32 \]; then$/if true; then/' usr/bin/initrc
 row "a RAM folder unmounted again when its label fails" 43 '/^\t\t"\$BB" umount "\$R\/\$p"$/d' usr/bin/initrc
@@ -89,7 +78,6 @@ S=usr/lib/base/sshd/start
 row "the drop read back" 40 's/^\t\t\[ "\$dropped" = 1 \] || die/\t\t: || die/'
 row "the groups held read back" 40 '/^\t\tfor x in \$hs; do case \$ia in/d'
 row "the ids the drop asked handed on" 40 's| "ENTER_IDS=\$U \$G \$gl" | |'
-row "a home's mode from login.defs' HOME_MODE" 8 's/^\t\tif \[ "\$U" != 0 \] && key "\$R\/etc\/login.defs" HOME_MODE; then$/\t\tif false; then/'
 # layout-rig takes no case: the whole rig runs, 0 standing for it
 row "a users' file written only when missing" 0 's/put "\[ -e \$P \] || \[ -L \$P \] || /put "[ -L $P ] || /' usr/bin/base-layout layout-rig
 row "a users' file never written through a link" 0 's/ || \[ -L \$P \] || / || /' usr/bin/base-layout layout-rig
@@ -106,6 +94,23 @@ row "--dir handed to the user's part" 37 '/^\t\t\[ -z "\$dir" \] || set -- "\$@"
 row "--dir a full path alone" 37 's/case \$dir in \/\*) ;; \*) die/case $dir in *) ;; \/*) die/'
 row "the same folder by device and inode, or home" 37 's/^\t\telif \[ "\$("\$BB" stat -c %d:%i \. 2>\/dev\/null)" != "\$dirid" \]; then$/\t\telif false; then/'
 row "--dir's folder read in the caller's view" 37 's/^\tdirid=\$("\$BB" stat -c %d:%i "\$dir" 2>\/dev\/null) || dirid=$/\tdirid=/'
+row "Linux's umask for a session" 5 '/^\tumask 022$/d'
+row "the boot entry's one umask" 18 '/^umask 022$/d' usr/bin/initrc
+row "LANG for every session" 5 '/^set -- "\$@" "LANG=C.UTF-8"$/d' usr/lib/base/environ.sh
+row "XDG_RUNTIME_DIR for a user" 5 '/^\tset -- "\$@" "XDG_RUNTIME_DIR=/d' usr/lib/base/environ.sh
+row "no XDG_RUNTIME_DIR for every user alike" 18 's/^if \[ -n "\$U" \]; then$/if :; then/' usr/lib/base/environ.sh
+row "the tree's usr/local/bin on PATH" 5 's|^ev_path=\$R/usr/local/bin:|ev_path=|' usr/lib/base/environ.sh
+row "the user's run/user folder made by the door" 5 's/^\tif \[ ! -d "\$R\/run\/user\/\$U" \]; then$/\tif false; then/'
+row "run/user made by the door when missing" 5 's/^\tif \[ ! -d "\$R\/run\/user" \]; then$/\tif false; then/'
+row "a home 2755, as busybox's adduser" 8 's/^\t\thm=2755$/\t\thm=0700/'
+row "a home's owner before its mode" 8 's/doit "\$BB" chown "\$U:\$G" "\$H" || ! doit "\$BB" chmod "\$hm" "\$H"/doit "$BB" chmod "$hm" "$H" || ! doit "$BB" chown "$U:$G" "$H"/'
+row "busybox's sh the default shell" 14 's|^\t\[ -n "\$sh" \] \|\| sh=\$R/usr/bin/sh$|\t[ -n "$sh" ] \|\| sh=/system/bin/sh|'
+row "tmp in RAM only by fstab's word" 18 's/^ram=run$/ram="run tmp"/' usr/bin/initrc
+row "fstab's tmp line by its path and type" 44 's/^\t\t\[ "\$f_p" = "\$R\/tmp" \] && \[ "\$f_t" = tmpfs \] || continue$/\t\t:/' usr/bin/initrc
+row "fstab's options added for tmp" 44 's/^\t\[ "\$p" != tmp \] || \[ "\$ft" = defaults \] || o=\$o,\$ft$/\t:/' usr/bin/initrc
+row "fstab's options checked" 44 '/etc\/fstab.s options for \$R\/tmp, /d' usr/bin/initrc
+row "run/user at a new boot" 18 's/^if \[ "\$newboot" = 1 \] || \[ ! -d "\$R\/run\/user" \]; then$/if false; then/' usr/bin/initrc
+row "sshd's environment written" 18 "s/^\tsshenv ''\$/\t:/" usr/bin/initrc
 /usr/bin/rm -rf "$M" "$M.out"
 [ "$bad" = 0 ] && echo "enter-mutants: every mutant caught, under $SH_FORM" || echo "enter-mutants: a mutant went through, under $SH_FORM"
 [ "$bad" = 0 ]

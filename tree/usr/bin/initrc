@@ -10,13 +10,16 @@
 # itself; it checks that its tree can be read, and that its SELinux context may
 # run dinit, and says which is not so and why; with dinit answering already it
 # says so and starts nothing, so a second call, by hand or by a hook, starts
-# dinit again only if it has ended. Then the tree's run and tmp become RAM
-# folders, tmpfs, as Linux's /run and /tmp are, mounted in init's view so
-# every way in sees them, each given its owner, mode and label from the
-# table; when it mounted run itself, a new boot, it runs tmpfiles' rules once,
-# those marked for the boot among them, as Linux runs them once a boot. A
-# second start in the same boot finds both mounted and leaves them and
-# what they hold. /dev/shm, Linux's one fixed folder Android's own /dev can
+# dinit again only if it has ended. Then the tree's run becomes a RAM
+# folder, tmpfs, as Linux's /run is, mounted in init's view so every way in
+# sees it, given its owner, mode and label from the table, with run/user
+# and each user's folder in it, run/user/<uid>, for XDG_RUNTIME_DIR; tmp
+# stays on storage, as Alpine's /tmp is, unless etc/fstab names it a tmpfs,
+# Linux's own way to opt in: then it is mounted too, with that line's
+# options. When it mounted run itself, a new boot, it runs tmpfiles' rules
+# once, those marked for the boot among them, as Linux runs them once a
+# boot. A second start in the same boot finds them mounted and leaves them
+# and what they hold. /dev/shm, Linux's one fixed folder Android's own /dev can
 # hold, becomes a RAM folder too when it is not there; etc/machine-id is
 # written once, as systemd-machine-id-setup does. It writes Android's environment for sshd's logins into
 # run/sshd/android-environ.conf, sshd's own SetEnv lines, which an sshd
@@ -29,10 +32,10 @@
 # only another top service. It does no other work: what must run once a
 # boot is a service of dinit's.
 #
-# dinit and its services get one umask, the sessions' own,
-# etc/login.defs' UMASK, 022 without it, and one environment, what
-# usr/lib/base/environ.sh builds: Android's own variables by name and PATH,
-# and root's HOME, USER, LOGNAME and SHELL.
+# dinit and its services get one umask, Linux's 022, and one environment,
+# what usr/lib/base/environ.sh builds: Android's own variables by name,
+# PATH, TMPDIR, LANG and XDG_RUNTIME_DIR, and root's HOME, USER, LOGNAME and
+# SHELL, busybox's sh at usr/bin/sh.
 #
 # usage: initrc [--guide] [SERVICE]
 #   SERVICE    dinit's first service, boot without one
@@ -183,19 +186,38 @@ mounted() {
 	return 1
 }
 
-# run and tmp, RAM folders, mounted when they are not yet; a new boot when
-# run was.
+# tmp's line of etc/fstab, when one names it a tmpfs: its options, fourth
+# field, as written; empty when none does.
+fstab_tmp() {
+	ft=
+	[ -r "$R/etc/fstab" ] || return 1
+	while read -r f_s f_p f_t f_o f_rest || [ -n "$f_s" ]; do
+		case $f_s in '#'*|'') continue ;; esac
+		[ "$f_p" = "$R/tmp" ] && [ "$f_t" = tmpfs ] || continue
+		ft=${f_o:-defaults}
+	done < "$R/etc/fstab"
+	[ -n "$ft" ]
+}
+# run a RAM folder, mounted when it is not yet, a new boot when it was; tmp
+# one only by etc/fstab's word.
 newboot=0
-for p in run tmp; do
+ram=run
+if fstab_tmp; then
+	case $ft in *[!A-Za-z0-9=,._%-]*) die "etc/fstab's options for $R/tmp, '$ft', hold a character a line would take apart: nothing mounted; nothing ran" ;; esac
+	ram="run tmp"
+fi
+for p in $ram; do
 	if mounted "$R/$p"; then
 		say "[+] $R/$p is a RAM folder already: left as it is"
 		continue
 	fi
 	table "$p" || die "the table, $R/usr/lib/base/layout, gives $p no owner, mode or label: nothing mounted; nothing ran"
 	[ -d "$R/$p" ] && [ ! -L "$R/$p" ] || die "$R/$p is not a folder: nothing mounted; nothing ran"
+	o=mode=$tm,nosuid,nodev
+	[ "$p" != tmp ] || [ "$ft" = defaults ] || o=$o,$ft
 	say "[*] $R/$p, a RAM folder, as Linux's /$p:"
-	say "    $BB mount -t tmpfs -o mode=$tm,nosuid,nodev tmpfs $R/$p"
-	"$BB" mount -t tmpfs -o "mode=$tm,nosuid,nodev" tmpfs "$R/$p" ||
+	say "    $BB mount -t tmpfs -o $o tmpfs $R/$p"
+	"$BB" mount -t tmpfs -o "$o" tmpfs "$R/$p" ||
 		die "$R/$p could not be mounted as a RAM folder, in SELinux context $(ctx); nothing ran"
 	# its owner and label from the table, as every folder of the tree
 	# gets them; what is made in it takes the label from it
@@ -205,6 +227,25 @@ for p in run tmp; do
 	fi
 	[ "$p" != run ] || newboot=1
 done
+[ "$ram" != run ] || say "[+] $R/tmp stays on storage, as Alpine's /tmp: a line of etc/fstab naming it a tmpfs puts it in RAM"
+
+# run/user, 0755, and each user's own folder of etc/passwd's in it, 0700,
+# the user's, for XDG_RUNTIME_DIR, as at a login; the door makes any other
+# user's at its first entry of a boot.
+if [ "$newboot" = 1 ] || [ ! -d "$R/run/user" ]; then
+	if "$BB" mkdir -p "$R/run/user" && "$BB" chmod 0755 "$R/run/user"; then
+		while IFS=: read -r pn px pu pg prest; do
+			case $pu in ''|*[!0-9]*) continue ;; esac
+			case $pg in ''|*[!0-9]*) continue ;; esac
+			[ ! -d "$R/run/user/$pu" ] || continue
+			"$BB" mkdir "$R/run/user/$pu" && "$BB" chown "$pu:$pg" "$R/run/user/$pu" && "$BB" chmod 0700 "$R/run/user/$pu" ||
+				say "[!] $R/run/user/$pu could not be made $pn's"
+		done < "$R/etc/passwd" 2>/dev/null
+		say "[+] $R/run/user: each user's XDG_RUNTIME_DIR"
+	else
+		say "[!] $R/run/user could not be made: XDG_RUNTIME_DIR names folders that are not there"
+	fi
+fi
 
 # /dev/shm: a RAM folder, 1777, in init's view, made when it is not there,
 # gone at every restart as Android's own /dev is; musl's shm_open names it.
@@ -240,18 +281,8 @@ if [ "${#mid}" != 32 ]; then
 	fi
 fi
 
-# One umask for dinit and its services, as a session has it.
-um=022
-if [ -r "$R/etc/login.defs" ]; then
-	val=
-	while read -r k v rest || [ -n "$k" ]; do
-		[ "$k" != UMASK ] || val=$v
-	done < "$R/etc/login.defs"
-	if [ -n "$val" ]; then
-		case $val in [0-7][0-7][0-7]|[0-7][0-7][0-7][0-7]) um=$val ;; *) say "[!] the UMASK of $R/etc/login.defs is no umask, '$val': 022 goes in its place" ;; esac
-	fi
-fi
-umask "$um"
+# One umask for dinit and its services, Linux's own, as init hands it.
+umask 022
 
 # dinit's one environment, as the door builds a session's; its services
 # inherit it.
@@ -261,13 +292,13 @@ U=0
 . "$L/environ.sh"
 [ -z "$ev_nopath" ] || say "[!] Android's own PATH could not be read: Android's default goes in its place"
 [ -z "$ev_nozygote" ] || say "[!] zygote's environment could not be read, no zygote64 or zygote of init's own or two of one: Android's own variables are left out but PATH"
-set -- "$@" "HOME=$R/root" USER=root LOGNAME=root SHELL=/system/bin/sh
+set -- "$@" "HOME=$R/root" USER=root LOGNAME=root "SHELL=$R/usr/bin/sh"
 
-# Android's environment for sshd's logins, rewritten at every start: SetEnv
-# lines of every NAME=VALUE environ.sh adds, for an ordinary user and, by a
-# Match, for root, system and shell, whose PATH is login.defs' ENV_SUPATH. A value with
-# a double quote or a line break is left out, said, since SetEnv's own
-# quoting can't carry it.
+# Android's environment for sshd's logins, rewritten at every start: one
+# SetEnv line of every NAME=VALUE environ.sh adds for every user alike, so
+# no XDG_RUNTIME_DIR, which is each user's own. A value with a double quote
+# or a line break is left out, said, since SetEnv's own quoting can't
+# carry it.
 sshenv() (
 	U=$1
 	set --
@@ -285,9 +316,7 @@ S=$R/run/sshd
 if "$BB" mkdir -p "$S" && "$BB" chmod 755 "$S" && {
 	printf '%s\n' "# Written by $self at every start, from Android's own environment:" \
 		"# every ssh login's variables, as the door's sessions have them."
-	sshenv 2
-	printf '%s\n' "Match User root,system,shell"
-	printf '\t%s\n' "$(sshenv 0)"
+	sshenv ''
 } > "$S/.android-environ.conf.new" && "$BB" chmod 644 "$S/.android-environ.conf.new" &&
 	"$BB" mv -f "$S/.android-environ.conf.new" "$S/android-environ.conf"; then
 	say "[+] sshd's environment for its logins: $S/android-environ.conf"

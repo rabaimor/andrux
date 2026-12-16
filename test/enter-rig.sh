@@ -90,11 +90,11 @@ fresh() {
 	/usr/bin/mkdir -p "$R/tmp" "$R/run" "$R/home/bin/projects" "$R/home/bin/res" "$R/home/bin/.config/environment.d" "$R/root" \
 		"$R/etc/security" "$R/etc/skel"
 	printf '%s\n' "shell $RIG/bin/fakeshell" 'pass MY_OWN_NAME' >> "$R/etc/enter.conf"
-	printf '%s\n' '# shadow' "ENV_SUPATH	PATH=$R/usr/bin:$RIG/t/rootonly:$RIG/t/files/usr/bin" "ENV_PATH	PATH=$R/usr/bin:$RIG/t/files/usr/bin" > "$R/etc/login.defs"
-	printf '%s\n' '# every session' 'LANG=en_US.UTF-8' "  export PREFIX=$RIG/t/files/usr" 'BOTH=system-wide' 'TERM=dumb' 'HOME=/nowhere' 'no line of a name' "SINGLE='one quoted'" > "$R/etc/environment"
-	printf '%s\n' 'BOTH=early' 'QUOTED="two words"' > "$R/home/bin/.config/environment.d/10-a.conf"
-	printf '%s\n' 'BOTH=own' > "$R/home/bin/.config/environment.d/20-b.conf"
-	printf '%s\n' 'BOTH=not a .conf' > "$R/home/bin/.config/environment.d/30-c.txt"
+	# PAM's, systemd's and shadow's files, which the door no longer reads, as
+	# Alpine's base has none: here so a case shows they are not read
+	printf '%s\n' '# shadow' "ENV_SUPATH	PATH=$RIG/t/rootonly" "ENV_PATH	PATH=$RIG/t/files/usr/bin" 'UMASK 027' 'HOME_MODE 0750' > "$R/etc/login.defs"
+	printf '%s\n' '# pam_env' 'LANG=en_US.UTF-8' 'FROM_PAM_ENV=1' > "$R/etc/environment"
+	printf '%s\n' 'FROM_ENV_D=1' > "$R/home/bin/.config/environment.d/10-a.conf"
 	printf '%s\n' 'skel file' > "$R/etc/skel/.profile"
 	# the kernel's files
 	printf 'Name:\tsh\nUid:\t0\t0\t0\t0\nGid:\t0\t0\t0\t0\n' > "$RIG/proc/self/status"
@@ -287,7 +287,7 @@ if run_case 5; then
 	want "USER" has "$RIG/final.env" "USER=bin"
 	want "LOGNAME" has "$RIG/final.env" "LOGNAME=bin"
 	want "SHELL" has "$RIG/final.env" "SHELL=$RIG/bin/fakeshell"
-	want "PATH: andrux's, the list's, then init's, and no more" has "$RIG/final.env" "PATH=$R/usr/bin:$RIG/t/files/usr/bin:/product/bin:/system/bin"
+	want "PATH: the tree's usr/local/bin and usr/bin, then zygote's, and no more" exact "$RIG/final.env" "PATH=$R/usr/local/bin:$R/usr/bin:/product/bin:/system/bin"
 	want "PATH without su's addition" hasnt "$RIG/final.env" "/data/adb/ksu/bin"
 	want "Android's own, by name" has "$RIG/final.env" "BOOTCLASSPATH=/apex/a.jar:/apex/b.jar"
 	want "TMPDIR the tree's own tmp" has "$RIG/final.env" "TMPDIR=$R/tmp"
@@ -296,23 +296,24 @@ if run_case 5; then
 	want "nor its loader's" hasnt "$RIG/final.env" "evil.so"
 	want "nor its TERM" hasnt "$RIG/final.env" "TERM=linux"
 	want "nothing the drop's tool set by itself" hasnt "$RIG/final.env" "CHPST_OWN"
-	want "etc/environment's variable" has "$RIG/final.env" "LANG=en_US.UTF-8"
-	want "the user's own environment.d wins, its later file over its earlier" exact "$RIG/final.env" "BOTH=own"
-	want "a value's quotes taken off" exact "$RIG/final.env" "QUOTED=two words"
-	want "single ones too" exact "$RIG/final.env" "SINGLE=one quoted"
-	want "a leading export taken off" exact "$RIG/final.env" "PREFIX=$RIG/t/files/usr"
-	want "a file not .conf left out" hasnt "$RIG/final.env" "not a .conf"
-	want "a line of no NAME=value left out" hasnt "$RIG/final.env" "no line of a name"
-	want "the caller's terminal wins over a file" has "$RIG/final.env" "TERM=xterm-256color"
+	want "LANG, bionic's one UTF-8 locale" exact "$RIG/final.env" "LANG=C.UTF-8"
+	want "etc/environment not read" hasnt "$RIG/final.env" "FROM_PAM_ENV"
+	want "nor the user's environment.d" hasnt "$RIG/final.env" "FROM_ENV_D"
+	want "nor login.defs' PATH" hasnt "$RIG/final.env" "$RIG/t/files/usr/bin"
+	want "XDG_RUNTIME_DIR, the user's own" exact "$RIG/final.env" "XDG_RUNTIME_DIR=$R/run/user/2"
+	want "its folder made" has "$RIG/log" "mkdir $R/run/user/2"
+	want "the user's" has "$RIG/log" "chown 2:2 $R/run/user/2"
+	want "0700" has "$RIG/log" "chmod 0700 $R/run/user/2"
+	want "run/user itself 0755" has "$RIG/log" "chmod 0755 $R/run/user"
+	want "the caller's terminal" has "$RIG/final.env" "TERM=xterm-256color"
 	want "a name of enter.conf's pass" has "$RIG/final.env" "MY_OWN_NAME=1"
-	want "HOME is no file's to set" hasnt "$RIG/final.env" "/nowhere"
 	want "nothing of the door's own left" hasnt "$RIG/final.env" "ENTER_"
 	want "nothing else of the caller's" hasnt "$RIG/final.env" "FROM_CALLER"
 	want "no library path of the caller's" hasnt "$RIG/final.env" "evil-dir"
 	want "nor in a program root runs" hasnt "$RIG/log" "LEAK"
 	want "init's HOME not taken" hasnt "$RIG/final.env" "HOME=/su-set-this"
 	want "in its home" [ "$(/usr/bin/cat "$RIG/final.pwd")" = "$R/home/bin" ]
-	want "umask 022" [ "$(/usr/bin/cat "$RIG/final.umask")" = 0022 ]
+	want "umask 022, Linux's, not login.defs'" [ "$(/usr/bin/cat "$RIG/final.umask")" = 0022 ]
 	want "a normal process for the kernel's pick" [ "$(/usr/bin/cat "$RIG/proc/self/oom_score_adj")" = 0 ]
 	want "no home made" [ "$(lines "$RIG/log" 'mkdir '"$R/home")" = 0 ]
 	/usr/bin/cp "$RIG/log" /tmp/enter-rig.login.log
@@ -341,7 +342,7 @@ if run_case 7; then
 	want "quotes, blanks and a dollar travel as typed" [ "$(/usr/bin/cat "$RIG/out")" = 'a  b|c$(id)|sub|' ]
 fi
 
-# 8. A first entry: the home made by root, login.defs' HOME_MODE, 0700 without it, its folder's label, skel copied as the user.
+# 8. A first entry: the home made by root, 2755 as busybox's adduser makes one, its owner before its mode, its folder's label, skel copied as the user.
 if run_case 8; then
 	/usr/bin/mkfifo "$R/etc/skel/pipe"
 	/usr/bin/mkdir -m 700 "$R/etc/skel/.ssh"
@@ -349,12 +350,13 @@ if run_case 8; then
 	door init 0 nobody
 	want "a pipe in skel passed over, said" has "$RIG/err" "not copied into the new home, no file, link or folder: $R/etc/skel/pipe"
 	want "and not made" [ ! -e "$R/home/nobody/pipe" ]
-	want "a folder in skel made with its mode" [ "$(/usr/bin/stat -c %a "$R/home/nobody/.ssh")" = 700 ]
+	want "a folder in skel made with its mode, and the home's setgid bit, as every folder made there" [ "$(/usr/bin/stat -c %a "$R/home/nobody/.ssh")" = 2700 ]
 	want "a link in skel made again" [ "$(/usr/bin/readlink "$R/home/nobody/link")" = .profile ]
 	want "exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
 	want "mkdir" has "$RIG/log" "mkdir $R/home/nobody"
-	want "its mode, 0700 with no HOME_MODE" has "$RIG/log" "chmod 0700 $R/home/nobody"
+	want "its mode, 2755, not login.defs' HOME_MODE" has "$RIG/log" "chmod 2755 $R/home/nobody"
 	want "its owner" has "$RIG/log" "chown 9999:9999 $R/home/nobody"
+	want "the owner before the mode, since chown takes setgid away" [ "$(/usr/bin/grep -n "^chown 9999:9999 $R/home/nobody\$" "$RIG/log" | /usr/bin/cut -d: -f1)" -lt "$(/usr/bin/grep -n "^chmod 2755 $R/home/nobody\$" "$RIG/log" | /usr/bin/cut -d: -f1)" ]
 	want "its label its folder's: none set" hasnt "$RIG/log" "setfattr -n security.selinux -v u:object_r:media_rw_data_file:s0 $R/home/nobody"
 	want "the drop, with inet where no file lists groups" has "$RIG/log" "chpst -u :9999:9999:3003"
 	want "skel copied" [ -f "$R/home/nobody/.profile" ]
@@ -372,23 +374,25 @@ if run_case 8; then
 	want "by its number, its line's name" [ "$(/usr/bin/cat "$RIG/out")" = "alice $R/home/alice" ]
 	door init 0 4321 -c 'echo "$USER $HOME"'
 	want "a number with no name anywhere goes by the number" [ "$(/usr/bin/cat "$RIG/out")" = "4321 $R/home/4321" ]
-	printf 'HOME_MODE\t0750\n' >> "$R/etc/login.defs"
-	door init 0 5432 -c true
-	want "login.defs' HOME_MODE" has "$RIG/log" "chmod 0750 $R/home/5432"
+	door init 0 root -c true
+	[ -d "$R/root" ] || bad "the rig's root home"
+	/usr/bin/rmdir "$R/root"
+	door init 0 root -c true
+	want "root's home 0700" has "$RIG/log" "chmod 0700 $R/root"
 fi
 
-# 9. Root: no drop; login.defs' ENV_SUPATH its PATH.
+# 9. Root: no drop; the same PATH as every user's, as Alpine's.
 if run_case 9; then
 	door init 0 root
 	want "exit 0" [ "$rc" = 0 ]
 	want "no su" [ "$(drops)" = 0 ]
 	want "root's own part by the rig's shell" has "$RIG/shells" "$SH_FORM $RIG/root/usr/bin/enter --landed"
 	want "HOME" has "$RIG/final.env" "HOME=$R/root"
-	want "ENV_SUPATH's own folder on PATH" has "$RIG/final.env" "PATH=$R/usr/bin:$RIG/t/rootonly:"
+	want "PATH the same as every user's" exact "$RIG/final.env" "PATH=$R/usr/local/bin:$R/usr/bin:/product/bin:/system/bin"
+	want "no ENV_SUPATH" hasnt "$RIG/final.env" "$RIG/t/rootonly"
+	want "root's XDG_RUNTIME_DIR" exact "$RIG/final.env" "XDG_RUNTIME_DIR=$R/run/user/0"
 	door init 0 shell -c 'echo $PATH'
-	want "shell has it too" has "$RIG/out" "$RIG/t/rootonly"
-	door init 0 bin -c 'echo $PATH'
-	want "bin has not" hasnt "$RIG/out" "$RIG/t/rootonly"
+	want "shell's the same" [ "$(/usr/bin/cat "$RIG/out")" = "$R/usr/local/bin:$R/usr/bin:/product/bin:/system/bin" ]
 fi
 
 # 10. Not root: one line, and nothing at all runs.
@@ -428,7 +432,7 @@ if run_case 12; then
 	while IFS= read -r ln; do
 		case $ln in
 		"nsenter "*) g="$BBX nsenter ${ln#nsenter }" ;;
-		"mkdir "*|"chmod "*|"chown "*|"setfattr "*) g="${ln%% *} ${ln#* }"; case $ln in "mkdir $R/home"*|"chmod 0700 $R/home"*|"chown 9999:9999 $R/home"*|"setfattr "*) g="$BBX $ln" ;; esac ;;
+		"mkdir "*|"chmod "*|"chown "*|"setfattr "*) g="$BBX $ln" ;;
 		# a rename: none runs since the door writes no users' file
 		"mv "*) g="$BBX $ln" ;;
 		*) continue ;;
@@ -436,7 +440,7 @@ if run_case 12; then
 		n=$((n + 1))
 		has "$RIG/guide.lines" "$g" || bad "a line that ran is not in the guide: $g"
 	done < "$RIG/log"
-	want "lines compared, the home's mkdir, chmod and chown: $n" [ "$n" = 3 ]
+	want "lines compared, the home's mkdir, chown and chmod, run/user's mkdir and chmod, the user's folder's three: $n" [ "$n" = 8 ]
 	: > "$RIG/log"
 	door app 2000 --guide
 	want "the guide shows the way into init's view" has "$RIG/err" "$BBX nsenter --mount=$RIG/proc/1/ns/mnt -- $BBX sh $R/usr/bin/enter --in-init"
@@ -448,7 +452,6 @@ fi
 if run_case 14; then
 	/usr/bin/rm "$RIG/proc/1/environ" "$RIG/proc/700/environ"
 	printf '%s\n' 'shell /no/such/shell' >> "$R/etc/enter.conf"
-	printf '%s\n' 'UMASK 9' >> "$R/etc/login.defs"
 	door init 0 -c 'echo "$PATH|$SHELL|$(umask)"'
 	want "exit 0, got $rc" [ "$rc" = 0 ]
 	want "Android's default PATH" has "$RIG/out" ":/product/bin:/apex/com.android.runtime/bin:"
@@ -456,29 +459,28 @@ if run_case 14; then
 	want "Android's sh in the missing shell's place" has "$RIG/out" "|$RIG/bin/sh|"
 	want "said so too" has "$RIG/err" "goes in its place"
 	um=$(/usr/bin/cat "$RIG/out")
-	want "022 where the file holds no umask" umask_is "${um##*|}" 022
+	want "umask 022" umask_is "${um##*|}" 022
+	# no shell named anywhere: busybox's sh at usr/bin/sh, Android's without it
+	/usr/bin/sed -i '/^shell /d' "$R/etc/enter.conf"
+	door init 0 -c 'echo "$SHELL"'
+	want "no usr/bin/sh in the tree: Android's" [ "$(/usr/bin/cat "$RIG/out")" = "$RIG/bin/sh" ]
+	want "said so" has "$RIG/err" "the shell $R/usr/bin/sh is not there"
+	/usr/bin/ln -s "$RIG/bin/sh" "$R/usr/bin/sh"
+	door init 0 -c 'echo "$SHELL"'
+	want "usr/bin/sh, busybox's, the default" [ "$(/usr/bin/cat "$RIG/out")" = "$R/usr/bin/sh" ]
+	want "nothing said of the shell" hasnt "$RIG/err" "the shell $R/usr/bin/sh"
 fi
 
-# 15. Values: another default user, another umask, the ceilings.
+# 15. Values: another default user; no umask nor ceiling from PAM's or shadow's files.
 if run_case 15; then
 	printf '%s\n' 'user bin' 'user nobody' >> "$R/etc/enter.conf"
-	printf '%s\n' 'UMASK		027' >> "$R/etc/login.defs"
-	# ceilings below the rig's own, which no plain user may raise
 	before=$(ulimit -u)
-	printf '%s\n' '# pam_limits' "*	-	nproc	$((before - 10))" "@media_rw	soft	nproc	$((before - 20))" "bin	soft	nproc	$((before - 30))" "nobody	soft	nofile	5" > "$R/etc/security/limits.conf"
+	printf '%s\n' '# pam_limits' "*	-	nproc	$((before - 10))" > "$R/etc/security/limits.conf"
 	door init 0 -c 'echo "$USER $(umask)"'
-	want "the default user and the umask of the files" [ "$(/usr/bin/cat "$RIG/out")" = "nobody 0027" ]
-	want "the ceiling of *, for a user no other line names" [ "$(/usr/bin/cat "$RIG/final.nproc")" = "$((before - 10))" ]
+	want "the default user, and Linux's umask, not login.defs'" [ "$(/usr/bin/cat "$RIG/out")" = "nobody 0022" ]
+	want "no ceiling from limits.conf" [ "$(/usr/bin/cat "$RIG/final.nproc")" = "$before" ]
 	door init 0 bin -c true
-	want "a user's own line over its group's and *'s" [ "$(/usr/bin/cat "$RIG/final.nproc")" = "$((before - 30))" ]
-	/usr/bin/sed -i '/^bin	/d' "$R/etc/security/limits.conf"
-	door init 0 bin -c true
-	want "a group's line, @media_rw, over *'s" [ "$(/usr/bin/cat "$RIG/final.nproc")" = "$((before - 20))" ]
 	want "the binds in the new default's home, which has none: said, not made" [ "$(/usr/bin/grep -c "$RIG/tu/projects" "$RIG/mounts")" = 0 ]
-	door init 0 system -c true
-	want "system takes no ceiling from every user's file" [ "$(/usr/bin/cat "$RIG/final.nproc")" = "$before" ]
-	door init 0 root -c true
-	want "root none" [ "$(/usr/bin/cat "$RIG/final.nproc")" = "$before" ]
 fi
 
 # 17. This entry's shell, as su's -s.
@@ -520,15 +522,21 @@ if run_case 18; then
 	want "it went on in init's view" has "$RIG/log" "nsenter --mount=$RIG/proc/1/ns/mnt -- $BBX sh $R/usr/bin/initrc --in-init boot"
 	want "dinit in its own session" has "$RIG/log" "setsid $R/usr/bin/dinit -s -o -q -l $R/var/log/dinit.log -t boot"
 	want "run a RAM folder, its mode from the table" exact "$RIG/log" "mount -t tmpfs -o mode=755,nosuid,nodev tmpfs $R/run"
-	want "tmp a RAM folder, its mode from the table" exact "$RIG/log" "mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs $R/tmp"
+	want "tmp on storage, as Alpine's" [ "$(lines "$RIG/log" "tmpfs $R/tmp")" = 0 ]
+	want "said, with its way to RAM" has "$RIG/out" "$R/tmp stays on storage"
 	want "run's owner from the table" exact "$RIG/log" "chown 0:0 $R/run"
-	want "tmp's label from the table" exact "$RIG/log" "setfattr -n security.selinux -v u:object_r:media_rw_data_file:s0 $R/tmp"
+	want "run's label from the table" exact "$RIG/log" "setfattr -n security.selinux -v u:object_r:media_rw_data_file:s0 $R/run"
+	want "run/user, 0755" exact "$RIG/log" "chmod 0755 $R/run/user"
+	want "each user's of etc/passwd, bin's" exact "$RIG/log" "chown 2:2 $R/run/user/2"
+	want "0700" exact "$RIG/log" "chmod 0700 $R/run/user/2"
+	want "root's" exact "$RIG/log" "chown 0:0 $R/run/user/0"
 	want "a new boot: tmpfiles' rules with --boot" exact "$RIG/log" "tmpfiles --create --remove --boot"
-	want "tmpfiles in dinit's own environment" has "$RIG/tmpfiles.env" "PATH=$R/usr/bin:$RIG/t/rootonly:"
-	want "sshd's environment in RAM, for an ordinary user" has "$R/run/sshd/android-environ.conf" "SetEnv PATH=\"$R/usr/bin:$RIG/t/files/usr/bin:/product/bin:/system/bin\" "
+	want "tmpfiles in dinit's own environment" has "$RIG/tmpfiles.env" "PATH=$R/usr/local/bin:$R/usr/bin:/product/bin:/system/bin"
+	want "sshd's environment in RAM, one line for every user" has "$R/run/sshd/android-environ.conf" "SetEnv PATH=\"$R/usr/local/bin:$R/usr/bin:/product/bin:/system/bin\" "
 	want "with Android's own, by name" has "$R/run/sshd/android-environ.conf" "BOOTCLASSPATH=\"/apex/a.jar:/apex/b.jar\""
-	want "and root, system and shell by a Match, ENV_SUPATH's own folder on their PATH" has "$R/run/sshd/android-environ.conf" "SetEnv PATH=\"$R/usr/bin:$RIG/t/rootonly:"
-	want "the Match line" exact "$R/run/sshd/android-environ.conf" "Match User root,system,shell"
+	want "LANG in it" has "$R/run/sshd/android-environ.conf" "LANG=\"C.UTF-8\""
+	want "no XDG_RUNTIME_DIR, which is each user's own" hasnt "$R/run/sshd/android-environ.conf" "XDG_RUNTIME_DIR"
+	want "no Match" hasnt "$R/run/sshd/android-environ.conf" "Match"
 	want "/dev/shm a RAM folder, 1777" exact "$RIG/log" "mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs $RIG/dev/shm"
 	want "made where it was not" [ -d "$RIG/dev/shm" ]
 	want "etc/machine-id: the kernel's random id, 32 hex digits" [ "$(/usr/bin/cat "$R/etc/machine-id")" = 0a1b2c3d4e5f6789abcdef0123456789 ]
@@ -541,7 +549,10 @@ if run_case 18; then
 	want "nothing else of Android's source" hasnt "$RIG/dinit.env" "VENDOR_ONLY"
 	want "root's home" has "$RIG/dinit.env" "HOME=$R/root"
 	want "TMPDIR the tree's own tmp" has "$RIG/dinit.env" "TMPDIR=$R/tmp"
-	want "the one PATH" has "$RIG/dinit.env" "PATH=$R/usr/bin:$RIG/t/rootonly:$RIG/t/files/usr/bin:/product/bin:/system/bin"
+	want "the one PATH" has "$RIG/dinit.env" "PATH=$R/usr/local/bin:$R/usr/bin:/product/bin:/system/bin"
+	want "LANG" has "$RIG/dinit.env" "LANG=C.UTF-8"
+	want "root's XDG_RUNTIME_DIR" has "$RIG/dinit.env" "XDG_RUNTIME_DIR=$R/run/user/0"
+	want "root's SHELL, busybox's sh" has "$RIG/dinit.env" "SHELL=$R/usr/bin/sh"
 	want "nothing of the caller's" hasnt "$RIG/dinit.env" "FROM_CALLER"
 	want "nor its terminal" hasnt "$RIG/dinit.env" "TERM="
 	want "nor its library path" hasnt "$RIG/dinit.env" "evil-dir"
@@ -553,6 +564,39 @@ if run_case 18; then
 	want "says dinit runs" has "$RIG/out" "dinit runs already: nothing started"
 	want "and starts nothing" [ "$(lines "$RIG/log" 'setsid ')" = 0 ]
 	want "nor mounts anything" [ "$(lines "$RIG/log" 'mount ')" = 0 ]
+fi
+
+# 44. tmp in RAM by etc/fstab's word, Linux's own way to opt in: a line naming
+# the tree's tmp a tmpfs, its options added to the table's mode; a comment
+# line, another path or another type names nothing; options a line would
+# take apart refused, nothing started.
+if run_case 44; then
+	dinitstand
+	PROG=initrc
+	printf '%s\n' "# tmpfs $R/tmp tmpfs size=1m 0 0" "tmpfs /tmp tmpfs size=2m 0 0" "none $R/tmp ext4 rw 0 0" > "$R/etc/fstab"
+	door init 0
+	want "lines that name no tmpfs for tmp: tmp on storage, exit $rc" [ "$rc" = 0 ]
+	want "nothing mounted on tmp" [ "$(lines "$RIG/log" "tmpfs $R/tmp")" = 0 ]
+	/usr/bin/rm -f "$RIG/dinit-up"
+	/usr/bin/sed -i '/ 0:4[0-9] /d' "$RIG/views/init.mountinfo"
+	: > "$RIG/log"
+	printf '%s\n' "tmpfs	$R/tmp	tmpfs	size=25%,mode=1777	0 0" >> "$R/etc/fstab"
+	door init 0
+	want "tmp in RAM by fstab, exit $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
+	want "its options after the table's" exact "$RIG/log" "mount -t tmpfs -o mode=1777,nosuid,nodev,size=25%,mode=1777 tmpfs $R/tmp"
+	want "its label from the table" exact "$RIG/log" "setfattr -n security.selinux -v u:object_r:media_rw_data_file:s0 $R/tmp"
+	/usr/bin/rm -f "$RIG/dinit-up"
+	: > "$RIG/log"
+	printf '%s\n' "tmpfs $R/tmp tmpfs size=1m;id 0 0" >> "$R/etc/fstab"
+	door init 0
+	want "options a line would take apart: exit 1" [ "$rc" = 1 ]
+	want "said" has "$RIG/err" "etc/fstab's options for $R/tmp"
+	want "nothing started" [ "$(lines "$RIG/log" 'setsid ')" = 0 ]
+	printf '%s\n' "tmpfs $R/tmp tmpfs defaults 0 0" > "$R/etc/fstab"
+	/usr/bin/rm -f "$RIG/dinit-up"
+	: > "$RIG/log"
+	door init 0
+	want "defaults: the table's mode alone" exact "$RIG/log" "mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs $R/tmp"
 fi
 
 # 19. The boot entry refuses with one line where it can't go on, and starts
@@ -622,7 +666,7 @@ if run_case 43; then
 	want "the same boot: exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
 	want "nothing mounted again" [ "$(lines "$RIG/log" 'mount ')" = 0 ]
 	want "no rule of the boot again" [ "$(lines "$RIG/log" 'tmpfiles ')" = 0 ]
-	want "said" has "$RIG/out" "$R/tmp is a RAM folder already: left as it is"
+	want "said" has "$RIG/out" "$R/run is a RAM folder already: left as it is"
 	want "/dev/shm left as it is" has "$RIG/out" "/dev/shm is a RAM folder already: left as it is"
 	want "a valid machine-id kept" [ "$(/usr/bin/cat "$R/etc/machine-id")" = ffffffffffffffffffffffffffffffff ]
 	want "dinit started" has "$RIG/log" "setsid $R/usr/bin/dinit"
@@ -670,7 +714,7 @@ if run_case 27; then
 	want "nothing started" [ ! -e "$RIG/dinit.args" ]
 fi
 
-# 28. Files that would lock the way in: a default user's name gone bad, variables a shell keeps for itself.
+# 28. A file that would lock the way in: a default user's name gone bad.
 if run_case 28; then
 	printf 'user bin\r\n' >> "$R/etc/enter.conf"
 	door init 0 -c 'echo "$USER"'
@@ -681,10 +725,6 @@ if run_case 28; then
 	door init 0 -c 'echo "$USER"'
 	want "and falls back to bin" [ "$(/usr/bin/cat "$RIG/out")" = bin ]
 	want "saying so" has "$RIG/err" "bin goes in its place"
-	printf 'HISTSIZE=abc\r\nKSH_VERSION=x\n' >> "$R/etc/environment"
-	door init 0 -c 'echo in'
-	want "a variable a shell keeps for itself reaches the session as plain environment" [ "$(/usr/bin/cat "$RIG/out")" = in ]
-	want "as written" has "$RIG/final.env" "KSH_VERSION=x"
 fi
 
 # 29. A number is digits alone.
@@ -740,10 +780,6 @@ exit 0'
 	want "its line's shell over every user's" has "$RIG/final.env" "SHELL=$RIG/bin/lineshell"
 	want "the groups whose members name it, and no inet" has "$RIG/log" "chpst -u :5555:5555:50"
 	want "a group line it can't take: said" has "$RIG/err" "the group 'badgrp' is passed over"
-	/usr/bin/mkdir -p "$R/srv/radio/.config/environment.d"
-	printf '%s\n' "SHELL=$RIG/bin/fakeshell" > "$R/srv/radio/.config/environment.d/x.conf"
-	door init 0 radio -c true
-	want "the user's own environment.d sets no shell: its line's" has "$RIG/final.env" "SHELL=$RIG/bin/lineshell"
 	door init 0 5555 -c 'echo "$USER"'
 	want "by its number, its line" [ "$(/usr/bin/cat "$RIG/out")" = radio ]
 	door init 0 bin -c true
@@ -955,14 +991,13 @@ if run_case 41; then
 	want "root, its home under the real root" [ "$(/usr/bin/cat "$RIG/out")" = "root $R/root" ]
 fi
 
-# 42. TMPDIR: the tree's own tmp unless etc/environment names another; none
-# when the tree has no tmp.
+# 42. TMPDIR: the tree's own tmp, whatever etc/environment says; none when the
+# tree has no tmp.
 if run_case 42; then
 	printf '%s\n' "TMPDIR=$RIG/t" >> "$R/etc/environment"
 	door init 0 -c 'echo "$TMPDIR"'
-	want "etc/environment wins: exit 0, got $rc" [ "$rc" = 0 ]
-	want "its value" [ "$(/usr/bin/cat "$RIG/out")" = "$RIG/t" ]
-	/usr/bin/sed -i '/^TMPDIR=/d' "$R/etc/environment"
+	want "exit 0, got $rc" [ "$rc" = 0 ]
+	want "the tree's tmp" [ "$(/usr/bin/cat "$RIG/out")" = "$R/tmp" ]
 	/usr/bin/rmdir "$R/tmp"
 	door init 0 -c 'echo "${TMPDIR-unset}"'
 	want "no tmp, no TMPDIR" [ "$(/usr/bin/cat "$RIG/out")" = unset ]
