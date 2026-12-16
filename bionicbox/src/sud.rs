@@ -1,0 +1,203 @@
+//! sud: setuid as a service. dinit runs it as root; it listens on
+//! run/sud/socket, which any user may reach, as anyone may run a setuid file.
+//! A stand-in, su, passwd, doas or login, sends its words, its terminal's
+//! kind, its standard input, output and error and its working folder; sud
+//! reads the caller from the socket, its numbers by SO_PEERCRED and its
+//! groups from /proc/<pid>/status, refusing a pid reused in between by its
+//! start time read before and after; then it starts the program named
+//! usr/lib/sud/<name>, a link to the real one, only as the kernel would on a
+//! mount without nosuid: root-owned, with the setuid bit, effective and saved
+//! uid 0; the setgid bit, the file's group as effective and saved gid;
+//! neither, and it refuses. The start is ptrace's, before the program's first
+//! instruction; its environment clean, PATH, TERM and LANG, since the kernel
+//! sets no AT_SECURE for it. The program's exit code goes back.
+//!
+//! The protocol, one connection a start: the stand-in's one message,
+//! "sud 1", NAME, TERM, then each word, each ended by a zero byte, with four
+//! open files beside it, 0, 1, 2 and its folder; then lines "K <signal>"
+//! from the stand-in, and from sud "R <why>" for a refusal or "E <code>".
+use crate::environ;
+use crate::os;
+use crate::ptrace;
+use crate::sys;
+use std::io::{BufRead, BufReader, Write};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::process::CommandExt;
+
+pub fn socket_path() -> String { os::run("sud/socket") }
+
+fn log(s: &str) {
+    eprintln!("sud: {s}");
+    #[cfg(feature = "rig")]
+    os::log(&format!("sud: {s}"));
+}
+
+pub fn main(args: Vec<String>) -> i32 {
+    if let Some(a) = args.first() {
+        eprintln!("sud: no word {a} here: sud takes none; dinit starts it");
+        return 2;
+    }
+    if sys::uid() != 0 {
+        eprintln!("sud: as root only: dinit starts it as root");
+        return 1;
+    }
+    let dir = os::run("sud");
+    let sock = socket_path();
+    if std::fs::create_dir_all(&dir).is_err() || os::chmod(&dir, "0755").is_err() {
+        eprintln!("sud: {dir} could not be made");
+        return 1;
+    }
+    let _ = std::fs::remove_file(&sock);
+    let l = match UnixListener::bind(&sock) {
+        Ok(l) => l,
+        Err(e) => { eprintln!("sud: {sock} could not be listened on: {e}"); return 1; }
+    };
+    if os::chmod(&sock, "0666").is_err() {
+        eprintln!("sud: {sock} could not be opened to every user");
+        return 1;
+    }
+    // each start's handler is reaped by the kernel
+    sys::set_signal(17, sys::SIG_IGN);
+    log(&format!("listening on {sock}"));
+    for c in l.incoming() {
+        let Ok(c) = c else { continue };
+        match sys::do_fork() {
+            Ok(0) => {
+                sys::set_signal(17, sys::SIG_DFL);
+                drop(l);
+                let code = handle(c);
+                sys::exit_now(code);
+            }
+            Ok(_) => drop(c),
+            Err(e) => log(&format!("a start could not be handed on: {e}")),
+        }
+    }
+    0
+}
+
+/// field 22 of /proc/<pid>/stat, after the command's parentheses
+fn start_time(pid: i32) -> Option<String> {
+    let t = std::fs::read_to_string(os::sysp(&format!("/proc/{pid}/stat"))).ok()?;
+    let rest = &t[t.rfind(')')? + 1..];
+    rest.split_whitespace().nth(19).map(String::from)
+}
+
+fn refuse(c: &mut UnixStream, why: &str) -> i32 {
+    log(&format!("refused: {why}"));
+    let _ = writeln!(c, "R {why}");
+    1
+}
+
+fn handle(mut c: UnixStream) -> i32 {
+    let mut buf = vec![0u8; 65536];
+    let (n, fds) = match sys::recv_with_fds(c.as_raw_fd(), &mut buf, 4) {
+        Ok(x) => x,
+        Err(e) => return refuse(&mut c, &format!("no request: {e}")),
+    };
+    let fds: Vec<OwnedFd> = fds.into_iter().map(|f| unsafe { OwnedFd::from_raw_fd(f) }).collect();
+    if fds.len() != 4 { return refuse(&mut c, "a request comes with four open files: 0, 1, 2 and its folder"); }
+    let words: Vec<String> = buf[..n].split(|b| *b == 0).map(|w| String::from_utf8_lossy(w).into_owned()).collect();
+    if words.len() < 3 || words[0] != "sud 1" { return refuse(&mut c, "no request of this sud's kind"); }
+    let name = words[1].clone();
+    let term = words[2].clone();
+    // the trailing zero leaves one empty word at the end
+    let args: Vec<String> = words[3..words.len().saturating_sub(1)].to_vec();
+
+    // the caller, read from the socket and its status, its start time read
+    // before and after, so a pid reused in between is refused
+    let (pid, puid, _pgid) = match sys::peer(c.as_raw_fd()) {
+        Ok(x) => x,
+        Err(e) => return refuse(&mut c, &format!("the caller can't be read: {e}")),
+    };
+    let t1 = start_time(pid);
+    let ids = os::ids_of(&os::sysp(&format!("/proc/{pid}/status")));
+    let t2 = start_time(pid);
+    let Some(ids) = ids else { return refuse(&mut c, "the caller's status can't be read") };
+    if t1.is_none() || t1 != t2 { return refuse(&mut c, "the caller ended or its number was taken while it was read"); }
+    let num = |v: &Vec<String>, i: usize| v.get(i).and_then(|x| x.parse::<u32>().ok());
+    let (Some(ruid), Some(euid_now), Some(rgid)) = (num(&ids.uid, 0), num(&ids.uid, 1), num(&ids.gid, 0)) else {
+        return refuse(&mut c, "the caller's numbers can't be read");
+    };
+    if euid_now != puid { return refuse(&mut c, "the caller's status and its socket disagree"); }
+    let groups: Vec<u32> = ids.groups.iter().filter_map(|g| g.parse().ok()).collect();
+
+    // the program: usr/lib/sud/<name>, by the kernel's own rule
+    if !crate::users::plain_name(&name) { return refuse(&mut c, &format!("'{name}' is no plain name")); }
+    let path = os::lib(&format!("sud/{name}"));
+    let m = match std::fs::metadata(&path) {
+        Ok(m) => m,
+        Err(_) => return refuse(&mut c, &format!("{name} is no program sud starts: {path} is not there")),
+    };
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let mode = m.permissions().mode();
+    if !m.is_file() || m.uid() != 0 || mode & 0o6000 == 0 || mode & 0o111 == 0 {
+        return refuse(&mut c, &format!("{name} is no program sud starts: {path} is not root's with the setuid or setgid bit"));
+    }
+    let id = ptrace::Ids {
+        ruid,
+        euid: if mode & 0o4000 != 0 { 0 } else { ruid },
+        rgid,
+        egid: if mode & 0o2000 != 0 { m.gid() } else { rgid },
+        groups,
+    };
+
+    // a clean environment, built here
+    let mut env: Vec<(String, String)> = vec![("PATH".into(), environ::build(None).path), ("LANG".into(), "C.UTF-8".into())];
+    if !term.is_empty() && term.chars().all(|c| c.is_ascii_alphanumeric() || "-_.+".contains(c)) { env.push(("TERM".into(), term)); }
+
+    let mut it = fds.into_iter();
+    let (f0, f1, f2, cwd) = (it.next().unwrap(), it.next().unwrap(), it.next().unwrap(), it.next().unwrap());
+    let cwdfd = cwd.as_raw_fd();
+    let mut cmd = std::process::Command::new(&path);
+    cmd.arg0(&name).args(&args).env_clear().envs(env).stdin(f0).stdout(f1).stderr(f2);
+    unsafe {
+        cmd.pre_exec(move || {
+            sys::change_dir_fd(cwdfd)?;
+            ptrace::traceme()
+        });
+    }
+    let child = match cmd.spawn() {
+        Ok(ch) => ch,
+        Err(e) => return refuse(&mut c, &format!("{name} could not be started: {e}")),
+    };
+    drop(cwd);
+    let p = child.id() as sys::pid_t;
+    match ptrace::set_ids(p, &id) {
+        Ok(line) => log(&format!("{name} for uid {ruid}, pid {p}: {line}")),
+        Err(e) => {
+            let _ = sys::wait(p, 0);
+            return refuse(&mut c, &format!("the start of {name} failed, nothing of it ran: {e}"));
+        }
+    }
+
+    // the signals the stand-in hands on, until the program ends
+    let _ = c.set_read_timeout(Some(std::time::Duration::from_millis(100)));
+    let mut rd = BufReader::new(c.try_clone().expect("a socket's copy"));
+    let mut open = true;
+    loop {
+        if let Ok((q, st)) = sys::wait(p, 1 /* WNOHANG */) {
+            if q == p {
+                let code = if st & 0x7f == 0 { (st >> 8) & 0xff } else { 128 + (st & 0x7f) };
+                let _ = writeln!(c, "E {code}");
+                return 0;
+            }
+        }
+        if !open { std::thread::sleep(std::time::Duration::from_millis(100)); continue; }
+        let mut l = String::new();
+        match rd.read_line(&mut l) {
+            Ok(0) => {
+                // the stand-in is gone: its program gets the hangup a closed
+                // terminal would give it
+                let _ = sys::send_signal(p, 1);
+                open = false;
+            }
+            Ok(_) => {
+                if let Some(s) = l.trim().strip_prefix("K ").and_then(|s| s.parse::<i32>().ok()) {
+                    if [1, 2, 3, 15].contains(&s) { let _ = sys::send_signal(p, s); }
+                }
+            }
+            Err(_) => {}
+        }
+    }
+}

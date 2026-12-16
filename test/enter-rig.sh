@@ -215,6 +215,13 @@ exit 0'
 	printf '%s\n' "sys:x:3:3::$R/home/sys:" >> "$R/etc/passwd"
 	/usr/bin/sed -i '/^inet:x:3003:/s/$/,sys/' "$R/etc/group"
 	printf '%s\n' 'media_rw:x:1023:sys' >> "$R/etc/group"
+	# bionicbox's rig build in place of the shell door, while the port runs
+	if [ -n "${RIG_BIONICBOX:-}" ]; then
+		/usr/bin/rm -f "$R/usr/bin/enter" "$R/usr/bin/initrc"
+		/usr/bin/cp "$RIG_BIONICBOX" "$R/usr/bin/bionicbox"
+		/usr/bin/ln -s bionicbox "$R/usr/bin/enter"
+		/usr/bin/ln -s bionicbox "$R/usr/bin/initrc"
+	fi
 	: > "$RIG/log"
 }
 
@@ -235,7 +242,7 @@ door() { # door <view> <uid> <words...>
 		cd /
 		umask "${CALLER_UMASK:-022}"
 		# no exec: this subshell stays the door's parent, the caller
-		/usr/bin/env -i TERM=xterm-256color COLORTERM=truecolor MY_OWN_NAME=1 LD_LIBRARY_PATH=/evil-dir FROM_CALLER=leak ENTER_C=stale ENTER_DIR=/stale \
+		/usr/bin/env -i ${RIG_BIONICBOX:+BIONICBOX_RIG=$RIG} TERM=xterm-256color COLORTERM=truecolor MY_OWN_NAME=1 LD_LIBRARY_PATH=/evil-dir FROM_CALLER=leak ENTER_C=stale ENTER_DIR=/stale \
 			"${DOORPATH:-$RIG/root/usr/bin/$PROG}" "$@"
 		exit $?
 	) > "$RIG/out" 2> "$RIG/err" < /dev/null
@@ -243,9 +250,9 @@ door() { # door <view> <uid> <words...>
 }
 # A line of root's that acts: the door's first start of itself again by env
 # acts on nothing, and the name asked of chpst as a number drops nothing.
-acted() { /usr/bin/grep -E '^(mount|mkdir|chmod|chown|setfattr|cp|chpst|nsenter|ln|mv|rm|setsid) ' "$RIG/log" | /usr/bin/grep -cv ' id -un$'; }
+acted() { /usr/bin/grep -cE '^(mount|mkdir|chmod|chown|setfattr|cp|drop|nsenter|ln|mv|rm|setsid) ' "$RIG/log"; }
 # a drop into the user's part
-drops() { /usr/bin/grep -c '^chpst .* --landed' "$RIG/log"; }
+drops() { /usr/bin/grep -c '^drop ' "$RIG/log"; }
 exact() { /usr/bin/grep -qxF -- "$2" "$1"; }
 # the users' files: no lock left, and nothing beside them but what $1 names
 nobeside() { [ -z "$(/usr/bin/find "$R/etc" -maxdepth 1 \( -name 'passwd?*' -o -name 'group?*' \) ! -name "${1:-none}" -print)" ]; }
@@ -271,7 +278,7 @@ fi
 if run_case 2; then
 	door app 0 --in-init bin
 	want "exit 1" [ "$rc" = 1 ]
-	want "its line says so" has "$RIG/err" "does not stand in init's own view"
+	want "its line says so: the shell door's word is none of bionicbox's" has "$RIG/err" "no word '--in-init' here"
 	want "no drop" [ "$(drops)" = 0 ]
 fi
 
@@ -282,10 +289,8 @@ if run_case 5; then
 	want "silent" [ ! -s "$RIG/err" ]
 	want "in init's view already: no nsenter" [ "$(lines "$RIG/log" 'nsenter ')" = 0 ]
 	want "no view of its own: nothing mounted" [ "$(lines "$RIG/log" 'mount ')" = 0 ]
-	want "the door started again with an empty environment" has "$RIG/log" "env -i <4 values> $BBX sh $RIG/root/usr/bin/enter"
-	want "the drop, with the groups of its file" has "$RIG/log" "chpst -u :3:3:3003:1023 $BBX sh $R/usr/bin/enter --landed"
-	want "the door started by the rig's shell" has "$RIG/shells" "$SH_FORM $RIG/root/usr/bin/enter"
-	want "the user's part by the rig's shell" has "$RIG/shells" "$SH_FORM $RIG/root/usr/bin/enter --landed"
+	want "one process: nothing of it started again" [ ! -e "$RIG/shells" ]
+	want "the drop, with the groups of its file" exact "$RIG/log" "drop :3:3:3003:1023"
 	want "the shell, as a login" [ "$(/usr/bin/cat "$RIG/final.args")" = "-l" ]
 	want "HOME" has "$RIG/final.env" "HOME=$R/home/sys"
 	want "USER" has "$RIG/final.env" "USER=sys"
@@ -327,10 +332,9 @@ fi
 if run_case 6; then
 	door app 0
 	want "exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
-	want "into init's view, one line" has "$RIG/log" "nsenter --mount=$RIG/proc/1/ns/mnt -- $BBX sh $RIG/root/usr/bin/enter --in-init sys"
-	want "its part in init's view by the rig's shell" has "$RIG/shells" "$SH_FORM $RIG/root/usr/bin/enter --in-init sys"
+	want "into init's view, one line" [ "$(lines "$RIG/log" "nsenter --mount=$RIG/proc/1/ns/mnt --")" = 1 ]
 	want "no view of its own: nothing mounted" [ "$(lines "$RIG/log" 'mount ')" = 0 ]
-	want "the drop" has "$RIG/log" "chpst -u :3:3:3003:1023"
+	want "the drop" has "$RIG/log" "drop :3:3:3003:1023"
 	want "the shell" [ "$(/usr/bin/cat "$RIG/final.args")" = "-l" ]
 fi
 
@@ -362,7 +366,7 @@ if run_case 8; then
 	want "its owner" has "$RIG/log" "chown 9999:9999 $R/home/nobody"
 	want "the owner before the mode, since chown takes setgid away" [ "$(/usr/bin/grep -n "^chown 9999:9999 $R/home/nobody\$" "$RIG/log" | /usr/bin/cut -d: -f1)" -lt "$(/usr/bin/grep -n "^chmod 0700 $R/home/nobody\$" "$RIG/log" | /usr/bin/cut -d: -f1)" ]
 	want "its label its folder's: none set" hasnt "$RIG/log" "setfattr -n security.selinux -v u:object_r:media_rw_data_file:s0 $R/home/nobody"
-	want "the drop, with inet where no file lists groups" has "$RIG/log" "chpst -u :9999:9999:3003"
+	want "the drop, with inet where no file lists groups" has "$RIG/log" "drop :9999:9999:3003"
 	want "skel copied" [ -f "$R/home/nobody/.profile" ]
 	want "HOME" has "$RIG/final.env" "HOME=$R/home/nobody"
 	door init 0 nobody
@@ -373,7 +377,7 @@ if run_case 8; then
 	printf '%s\n' "alice:x:7777:7777::$R/home/alice:" >> "$R/etc/passwd"
 	door init 0 alice -c 'echo "$USER $HOME"'
 	want "a name of etc/passwd" [ "$(/usr/bin/cat "$RIG/out")" = "alice $R/home/alice" ]
-	want "its number in the drop, and no group etc/group gives it" has "$RIG/log" "chpst -u :7777:7777"
+	want "its number in the drop, and no group etc/group gives it" has "$RIG/log" "drop :7777:7777"
 	door init 0 7777 -c 'echo "$USER $HOME"'
 	want "by its number, its line's name" [ "$(/usr/bin/cat "$RIG/out")" = "alice $R/home/alice" ]
 	door init 0 4321 -c 'echo "$USER $HOME"'
@@ -390,7 +394,6 @@ if run_case 9; then
 	door init 0 root
 	want "exit 0" [ "$rc" = 0 ]
 	want "no su" [ "$(drops)" = 0 ]
-	want "root's own part by the rig's shell" has "$RIG/shells" "$SH_FORM $RIG/root/usr/bin/enter --landed"
 	want "HOME" has "$RIG/final.env" "HOME=$R/root"
 	want "PATH the same as every user's" exact "$RIG/final.env" "PATH=$R/usr/local/bin:$R/usr/bin:/product/bin:/system/bin"
 	want "no ENV_SUPATH" hasnt "$RIG/final.env" "$RIG/t/rootonly"
@@ -435,10 +438,9 @@ if run_case 12; then
 	n=0
 	while IFS= read -r ln; do
 		case $ln in
-		"nsenter "*) g="$BBX nsenter ${ln#nsenter }" ;;
-		"mkdir "*|"chmod "*|"chown "*|"setfattr "*) g="$BBX $ln" ;;
+		"nsenter "*|"mkdir "*|"chmod "*|"chown "*|"setfattr "*) g=$ln ;;
 		# a rename: none runs since the door writes no users' file
-		"mv "*) g="$BBX $ln" ;;
+		"mv "*) g=$ln ;;
 		*) continue ;;
 		esac
 		n=$((n + 1))
@@ -447,9 +449,9 @@ if run_case 12; then
 	want "lines compared, the home's mkdir, chown and chmod, run/user's mkdir and chmod, the user's folder's three: $n" [ "$n" = 8 ]
 	: > "$RIG/log"
 	door app 2000 --guide
-	want "the guide shows the way into init's view" has "$RIG/err" "$BBX nsenter --mount=$RIG/proc/1/ns/mnt -- $BBX sh $R/usr/bin/enter --in-init"
+	want "the guide shows the way into init's view" has "$RIG/err" "    nsenter --mount=$RIG/proc/1/ns/mnt --"
 	want "and ran nothing" [ "$(acted)" = 0 ]
-	want "the guide names the drop" has "$RIG/guide.lines" "$BBX chpst -u :9999:9999:3003 $BBX sh $R/usr/bin/enter --landed"
+	want "the guide names the drop, as Linux's setpriv takes it" has "$RIG/guide.lines" "setpriv --reuid=9999 --regid=9999 --groups=9999,3003 --"
 fi
 
 # 14. Fallbacks that never lock the way in.
@@ -522,8 +524,8 @@ if run_case 18; then
 	PROG=initrc
 	CALLER_UMASK=027 door app 0
 	want "exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
-	want "started again with an empty environment" has "$RIG/log" "env -i <1 values> $BBX sh $R/usr/bin/initrc"
-	want "it went on in init's view" has "$RIG/log" "nsenter --mount=$RIG/proc/1/ns/mnt -- $BBX sh $R/usr/bin/initrc --in-init boot"
+	want "one process: nothing of it started again" [ ! -e "$RIG/shells" ]
+	want "it went on in init's view" [ "$(lines "$RIG/log" "nsenter --mount=$RIG/proc/1/ns/mnt --")" = 1 ]
 	want "dinit in its own session" has "$RIG/log" "setsid $R/usr/bin/dinit -s -o -q -l $R/var/log/dinit.log -t boot"
 	want "run a RAM folder, its mode from the table" exact "$RIG/log" "mount -t tmpfs -o mode=755,nosuid,nodev tmpfs $R/run"
 	want "tmp on storage, as Alpine's" [ "$(lines "$RIG/log" "tmpfs $R/tmp")" = 0 ]
@@ -615,7 +617,7 @@ if run_case 19; then
 	want "no line of root's" [ "$(acted)" = 0 ]
 	door app 2000 --guide
 	want "the guide as any user: exit 0" [ "$rc" = 0 ]
-	want "it shows dinit's line" has "$RIG/out" "$BBX setsid $R/usr/bin/dinit -s -o -q -l $R/var/log/dinit.log -t boot"
+	want "it shows dinit's line" has "$RIG/out" "    setsid $R/usr/bin/dinit -s -o -q -l $R/var/log/dinit.log -t boot"
 	want "and starts nothing" [ ! -e "$RIG/dinit.args" ]
 	door init 0 --nosuch
 	want "an unknown word: exit 2" [ "$rc" = 2 ]
@@ -713,8 +715,8 @@ if run_case 27; then
 	dinitstand
 	PROG=initrc
 	door app 0 --in-init
-	want "exit 1" [ "$rc" = 1 ]
-	want "its line" has "$RIG/err" "--in-init is its own word"
+	want "the shell boot entry's word is none of bionicbox's: exit 2" [ "$rc" = 2 ]
+	want "its line" has "$RIG/err" "no word --in-init here"
 	want "nothing started" [ ! -e "$RIG/dinit.args" ]
 fi
 
@@ -777,19 +779,19 @@ exit 0'
 	printf '%s\n' 'staff:x:50:radio,alice' 'audio:x:1005:sys' 'badgrp:x:x1:radio' >> "$R/etc/group"
 	door init 0 nobody -c 'echo "$USER $HOME"'
 	want "a name Android knows, etc/passwd's line first" [ "$(/usr/bin/cat "$RIG/out")" = "nobody $R/home/nobody" ]
-	want "its line's number in the drop, not Android's 9999" has "$RIG/log" "chpst -u :6666:6666"
+	want "its line's number in the drop, not Android's 9999" has "$RIG/log" "drop :6666:6666"
 	door init 0 radio -c 'echo "$USER $HOME"'
 	want "its line's home, made at the first entry" [ "$(/usr/bin/cat "$RIG/out")" = "radio $R/srv/radio" ]
 	want "the home made where its line says" has "$RIG/log" "mkdir $R/srv/radio"
 	want "its line's shell over every user's" has "$RIG/final.env" "SHELL=$RIG/bin/lineshell"
-	want "the groups whose members name it, and no inet" has "$RIG/log" "chpst -u :5555:5555:50"
+	want "the groups whose members name it, and no inet" has "$RIG/log" "drop :5555:5555:50"
 	want "a group line it can't take: said" has "$RIG/err" "the group 'badgrp' is passed over"
 	door init 0 5555 -c 'echo "$USER"'
 	want "by its number, its line" [ "$(/usr/bin/cat "$RIG/out")" = radio ]
 	door init 0 sys -c true
-	want "sys's groups from etc/group, in its order" has "$RIG/log" "chpst -u :3:3:3003:1023:1005"
+	want "sys's groups from etc/group, in its order" has "$RIG/log" "drop :3:3:3003:1023:1005"
 	door init 0 4321 -c true
-	want "a number no line lists: its own group and inet" has "$RIG/log" "chpst -u :4321:4321:3003"
+	want "a number no line lists: its own group and inet" has "$RIG/log" "drop :4321:4321:3003"
 	door init 0 zed -c true
 	want "a line with a number it can't take: passed over, said" has "$RIG/err" "the line of 'zed' is passed over: its number, '12a', is none"
 	want "and no such user then: exit 1" [ "$rc" = 1 ]
@@ -799,7 +801,7 @@ exit 0'
 	door init 0 sys -c true
 	want "sys's line broken: still entered, exit $rc" [ "$rc" = 0 ]
 	want "sys's line broken: said" has "$RIG/err" "the line of 'sys' is passed over: its home, 'home/sys', is no full path"
-	want "sys's line broken: by Android's id, its own group and inet" has "$RIG/log" "chpst -u :3:3:3003"
+	want "sys's line broken: by Android's id, its own group and inet" has "$RIG/log" "drop :3:3:3003"
 	/usr/bin/rm "$R/etc/passwd" "$R/etc/group"
 	door init 0 -c true
 	want "no etc/passwd at all: the default user still entered, exit $rc" [ "$rc" = 0 ]
@@ -817,14 +819,14 @@ if run_case 35; then
 	door init 0 nobody -c true
 	want "a first entry: exit 0, got $rc" [ "$rc" = 0 ]
 	want "its home made" [ -d "$R/home/nobody" ]
-	want "its groups: its own and inet" has "$RIG/log" "chpst -u :9999:9999:3003"
+	want "its groups: its own and inet" has "$RIG/log" "drop :9999:9999:3003"
 	want "both files as they were" same
 	want "no lock taken" [ "$(lines "$RIG/log" 'ln ')" = 0 ]
 	want "nothing beside left" nobeside
 	: > "$RIG/log"
 	door init 0 nobody -c true
 	want "a second entry: exit 0, got $rc" [ "$rc" = 0 ]
-	want "the same groups" has "$RIG/log" "chpst -u :9999:9999:3003"
+	want "the same groups" has "$RIG/log" "drop :9999:9999:3003"
 	want "no home made again" [ "$(lines "$RIG/log" "mkdir $R/home/nobody")" = 0 ]
 	want "still as they were" same
 	door init 0 4321 -c true
@@ -849,9 +851,11 @@ if run_case 37; then
 	door app 0 --dir "$RIG/somewhere" bin -c true
 	want "--dir: exit 0, got $rc" [ "$rc" = 0 ]
 	want "the session starts there" [ "$(/usr/bin/cat "$RIG/final.pwd")" = "$RIG/somewhere" ]
-	want "the folder read in the caller's view, handed on" has "$RIG/log" "--dir $RIG/somewhere --dir-id $sid"
 	want "no name of the door's in the session" hasnt "$RIG/final.env" "ENTER_"
-	door init 0 --dir "$RIG/somewhere" --dir-id 1:2 bin -c true
+	# the rig's word for a folder that is another in init's view by the same path
+	: > "$RIG/dir-other-view"
+	door init 0 --dir "$RIG/somewhere" bin -c true
+	/usr/bin/rm "$RIG/dir-other-view"
 	want "another folder by the same path: still entered, exit $rc" [ "$rc" = 0 ]
 	want "in its home" [ "$(/usr/bin/cat "$RIG/final.pwd")" = "$R/home/bin" ]
 	want "said" has "$RIG/err" "$RIG/somewhere is another folder in this session's view than where su was typed"
@@ -863,7 +867,7 @@ if run_case 37; then
 	want "a relative folder: exit 1, got $rc" [ "$rc" = 1 ]
 	want "said" has "$RIG/err" "--dir takes a full path"
 	door init 0 --dir "$RIG/somewhere" --dir-id 1:2:3 bin -c true
-	want "--dir-id no DEV:INO: exit 1, got $rc" [ "$rc" = 1 ]
+	want "--dir-id, the shell door's word, none of bionicbox's: exit 1, got $rc" [ "$rc" = 1 ]
 	door init 0 bin --dir
 	want "--dir alone: exit 1, got $rc" [ "$rc" = 1 ]
 	door init 0 bin -c true
@@ -883,25 +887,7 @@ if run_case 39; then
 	want "zygote64's own value, not init's: $(/usr/bin/cat "$RIG/out")" [ "$(/usr/bin/cat "$RIG/out")" = /system ]
 	want "silent" [ ! -s "$RIG/err" ]
 	want "zygote64's PATH, not init's" has "$RIG/final.env" ":/product/bin:/system/bin"
-	want "found by pidof, both names at once" has "$RIG/log" "pidof zygote64 zygote"
-	# a pidof that can't run: every process read, the same zygote found
-	: > "$RIG/fail-pidof"
-	env39
-	/usr/bin/rm "$RIG/fail-pidof"
-	want "pidof gone: zygote64 found all the same, $(/usr/bin/cat "$RIG/out")" [ "$(/usr/bin/cat "$RIG/out")" = /system ]
-	want "and nothing said" [ ! -s "$RIG/err" ]
-	# a pidof that finds none while zygote64 runs: every process read
-	: > "$RIG/miss-pidof"
-	env39
-	/usr/bin/rm "$RIG/miss-pidof"
-	want "pidof misses: zygote64 found all the same, $(/usr/bin/cat "$RIG/out")" [ "$(/usr/bin/cat "$RIG/out")" = /system ]
-	want "and nothing said" [ ! -s "$RIG/err" ]
-	# a pidof whose answers hold no zygote by the check: every process read
-	: > "$RIG/wrong-pidof"
-	env39
-	/usr/bin/rm "$RIG/wrong-pidof"
-	want "pidof answers init alone: zygote64 found all the same, $(/usr/bin/cat "$RIG/out")" [ "$(/usr/bin/cat "$RIG/out")" = /system ]
-	want "and nothing said" [ ! -s "$RIG/err" ]
+	want "found by reading /proc itself, no pidof" hasnt "$RIG/log" "pidof"
 	want "no socket of zygote's" hasnt "$RIG/final.env" "ANDROID_SOCKET"
 	printf '%s\n' 'android ANDROID_SOCKET_zygote' >> "$R/etc/enter.conf"
 	env39
@@ -988,7 +974,6 @@ if run_case 41; then
 	DOORPATH=$RIG/elsewhere/e door app 0 -c 'echo "$USER $HOME"'
 	want "by a link elsewhere: exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
 	want "the default user, its home under the real root" [ "$(/usr/bin/cat "$RIG/out")" = "sys $R/home/sys" ]
-	want "its part in init's view started by its real path" has "$RIG/log" "$BBX sh $R/usr/bin/enter --in-init"
 	/usr/bin/ln -s ../root/usr/bin/enter "$RIG/elsewhere/rel"
 	DOORPATH=$RIG/elsewhere/rel door init 0 root -c 'echo "$USER $HOME"'
 	want "by a relative link: exit 0, got $rc" [ "$rc" = 0 ]

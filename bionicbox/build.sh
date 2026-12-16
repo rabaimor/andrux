@@ -1,0 +1,50 @@
+#!/bin/sh
+# build.sh [--rig] [TARGET...]: bionicbox for each Android target, fully static
+# against the NDK r30's libc.a, by the pinned Rust 1.100.0, as measured on
+# 2026-12-16 04:47: libc.a's own rust_eh_personality made local in a copy,
+# compiler-rt's builtins added. Targets: aarch64-linux-android,
+# armv7-linux-androideabi, x86_64-linux-android; all three without one.
+# --rig builds the rigs' build, feature rig. LAYOUT names another layout file.
+# Out: $OUT/<target>/bionicbox, OUT=/tmp/bionicbox-out without it; cargo's
+# own work in /tmp/bionicbox-target, never in the synced tree.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd -P)
+T=${RUST_TOOLS:-/w16/solo/build/andrux-seed/tools}
+NDK=${NDK:-/w16/solo/build/ndk-r30/android-ndk-r30/toolchains/llvm/prebuilt/linux-x86_64}
+export RUSTUP_HOME=$T/rustup-home CARGO_HOME=$T/cargo-home RUSTUP_AUTO_INSTALL=0
+RT=$RUSTUP_HOME/toolchains/1.100.0-x86_64-unknown-linux-gnu
+export PATH=$RT/bin:/usr/bin
+export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-/tmp/bionicbox-target}
+OUT=${OUT:-/tmp/bionicbox-out}
+RTB=$NDK/lib/clang/21/lib/linux
+API=24
+LAYOUT=${LAYOUT:-$here/../default.layout}
+# the layout's values, each checked: ROOT a full path, the rest folders under it
+for k in ROOT BINDIR LIBDIR SYSCONFDIR LOCALSTATEDIR RUNSTATEDIR TEMPDIR LOCALDIR; do
+	v=$(sed -n "s/^$k=//p" "$LAYOUT" | tail -n 1)
+	[ -n "$v" ] || { echo "build.sh: $LAYOUT sets no $k" >&2; exit 2; }
+	case $v in *..*|*//*|*/|*[!A-Za-z0-9._/-]*) echo "build.sh: $k=$v holds a form a path can't" >&2; exit 2 ;; esac
+	case $k:$v in ROOT:/*) ;; ROOT:*) echo "build.sh: ROOT is no full path" >&2; exit 2 ;; *:/*) echo "build.sh: $k is no folder under ROOT" >&2; exit 2 ;; esac
+	export "BBX_$k=$v"
+done
+feat=
+if [ "${1-}" = --rig ]; then feat="--features rig"; shift; fi
+[ $# -gt 0 ] || set -- aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+for t in "$@"; do
+	case $t in
+	armv7*) ct=armv7a-linux-androideabi; lt=arm-linux-androideabi; b=arm ;;
+	aarch64*) ct=$t; lt=$t; b=aarch64 ;;
+	x86_64*) ct=$t; lt=$t; b=x86_64 ;;
+	*) echo "build.sh: no target $t" >&2; exit 2 ;;
+	esac
+	loc=$CARGO_TARGET_DIR/libc-loc/$t
+	mkdir -p "$loc"
+	[ -f "$loc/libc.a" ] || "$NDK/bin/llvm-objcopy" --localize-symbol=rust_eh_personality "$NDK/sysroot/usr/lib/$lt/libc.a" "$loc/libc.a"
+	TU=$(echo "$t" | tr 'a-z-' 'A-Z_')
+	eval "export CARGO_TARGET_${TU}_LINKER=$NDK/bin/clang"
+	eval "export CARGO_TARGET_${TU}_RUSTFLAGS='-C target-feature=+crt-static -C link-arg=--target=$ct$API -L $loc -C link-arg=$RTB/libclang_rt.builtins-$b-android.a'"
+	(cd "$here" && cargo build --offline --release --target "$t" $feat)
+	mkdir -p "$OUT/$t"
+	cp "$CARGO_TARGET_DIR/$t/release/bionicbox" "$OUT/$t/bionicbox"
+	echo "built: $OUT/$t/bionicbox"
+done
