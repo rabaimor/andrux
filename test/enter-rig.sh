@@ -342,7 +342,7 @@ if run_case 7; then
 	want "quotes, blanks and a dollar travel as typed" [ "$(/usr/bin/cat "$RIG/out")" = 'a  b|c$(id)|sub|' ]
 fi
 
-# 8. A first entry: the home made by root, 2755 as busybox's adduser makes one, its owner before its mode, its folder's label, skel copied as the user.
+# 8. A first entry: the home made by root, 0700, the table's home/* line, its owner before its mode, its folder's label, skel copied as the user.
 if run_case 8; then
 	/usr/bin/mkfifo "$R/etc/skel/pipe"
 	/usr/bin/mkdir -m 700 "$R/etc/skel/.ssh"
@@ -350,13 +350,13 @@ if run_case 8; then
 	door init 0 nobody
 	want "a pipe in skel passed over, said" has "$RIG/err" "not copied into the new home, no file, link or folder: $R/etc/skel/pipe"
 	want "and not made" [ ! -e "$R/home/nobody/pipe" ]
-	want "a folder in skel made with its mode, and the home's setgid bit, as every folder made there" [ "$(/usr/bin/stat -c %a "$R/home/nobody/.ssh")" = 2700 ]
+	want "a folder in skel made with its mode, no setgid bit, as the home has none" [ "$(/usr/bin/stat -c %a "$R/home/nobody/.ssh")" = 700 ]
 	want "a link in skel made again" [ "$(/usr/bin/readlink "$R/home/nobody/link")" = .profile ]
 	want "exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
 	want "mkdir" has "$RIG/log" "mkdir $R/home/nobody"
-	want "its mode, 2755, not login.defs' HOME_MODE" has "$RIG/log" "chmod 2755 $R/home/nobody"
+	want "its mode, the table's 0700, no setgid" has "$RIG/log" "chmod 0700 $R/home/nobody"
 	want "its owner" has "$RIG/log" "chown 9999:9999 $R/home/nobody"
-	want "the owner before the mode, since chown takes setgid away" [ "$(/usr/bin/grep -n "^chown 9999:9999 $R/home/nobody\$" "$RIG/log" | /usr/bin/cut -d: -f1)" -lt "$(/usr/bin/grep -n "^chmod 2755 $R/home/nobody\$" "$RIG/log" | /usr/bin/cut -d: -f1)" ]
+	want "the owner before the mode, since chown takes setgid away" [ "$(/usr/bin/grep -n "^chown 9999:9999 $R/home/nobody\$" "$RIG/log" | /usr/bin/cut -d: -f1)" -lt "$(/usr/bin/grep -n "^chmod 0700 $R/home/nobody\$" "$RIG/log" | /usr/bin/cut -d: -f1)" ]
 	want "its label its folder's: none set" hasnt "$RIG/log" "setfattr -n security.selinux -v u:object_r:media_rw_data_file:s0 $R/home/nobody"
 	want "the drop, with inet where no file lists groups" has "$RIG/log" "chpst -u :9999:9999:3003"
 	want "skel copied" [ -f "$R/home/nobody/.profile" ]
@@ -378,7 +378,7 @@ if run_case 8; then
 	[ -d "$R/root" ] || bad "the rig's root home"
 	/usr/bin/rmdir "$R/root"
 	door init 0 root -c true
-	want "root's home 0700" has "$RIG/log" "chmod 0700 $R/root"
+	want "root's home by the table's root line, 700" has "$RIG/log" "chmod 700 $R/root"
 fi
 
 # 9. Root: no drop; the same PATH as every user's, as Alpine's.

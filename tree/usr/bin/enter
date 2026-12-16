@@ -82,8 +82,9 @@
 #                           pass NAME...  variables handed on from the caller
 #                                         beside TERM, COLORTERM, SSH_TTY,
 #                                         SSH_CONNECTION, SSH_CLIENT
-# A new home is made as busybox's adduser makes one on Alpine, 2755, and
-# takes its folder's label.
+# A new home is made with the mode of the table's home/* line,
+# usr/lib/base/layout, 0700, no setgid; root's with the table's root line;
+# each takes its folder's label.
 #
 # Before the drop, root reads nothing that a user other than the base's owner
 # can write: the entering user's own files, its variables and its shell, are
@@ -564,17 +565,23 @@ in_init() {
 		note "[*] 5. in init's own view"
 	fi
 
-	# The home, on a first entry, as busybox's adduser makes one on Alpine:
-	# 2755, root's 0700; the user its owner; its label its folder's, which
-	# every folder made there takes.
+	# The home, on a first entry: its mode the table's, one value changed
+	# there alone, home/*'s line for every user, 0700 with no setgid, and
+	# root's own line for root; the user its owner; its label its folder's,
+	# which every folder made there takes. The table is the base's own.
 	newhome=0
 	if [ ! -d "$H" ]; then
 		[ ! -e "$H" ] && [ ! -L "$H" ] || die "$H is there and is no folder: nothing entered"
-		hm=2755
-		[ "$U" != 0 ] || hm=0700
+		hk='home/*'
+		[ "$U" != 0 ] || hk=root
+		hm=
+		while read -r tp tk to tg tmo trest || [ -n "$tp" ]; do
+			[ "$tp" != "$hk" ] || hm=$tmo
+		done < "$L/layout"
+		case $hm in [0-7][0-7][0-7]|[0-7][0-7][0-7][0-7]) ;; *) die "the table $L/layout gives no mode for $hk: nothing entered" ;; esac
 		note "[*] a first entry: $N's home, $H"
 		doit "$BB" mkdir "$H" || die "the home $H could not be made: nothing entered"
-		# the owner first: chown takes a setgid bit away
+		# the owner first, as chown would take a setgid bit away
 		if ! doit "$BB" chown "$U:$G" "$H" || ! doit "$BB" chmod "$hm" "$H"; then
 			# left there half made, no later entry would finish it
 			"$BB" rmdir "$H" 2>/dev/null

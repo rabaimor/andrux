@@ -46,7 +46,7 @@ var/log                             d base base 755  data
 run                                 d base base 755  data
 tmp                                 d 0    0    1777 data
 home                                d base base 755  data
-home/*                              d user user 2755 data
+home/*                              d user user 0700 data
 root                                d 0    0    700  data
 usr/bin/enter                       f base base 755  prog
 usr/bin/initrc                      f base base 755  prog

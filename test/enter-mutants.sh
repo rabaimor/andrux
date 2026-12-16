@@ -102,7 +102,8 @@ row "no XDG_RUNTIME_DIR for every user alike" 18 's/^if \[ -n "\$U" \]; then$/if
 row "the tree's usr/local/bin on PATH" 5 's|^ev_path=\$R/usr/local/bin:|ev_path=|' usr/lib/base/environ.sh
 row "the user's run/user folder made by the door" 5 's/^\tif \[ ! -d "\$R\/run\/user\/\$U" \]; then$/\tif false; then/'
 row "run/user made by the door when missing" 5 's/^\tif \[ ! -d "\$R\/run\/user" \]; then$/\tif false; then/'
-row "a home 2755, as busybox's adduser" 8 's/^\t\thm=2755$/\t\thm=0700/'
+row "a home's mode the table's home/* line" 8 's/^\t\t\t\[ "\$tp" != "\$hk" \] || hm=\$tmo$/\t\t\t:/'
+row "root's home by the table's root line" 8 '/^\t\t\[ "\$U" != 0 \] || hk=root$/d'
 row "a home's owner before its mode" 8 's/doit "\$BB" chown "\$U:\$G" "\$H" || ! doit "\$BB" chmod "\$hm" "\$H"/doit "$BB" chmod "$hm" "$H" || ! doit "$BB" chown "$U:$G" "$H"/'
 row "busybox's sh the default shell" 14 's|^\t\[ -n "\$sh" \] \|\| sh=\$R/usr/bin/sh$|\t[ -n "$sh" ] \|\| sh=/system/bin/sh|'
 row "tmp in RAM only by fstab's word" 18 's/^ram=run$/ram="run tmp"/' usr/bin/initrc
@@ -112,6 +113,9 @@ row "fstab's options checked" 44 '/etc\/fstab.s options for \$R\/tmp, /d' usr/bi
 row "run/user at a new boot" 18 's/^if \[ "\$newboot" = 1 \] || \[ ! -d "\$R\/run\/user" \]; then$/if false; then/' usr/bin/initrc
 row "sshd's environment written" 18 "s/^\tsshenv ''\$/\t:/" usr/bin/initrc
 row "sys as AOSP's table where Android names no 3" 0 '/^\t\tif \[ "\$un" = sys \] && \[ -z "\$uu\$ug\$ugn" \]; then/d' usr/bin/base-layout layout-rig
+row "a default user sshd: its own line, Alpine's left out" 0 's/case " \$ufseen " in \*" sshd "\*) ;; \*)/case x in x)/' usr/bin/base-layout layout-rig
+row "a group already 65533: no nogroup beside it" 0 '/case \$ufgs in \*" \${ux#\*:} "\*) continue ;; esac/d' usr/bin/base-layout layout-rig
+row "and its own group, Alpine's sshd group left out" 0 '/case \$ufg in "\${ux%%:\*}":\*|/d' usr/bin/base-layout layout-rig
 row "sys the default user" 5 's/^\tD=sys$/\tD=bin/'
 /usr/bin/rm -rf "$M" "$M.out"
 [ "$bad" = 0 ] && echo "enter-mutants: every mutant caught, under $SH_FORM" || echo "enter-mutants: a mutant went through, under $SH_FORM"

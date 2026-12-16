@@ -24,7 +24,7 @@ Built whole by root at each entry, by `usr/lib/base/environ.sh`, and the same fo
 | the caller's terminal and ssh session | `TERM`, `COLORTERM`, `SSH_TTY`, `SSH_CONNECTION`, `SSH_CLIENT`, and `etc/enter.conf`'s `pass` names |
 
 - The umask is `022`, Linux's own, for every session and for dinit.
-- A new home is made `2755`, as busybox's `adduser` makes one on Alpine; root's `0700`.
+- A new home is made `0700`, no setgid, the mode of the table's `home/*` line, `usr/lib/base/layout`, its one value; root's `0700`, the table's `root` line.
 
 ## 3. The files
 
