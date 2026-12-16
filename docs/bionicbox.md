@@ -59,7 +59,7 @@ The design of andrux's own core, one static program; written 2026-12-16 08:1x, b
   - its terminal's kind;
   - its standard input, output and error, and its working folder, as open files over the socket (`SCM_RIGHTS`).
 - sud reads the caller from the socket: its numbers by `SO_PEERCRED`, and its groups from `/proc/<pid>/status`. That process's start time is read before and after, so a pid reused in between is refused.
-- The program for a name comes from sud's list, the list a setuid bit would be. Proposed: one file per program, `usr/lib/sud/<name>`, holding the real program's path, shipped by the package that ships the program, as a package sets its own setuid bit. This is direction's open item "sud's list", for the head.
+- The program for a name is `usr/lib/sud/<name>`, a link to the real program, shipped by that program's package; nothing is parsed (12-16 08:0x, the head's form). sud starts the target only as the kernel would on a mount without `nosuid`: root-owned with the setuid bit gives effective and saved uid 0; the setgid bit gives the file's group as effective and saved gid; neither, and sud refuses. Packages keep their stock modes, 4755 and the rest.
 - The start, per `ptstart-x.c`:
   - sud forks a child, which asks to be traced, enters the caller's working folder and execs the program as full root.
   - sud holds the program at its exec stop and makes three calls inside it as syscalls: `setgroups` with the caller's groups, `setresgid` with the caller's gid three times, and `setresuid` with the caller's uid, 0, 0. It restores the instruction and registers, then lets the program go.
@@ -74,7 +74,8 @@ The design of andrux's own core, one static program; written 2026-12-16 08:1x, b
   - **Paths:** the compiled-in root and Android's paths (`/system/bin`, the `/proc` of other processes such as zygote's) are read from one variable, `BIONICBOX_RIG`, the rig's folder. `/proc/self` and init's view stay the kernel's.
   - **A trace:** each act is written to the rig's log in the line the shell door ran, so the cases' `has "$RIG/log" …` checks carry over with small edits. Example: the drop's line is `drop 3 3 3003 1023`, not `chpst -u :3:3:3003:1023`.
   - **Faults:** a stand-in that failed on purpose becomes a fault the `rig` build reads from the rig, as the mutant chpst that keeps root.
-- Each case runs for real in a phone in miniature on the Dell (`test/dell-su.sh`'s shape): `unshare --user --map-root-user --map-auto --setgroups allow --pid --fork --mount-proc --mount`. So `setns`, `setgroups`, the drop and the read-back are the kernel's, not a log's.
+- So the logic rig, like the shell door's, simulates the kernel: the `rig` build's acts go through a stand-in layer that writes the same log lines and reads the same fault files as the stand-in programs did, its `/proc` the rig's.
+- A second rig, `test/kernel-rig.sh`, proves the kernel's part: a release-shaped x86_64 build, compiled for a scratch root, run for real in a phone in miniature on the Dell (`test/dell-su.sh`'s shape): `unshare --user --map-root-user --map-auto --setgroups allow --pid --fork --mount-proc --mount`: `setns`, `setgroups`, the drop, the read-back and sud's start, the kernel's, not a log's.
 - The rig's own cases are numbered, 1 to 44, with gaps. Cases that test only the three starts retire, each named in the rig's head: case 2 (the internal word typed by hand), 27 (initrc's internal word), and the parts of 12 and 41 about re-starting. Case 40's mutant chpst becomes a fault.
 - `test/enter-mutants.sh` keeps its rows. Each row edits a `.rs` file by `sed` and rebuilds the x86_64 `rig` build. A row that no longer compiles counts as a fault of the row, as "does not parse" does today.
 - `test/su-rig.sh` retires with the ssh su. `test/sud-rig.sh` runs sud and the stand-ins in the same sandbox:
@@ -90,4 +91,4 @@ The design of andrux's own core, one static program; written 2026-12-16 08:1x, b
 ## 7. Owed outside this tree
 
 - The `base` recipe builds bionicbox from this tree's `bionicbox/` and makes the links. The tree's shell `enter`, `initrc` and `su`, `environ.sh` and `users.sh` go once the rigs pass.
-- busybox's `su`, `passwd` and `login` stay out of `usr/bin`, since the stand-ins hold those names. Where they go instead is sud's list.
+- busybox's `su`, `passwd` and `login` stay out of `usr/bin`, since the stand-ins hold those names: their links go where `usr/lib/sud/<name>` points, with their stock modes.
