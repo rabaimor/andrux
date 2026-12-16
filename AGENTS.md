@@ -20,7 +20,7 @@ Read before touching anything of andrux's. The current direction, short; its rec
 - **sud is setuid as a service:** a small root service under dinit starts the stock setuid programs (su, passwd, doas…) as root and gives them the caller's real uid and effective uid 0 before their first instruction, as the kernel would; never through ssh, never our own copy of their logic.
 - **Every user is Linux's system account until taken:** nologin and a locked password; taking one is setting its shell and password with stock tools, its home made at first login.
 - **Our own core is written in a memory-safe language that compiles to a static binary,** Rust first; assembly is weighed only if no such language can do it.
-- **The project's name stays out of the core.** No `andrux` in non-optional system internals (the entries are `enter` and `initrc`); the name only on optional tools. `/data/andrux` is only the default root.
+- **The project's name stays out of the core.** No `andrux` in non-optional system internals (the entries are `enter` and `initrc`); the name only on optional tools, never in a path: the default root is `/data/sysroot`.
 - **What Android forces is fixed once, below the packages,** never patched in each package. The only programs of andrux's own design are what Android forces: sud and its stand-ins, enter and initrc; su, doas and the users' tools are stock.
 - **No hardcoded paths in build scripts;** built binaries carry their system's paths compiled in, and nothing resolves paths at run time.
 - **One patch on purpose:** busybox's `chpst` group list, until upstream decides. No runit.
