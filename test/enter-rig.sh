@@ -639,6 +639,12 @@ if run_case 19; then
 	want "a context that may not run dinit: exit 1" [ "$rc" = 1 ]
 	want "said, with the context" has "$RIG/err" "dinit can't be run from SELinux context u:r:magisk:s0"
 	want "nothing started" [ "$(lines "$RIG/log" 'setsid ')" = 0 ]
+	: > "$RIG/mutant-nsenter"
+	door app 0
+	want "an nsenter that leaves it outside init's view: exit 1" [ "$rc" = 1 ]
+	want "its line says so" has "$RIG/err" "setns left it in another"
+	want "and starts nothing" [ ! -e "$RIG/dinit.args" ]
+	/usr/bin/rm -f "$RIG/mutant-nsenter"
 fi
 
 # 20 and 21. A path that does not name this same file in init's own view: nothing runs, the door's or the boot entry's.

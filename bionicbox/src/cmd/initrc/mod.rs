@@ -17,12 +17,25 @@
 //! SERVICE as its first service, boot without one, and returns once dinit
 //! answers.
 //!
-//! usage: initrc [--guide] [SERVICE]
-//! It ends 0 once dinit answers, 1 when it could not start it, said, 2 when
-//! its words are wrong.
+//! Contract: initrc [--guide] [SERVICE]. It ends 0 once dinit answers, 1
+//! when it could not start it, said in one line, 2 when its words are wrong;
+//! --guide shows dinit's line as any user and runs nothing. Its parts: this
+//! file the checks and dinit's start; ram.rs the boot's RAM folders,
+//! run/user, /dev/shm and machine-id; sshenv.rs sshd's environment.
+//!
+//! What its rig proves, test/enter-rig.sh against a stand-in kernel: dinit
+//! started with one environment, in its own session, from another view of
+//! the mounts (18); the refusals, each with nothing started: not root, an
+//! nsenter that leaves it outside init's view, /data not there, no dinit, a
+//! context that may not run it (19); its own path proven in init's view
+//! (21); run and tmp as RAM folders by the table and fstab, left as they are
+//! when mounted, unmounted again when a label fails, /dev/shm and
+//! machine-id kept (18, 43, 44). No kernel rig yet: its mounts run for real
+//! only on a phone.
+mod ram;
+mod sshenv;
 use crate::environ;
 use crate::os;
-use crate::table;
 use std::process::{Command, Stdio};
 
 fn say(s: &str) { println!("{s}"); }
@@ -148,110 +161,10 @@ pub fn main(me: String, args: Vec<String>) -> i32 {
         Err(e) => die(&format!("dinit can't be run from SELinux context {}: {e}; a root tool's own domain can, so start it from there, or give a line of an init script that domain; nothing ran", ctx())),
     }
 
-    // tmp's line of etc/fstab, when one names it a tmpfs: its options.
-    let tmpp = os::tmp();
-    let mut ft = String::new();
-    if let Ok(t) = std::fs::read_to_string(os::etc("fstab")) {
-        for l in t.lines() {
-            let w: Vec<&str> = l.split_whitespace().collect();
-            if w.is_empty() || w[0].starts_with('#') { continue; }
-            if w.get(1) == Some(&tmpp.as_str()) && w.get(2) == Some(&"tmpfs") {
-                ft = w.get(3).unwrap_or(&"defaults").to_string();
-            }
-        }
-    }
-    let mut ram = vec![("run", os::run(""))];
-    if !ft.is_empty() {
-        if !ft.chars().all(|c| c.is_ascii_alphanumeric() || "=,._%-".contains(c)) {
-            die(&format!("etc/fstab's options for {tmpp}, '{ft}', hold a character a line would take apart: nothing mounted; nothing ran"));
-        }
-        ram.push(("tmp", tmpp.clone()));
-    }
-    let mut newboot = false;
-    for (p, path) in &ram {
-        if mounted(path) {
-            say(&format!("[+] {path} is a RAM folder already: left as it is"));
-            continue;
-        }
-        let row = table::row(&lay, p).filter(|x| {
-            !x.owner.is_empty() && x.owner.chars().all(|c| c.is_ascii_digit())
-                && !x.group.is_empty() && x.group.chars().all(|c| c.is_ascii_digit())
-                && !x.mode.is_empty() && x.mode.chars().all(|c| ('0'..='7').contains(&c))
-                && x.label.contains(':')
-        });
-        let Some(row) = row else { die(&format!("the table, {lay}, gives {p} no owner, mode or label: nothing mounted; nothing ran")) };
-        let pp = std::path::Path::new(path);
-        if !pp.is_dir() || pp.symlink_metadata().map(|m| m.file_type().is_symlink()).unwrap_or(true) {
-            die(&format!("{path} is not a folder: nothing mounted; nothing ran"));
-        }
-        let mut o = format!("mode={},nosuid,nodev", row.mode);
-        if *p == "tmp" && ft != "defaults" { o = format!("{o},{ft}"); }
-        say(&format!("[*] {path}, a RAM folder, as Linux's /{p}:"));
-        say(&format!("    mount -t tmpfs -o {o} tmpfs {path}"));
-        if os::mount_tmpfs(path, &o).is_err() {
-            die(&format!("{path} could not be mounted as a RAM folder, in SELinux context {}; nothing ran", ctx()));
-        }
-        // its owner and label from the table, as every folder of the tree gets them
-        let (u, g) = (row.owner.parse().unwrap_or(0), row.group.parse().unwrap_or(0));
-        if os::chown(path, u, g).is_err() || os::set_label(path, &row.label).is_err() {
-            let _ = os::umount(path);
-            die(&format!("{path} could not be given its owner or its label, and was unmounted again; nothing ran"));
-        }
-        if *p == "run" { newboot = true; }
-    }
-    if ram.len() == 1 {
-        say(&format!("[+] {tmpp} stays on storage, as Alpine's /tmp: a line of etc/fstab naming it a tmpfs puts it in RAM"));
-    }
-
-    // run/user, 0755, and each user's own folder of etc/passwd's in it, 0700.
-    let ru = os::run("user");
-    if newboot || !std::path::Path::new(&ru).is_dir() {
-        if os::mkdir_all(&ru).is_ok() && os::chmod(&ru, "0755").is_ok() {
-            if let Ok(t) = std::fs::read_to_string(os::etc("passwd")) {
-                for l in t.lines() {
-                    let f: Vec<&str> = l.splitn(5, ':').collect();
-                    let (Some(pn), Some(pu), Some(pg)) = (f.first(), f.get(2), f.get(3)) else { continue };
-                    if pu.is_empty() || !pu.chars().all(|c| c.is_ascii_digit()) || pg.is_empty() || !pg.chars().all(|c| c.is_ascii_digit()) { continue; }
-                    let d = format!("{ru}/{pu}");
-                    if std::path::Path::new(&d).is_dir() { continue; }
-                    let ok = os::mkdir(&d).is_ok() && os::chown(&d, pu.parse().unwrap_or(0), pg.parse().unwrap_or(0)).is_ok() && os::chmod(&d, "0700").is_ok();
-                    if !ok { say(&format!("[!] {d} could not be made {pn}'s")); }
-                }
-            }
-            say(&format!("[+] {ru}: each user's XDG_RUNTIME_DIR"));
-        } else {
-            say(&format!("[!] {ru} could not be made: XDG_RUNTIME_DIR names folders that are not there"));
-        }
-    }
-
-    // /dev/shm: a RAM folder, 1777, in init's view, made when it is not there.
-    let shm = os::sysp("/dev/shm");
-    let sp = std::path::Path::new(&shm);
-    if mounted(&shm) {
-        say("[+] /dev/shm is a RAM folder already: left as it is");
-    } else if sp.symlink_metadata().map(|m| m.file_type().is_symlink() || !m.is_dir()).unwrap_or(false) {
-        say("[!] /dev/shm is there and is no folder: left as it is");
-    } else if os::mkdir_all(&shm).is_ok() && os::mount_tmpfs(&shm, "mode=1777,nosuid,nodev").is_ok() {
-        say("[+] /dev/shm: a RAM folder, mode 1777");
-    } else {
-        say(&format!("[!] /dev/shm could not be made a RAM folder, in SELinux context {}", ctx()));
-    }
-
-    // etc/machine-id, once: 32 hex digits from the kernel's random id, 0444.
-    let mi = os::etc("machine-id");
-    let cur = std::fs::read_to_string(&mi).ok().and_then(|t| t.lines().next().map(String::from)).unwrap_or_default();
-    let hex = |s: &str| s.len() == 32 && s.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c));
-    if !hex(&cur) {
-        let id: String = std::fs::read_to_string(os::sysp("/proc/sys/kernel/random/uuid")).unwrap_or_default().trim().chars().filter(|c| *c != '-').collect();
-        let tmpf = format!("{mi}.new");
-        let ok = hex(&id) && std::fs::write(&tmpf, format!("{id}\n")).is_ok() && os::chmod(&tmpf, "444").is_ok() && os::rename(&tmpf, &mi).is_ok();
-        if ok {
-            say(&format!("[+] {mi}: this system's id, {id}, written once"));
-        } else {
-            let _ = std::fs::remove_file(&tmpf);
-            say(&format!("[!] {mi} could not be written"));
-        }
-    }
+    let newboot = ram::ram_folders(&lay);
+    ram::run_user(newboot);
+    ram::dev_shm();
+    ram::machine_id();
 
     // One umask for dinit and its services, Linux's own.
     crate::sys::set_umask(0o022);
@@ -265,28 +178,7 @@ pub fn main(me: String, args: Vec<String>) -> i32 {
     env.push(("LOGNAME".into(), "root".into()));
     env.push(("SHELL".into(), os::bin("sh")));
 
-    // Android's environment for sshd's logins, rewritten at every start: one
-    // SetEnv line of every NAME=VALUE that holds for every user alike.
-    let all = environ::build(None);
-    let mut line = format!("SetEnv PATH=\"{}\"", all.path);
-    for w in &all.words {
-        let Some((n, v)) = w.split_once('=') else { continue };
-        if n == "PATH" { continue; }
-        if v.contains('"') || v.contains('\n') {
-            eprintln!("[!] initrc: {n} holds a quote or a line break: left out of sshd's environment");
-            continue;
-        }
-        line.push_str(&format!(" {n}=\"{v}\""));
-    }
-    let s = os::run("sshd");
-    let newf = format!("{s}/.android-environ.conf.new");
-    let body = format!("# Written by {me} at every start, from Android's own environment:\n# every ssh login's variables, as the door's sessions have them.\n{line}\n");
-    let ok = os::mkdir_all(&s).is_ok() && os::chmod(&s, "755").is_ok() && std::fs::write(&newf, body).is_ok() && os::chmod(&newf, "644").is_ok() && os::rename(&newf, &format!("{s}/android-environ.conf")).is_ok();
-    if ok {
-        say(&format!("[+] sshd's environment for its logins: {s}/android-environ.conf"));
-    } else {
-        say(&format!("[!] sshd's environment for its logins could not be written to {s}/android-environ.conf"));
-    }
+    sshenv::write(&me);
 
     // tmpfiles' rules once a boot, in dinit's own environment, before dinit.
     if newboot {

@@ -1,24 +1,38 @@
-//! sud: setuid as a service. dinit runs it as root; it listens on
-//! run/sud/socket, which any user may reach, as anyone may run a setuid file.
-//! A stand-in, su, passwd, doas or login, sends its words, its terminal's
-//! kind, its standard input, output and error and its working folder; sud
-//! reads the caller from the socket as the kernel took it at its connect,
-//! its numbers by SO_PEERCRED and its groups by SO_PEERGROUPS, a caller
-//! whose real and effective numbers differ refused; then it starts the
-//! program named usr/lib/sud/<name>, a link to the real one, only as the kernel would on a
-//! mount without nosuid: root-owned, with the setuid bit, effective and saved
-//! uid 0; the setgid bit, the file's group as effective and saved gid;
-//! neither, and it refuses. The start is ptrace's, before the program's first
-//! instruction; its environment clean, PATH, TERM and LANG, since the kernel
-//! sets no AT_SECURE for it. The program's exit code goes back.
+//! sud: setuid as a service. dinit runs it as root. It listens on an
+//! abstract socket named by the tree's run/sud/socket, @<root>/run/sud/socket:
+//! no file, so no file's label stands between a caller's SELinux domain and
+//! it (measured on the a53 on 12-16: adb's shell may write no socket file
+//! under /data, and reaches an abstract one held by root), and a name of the
+//! tree's own, so two trees never meet. A stand-in, su, passwd, doas or
+//! login, sends its words, its terminal's kind, its standard input, output
+//! and error and its folder. sud reads the caller as the kernel took it at
+//! its connect, its numbers by SO_PEERCRED and its groups by SO_PEERGROUPS,
+//! and refuses a caller whose real and effective numbers differ. It starts
+//! usr/lib/sud/<name>, a link to the real program, only as the kernel would
+//! on a mount without nosuid: root's with the setuid bit, effective and
+//! saved uid 0; the setgid bit, the file's group as effective and saved
+//! gid; neither, refused. The start is ptrace's, before the program's first
+//! instruction (ptrace.rs); its environment clean, PATH, TERM and LANG,
+//! since the kernel sets no AT_SECURE for it; every signal's handling the
+//! default.
+//!
+//! Contract: sud takes no word; as root only; 1 when it can't listen. Each
+//! start answers its stand-in "E <code>", the program's exit code, 128 and
+//! the signal when a signal ended it, or "R <why>" when nothing of it ran.
+//!
+//! What its rig proves, test/kernel-rig.sh, by the kernel itself in a user
+//! namespace, cases 1 to 19: each of the stand-ins' cases (cmd/su.rs), the
+//! refusals of names with a slash, a dot first or a space, or no link (11),
+//! and each of the three injected calls failed by the kernel ending the
+//! start with nothing run and nothing left (12).
 //!
 //! The protocol, one connection a start: the stand-in's one message,
 //! "sud 1", NAME, TERM, then each word, each ended by a zero byte, with four
 //! open files beside it, 0, 1, 2 and its folder; then lines "K <signal>"
 //! from the stand-in, and from sud "R <why>" for a refusal or "E <code>".
+mod ptrace;
 use crate::environ;
 use crate::os;
-use crate::ptrace;
 use crate::sys;
 use std::io::{BufRead, BufReader, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
@@ -26,6 +40,11 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::CommandExt;
 
 pub fn socket_path() -> String { os::run("sud/socket") }
+/// The abstract socket of that name.
+pub fn abstract_addr(name: &str) -> std::io::Result<std::os::unix::net::SocketAddr> {
+    use std::os::android::net::SocketAddrExt;
+    std::os::unix::net::SocketAddr::from_abstract_name(name.as_bytes())
+}
 
 fn log(s: &str) {
     eprintln!("sud: {s}");
@@ -42,24 +61,20 @@ pub fn main(args: Vec<String>) -> i32 {
         eprintln!("sud: as root only: dinit starts it as root");
         return 1;
     }
-    let dir = os::run("sud");
+    // An abstract socket, its name the tree's run/sud/socket: no file, so
+    // no label of a file stands between a caller's domain and it (measured
+    // on the a53, 12-16 08:4x: adb's shell may write no socket file under
+    // /data, and reaches an abstract one held by root); the name is the
+    // tree's own, so two trees never meet. Anyone may take a free abstract
+    // name, so a stand-in sends nothing to a holder that is not root.
     let sock = socket_path();
-    if std::fs::create_dir_all(&dir).is_err() || os::chmod(&dir, "0755").is_err() {
-        eprintln!("sud: {dir} could not be made");
-        return 1;
-    }
-    let _ = std::fs::remove_file(&sock);
-    let l = match UnixListener::bind(&sock) {
+    let l = match abstract_addr(&sock).and_then(|a| UnixListener::bind_addr(&a)) {
         Ok(l) => l,
-        Err(e) => { eprintln!("sud: {sock} could not be listened on: {e}"); return 1; }
+        Err(e) => { eprintln!("sud: the socket @{sock} could not be listened on: {e}"); return 1; }
     };
-    if os::chmod(&sock, "0666").is_err() {
-        eprintln!("sud: {sock} could not be opened to every user");
-        return 1;
-    }
     // each start's handler is reaped by the kernel
     sys::set_signal(17, sys::SIG_IGN);
-    log(&format!("listening on {sock}"));
+    log(&format!("listening on @{sock}"));
     for c in l.incoming() {
         let Ok(c) = c else { continue };
         match sys::do_fork() {

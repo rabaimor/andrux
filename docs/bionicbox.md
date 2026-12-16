@@ -23,16 +23,13 @@ The design of andrux's own core, one static program; written 2026-12-16 08:1x, b
 
 ## 3. Modules
 
-- `main`: picks the command, refuses an unknown name.
-- `layout`: the compiled-in paths.
-- `sys`: bionic's functions and the kernel's calls, declared by hand: `setns`, `setgroups`, `setresgid`, `setresuid`, `mount`, `setxattr`, `ptrace`, `waitpid`, `sendmsg` with `SCM_RIGHTS`, `SO_PEERCRED`.
-- `conf`: `etc/enter.conf`.
-- `users`: `etc/passwd` and `etc/group`. These are `users.sh`'s rules: a line it can't take is passed over, and said.
-- `table`: the base's file table, `usr/lib/base/layout`. It gives a home's mode and the RAM folders' owners, modes and labels.
-- `environ`: `environ.sh`'s rules. Android's variables come by name from zygote's environment, read as root's and init's own child, then `PATH`, `TMPDIR`, `LANG` and `XDG_RUNTIME_DIR`.
-- `say`: every line of its own goes to the error output, with `--verbose` and `--guide`. `--guide` prints each act as the line one would type for it, `nsenter`, `mkdir`, `chown`, and runs none.
-- `door`, `initrc`, `sud`, `standin`: one each.
-- `ptrace`: sud's start, one part for each processor. aarch64 uses `PTRACE_GETREGSET`, armv7 and x86_64 use `PTRACE_GETREGS`, as `ptstart.c` and `ptstart-x.c` do.
+- Each command is a module of `src/cmd/`, and opens with its `//!` doc: what it does, its contract, and what its rig proves (his wish of 12-16 08:30). The vault's status files link to those docs and never copy them. A file that grows splits by topic into a folder of parts, which costs nothing in the built program.
+  - `cmd/enter/`: `mod.rs` the words, who calls and the way into init's view; `user.rs` the user; `inside.rs` the home, the environment, the groups, the drop and its read-back; `landed.rs` the session's start.
+  - `cmd/initrc/`: `mod.rs` the checks and dinit's start; `ram.rs` the boot's RAM folders, `run/user`, `/dev/shm` and `machine-id`; `sshenv.rs` sshd's environment.
+  - `cmd/sud/`: `mod.rs` the service; `ptrace.rs` its start, one part for each processor: aarch64 by `PTRACE_GETREGSET`, armv7 and x86_64 by `PTRACE_GETREGS`, as `ptstart.c` and `ptstart-x.c` do.
+  - `cmd/su.rs`, `passwd.rs`, `doas.rs`, `login.rs`: each its own contract over the shared `standin.rs`.
+- Beside them, what they share: `conf` (`etc/enter.conf`), `environ` (`environ.sh`'s rules), `os/` (the compiled-in paths, the acts, the ids read back), `say` (lines to the error output, `--verbose`, `--guide`), `sys/` (bionic's functions and the kernel's calls declared by hand, the socket's in `sock.rs`), `table` (`usr/lib/base/layout`), `users` (`etc/passwd` and `etc/group`, a line it can't take passed over and said).
+- `main.rs` picks the command and refuses an unknown name.
 
 ## 4. The door in one process
 
@@ -53,7 +50,8 @@ The design of andrux's own core, one static program; written 2026-12-16 08:1x, b
 
 ## 5. sud
 
-- dinit starts it as root, as the service `sud`. It listens on `run/sud/socket`, which any user may reach, as anyone may run a setuid file.
+- dinit starts it as root, as the service `sud`. It listens on an abstract socket named by the tree's own `run/sud/socket`, `@/data/sysroot/run/sud/socket` by default, which any user may reach, as anyone may run a setuid file. No file: on the a53 on 12-16, adb's `shell` domain was refused `write` on a socket file under `/data`, labelled `media_rw_data_file` or `shell_data_file`, and reached an abstract socket held by root in KernelSU's domain, as did an app's uid; an abstract name has no file label, only `connectto` against the listener's domain. The tree's path as the name keeps two trees apart.
+- An abstract name is anyone's to take first, so a stand-in sends nothing to a holder that is not root, by `SO_PEERCRED` on its own end.
 - A stand-in run by root starts its program directly, as a setuid file run by root would. A stand-in run by anyone else connects and sends:
   - its own words;
   - its terminal's kind;
@@ -76,12 +74,12 @@ The design of andrux's own core, one static program; written 2026-12-16 08:1x, b
   - **A trace:** each act is written to the rig's log in the line the shell door ran, so the cases' `has "$RIG/log" …` checks carry over with small edits. Example: the drop's line is `drop 3 3 3003 1023`, not `chpst -u :3:3:3003:1023`.
   - **Faults:** a stand-in that failed on purpose becomes a fault the `rig` build reads from the rig, as the mutant chpst that keeps root.
 - So the logic rig, like the shell door's, simulates the kernel: the `rig` build's acts go through a stand-in layer that writes the same log lines and reads the same fault files as the stand-in programs did, its `/proc` the rig's.
-- A second rig, `test/kernel-rig.sh`, proves the kernel's part: a release-shaped x86_64 build, compiled for `test/kernel-rig.layout`'s scratch root, run for real in a phone in miniature on the Dell (`test/dell-su.sh`'s shape): `unshare --user --map-root-user --map-auto --setgroups allow --pid --fork --mount-proc --mount`, a tmpfs mounted `nosuid` over the root as Android's `/data`: `setns`, `setgroups`, the drop, the read-back and sud's start, the kernel's, not a log's. 50 checks, all green on 12-16 08:3x. The door's part, its shell a plain copy of `test/sud-ids.c`:
+- A second rig, `test/kernel-rig.sh`, proves the kernel's part: a release-shaped x86_64 build, compiled for `test/kernel-rig.layout`'s scratch root, run for real in a phone in miniature on the Dell (`test/dell-su.sh`'s shape): `unshare --user --map-root-user --map-auto --setgroups allow --pid --fork --mount-proc --mount`, a tmpfs mounted `nosuid` over the root as Android's `/data`: `setns`, `setgroups`, the drop, the read-back and sud's start, the kernel's, not a log's. 52 checks, all green on 12-16 09:07, in a network namespace of its own besides, where sud's abstract socket lives apart from the machine's. The door's part, its shell a plain copy of `test/sud-ids.c`:
   - root from another view of the mounts, a tmpfs on `/mnt` there alone, lands in init's view as `sys`, uid, gid and saved alike 3, groups `3 1023 3003` from `etc/group`; its home made 0700 and its own, `run/user/3` 0700, `etc/skel` copied; the environment whole, `TERM` the caller's and nothing else of it;
   - a second entry keeps the home and copies no skel; an app by number, 10123, gets bionic's name `u0_a123`, its own group and inet; root enters with no drop; uid 2000 is refused;
   - `--dir` keeps the same folder and refuses one of the other view alone; `--guide` shows `setpriv --reuid=4 --regid=4 --groups=4 --` and makes nothing.
 - The rig's own cases are numbered, 1 to 44, with gaps. Cases that test only the three starts retire, each named in the rig's head: case 2 (the internal word typed by hand), 27 (initrc's internal word), and the parts of 12 and 41 about re-starting. Case 40's mutant chpst becomes a fault.
-- `test/enter-mutants.sh` keeps its rows. Each row edits a `.rs` file by `sed` and rebuilds the x86_64 `rig` build. A row that no longer compiles counts as a fault of the row, as "does not parse" does today.
+- `test/enter-mutants.sh`: each row takes one guard out of a copy of `bionicbox/`, an exact text found once replaced, rebuilds it by a quick profile, the `rig` build for `enter-rig.sh` or the `kfault` build for `kernel-rig.sh`, and names the case that must then fail; a row that does not build is a fault of the row. The base-layout rows stay `sed` edits of the shell tool. Rows of the three-start relay retired with it, each named in the file's head.
 - `test/su-rig.sh` retires with the ssh su. `test/kernel-rig.sh` runs sud and the stand-ins in the same sandbox, its stock busybox built for its root by `~/tmp/andrux-switch/bb-users/build-x86_64.sh` until the base recipe builds an x86_64 one:
   - a caller's ids and groups reach a setuid program, `test/sud-ids.c`, as `2000 0 0 / 2000 2000 2000 / 1015 3003`, and a setgid one with the file's group; neither bit, or not root's, refused;
   - only `LANG`, `PATH` and `TERM` reach it, `LD_PRELOAD` never; its input, folder and exit code are the caller's; SIGINT goes on, and the stand-in killed hangs it up;

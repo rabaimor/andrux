@@ -1,67 +1,10 @@
-//! Paths and acts. The release build makes each act by the kernel's own call;
-//! the rigs' build, the feature rig, puts Android's paths and the root under
-//! BIONICBOX_RIG and makes each act as the rig's stand-ins did: the same line
-//! into the rig's log, the same fault files read.
-
+//! The acts: each the kernel's own call in a release, the rig's log line and
+//! fault file in the rigs' build.
+#[cfg(feature = "rig")]
+use super::rig;
+#[allow(unused_imports)]
 use crate::sys;
 use std::io;
-
-// The system's folders, from its layout file, compiled in by build.sh as
-// every recipe reads them: nothing finds a path at run time.
-pub const ROOT: &str = env!("BBX_ROOT");
-pub const BINDIR: &str = env!("BBX_BINDIR");
-pub const LIBDIR: &str = env!("BBX_LIBDIR");
-pub const SYSCONFDIR: &str = env!("BBX_SYSCONFDIR");
-pub const LOCALSTATEDIR: &str = env!("BBX_LOCALSTATEDIR");
-pub const RUNSTATEDIR: &str = env!("BBX_RUNSTATEDIR");
-pub const TEMPDIR: &str = env!("BBX_TEMPDIR");
-pub const LOCALDIR: &str = env!("BBX_LOCALDIR");
-
-#[cfg(feature = "rig")]
-fn rig() -> &'static str {
-    use std::sync::OnceLock;
-    static R: OnceLock<String> = OnceLock::new();
-    R.get_or_init(|| match std::env::var("BIONICBOX_RIG") {
-        Ok(v) if v.starts_with('/') => v,
-        _ => {
-            eprintln!("bionicbox: the rig's build needs BIONICBOX_RIG, the rig's folder");
-            std::process::exit(2)
-        }
-    })
-}
-
-/// The system's root: the layout's, or the rig's copy of the tree.
-pub fn root() -> String {
-    #[cfg(feature = "rig")]
-    {
-        return format!("{}/root", rig());
-    }
-    #[cfg(not(feature = "rig"))]
-    ROOT.to_string()
-}
-pub fn rootp(rel: &str) -> String { format!("{}/{}", root(), rel) }
-pub fn bin(name: &str) -> String { format!("{}/{}/{}", root(), BINDIR, name) }
-pub fn etc(name: &str) -> String { format!("{}/{}/{}", root(), SYSCONFDIR, name) }
-pub fn lib(rel: &str) -> String { format!("{}/{}/{}", root(), LIBDIR, rel) }
-pub fn run(rel: &str) -> String { if rel.is_empty() { format!("{}/{}", root(), RUNSTATEDIR) } else { format!("{}/{}/{}", root(), RUNSTATEDIR, rel) } }
-pub fn tmp() -> String { format!("{}/{}", root(), TEMPDIR) }
-pub fn var(rel: &str) -> String { format!("{}/{}/{}", root(), LOCALSTATEDIR, rel) }
-pub fn local_bin() -> String { format!("{}/{}/bin", root(), LOCALDIR) }
-
-/// A path of Android's own, /proc, /system, /dev: the rig's copy in its build.
-pub fn sysp(p: &str) -> String {
-    // the rig's stand-ins for Android's programs are in its bin, as the shell
-    // door's rig turned /system/bin into it
-    #[cfg(feature = "rig")]
-    {
-        if let Some(rest) = p.strip_prefix("/system/bin") {
-            return format!("{}/bin{}", rig(), rest);
-        }
-        return format!("{}{}", rig(), p);
-    }
-    #[cfg(not(feature = "rig"))]
-    p.to_string()
-}
 
 #[cfg(feature = "rig")]
 pub fn log(line: &str) {
@@ -78,7 +21,7 @@ pub fn rig_fault(_name: &str) -> bool {
     false
 }
 #[cfg(feature = "rig")]
-fn fault(name: &str) -> bool { std::path::Path::new(&format!("{}/{}", rig(), name)).exists() }
+pub(crate) fn fault(name: &str) -> bool { std::path::Path::new(&format!("{}/{}", rig(), name)).exists() }
 #[cfg(feature = "rig")]
 fn failed() -> io::Error { io::Error::new(io::ErrorKind::Other, "the rig's stand-in failed") }
 
@@ -175,11 +118,6 @@ pub fn set_label(p: &str, l: &str) -> io::Result<()> {
     sys::set_label(p, l)
 }
 
-/// The view of the mounts a process stands in, by name: mnt:[digits].
-pub fn view_of(pid: &str) -> Option<String> {
-    std::fs::read_link(sysp(&format!("/proc/{pid}/ns/mnt"))).ok().map(|p| p.to_string_lossy().into_owned())
-}
-
 /// Into init's own view of the mounts.
 pub fn enter_init_view() -> io::Result<()> {
     #[cfg(feature = "rig")]
@@ -225,46 +163,3 @@ pub fn drop_to(u: u32, g: u32, groups: &[u32]) -> io::Result<()> {
     }
 }
 
-/// Android's own number of a name, bionic's table and its rules for apps.
-pub fn android_uid(name: &str) -> Option<u32> {
-    #[cfg(feature = "rig")]
-    {
-        let o = std::process::Command::new(format!("{}/bin/id", rig())).args(["-u", name]).env_clear().output().ok()?;
-        if !o.status.success() { return None; }
-        return String::from_utf8_lossy(&o.stdout).trim().parse().ok();
-    }
-    #[cfg(not(feature = "rig"))]
-    sys::ids_of_name(name).map(|(u, _)| u)
-}
-/// Android's own name of a number.
-pub fn android_name(u: u32) -> Option<String> {
-    #[cfg(feature = "rig")]
-    {
-        let o = std::process::Command::new(format!("{}/bin/id", rig())).args(["-nu", &u.to_string()]).env_clear().output().ok()?;
-        if !o.status.success() { return None; }
-        return Some(String::from_utf8_lossy(&o.stdout).trim().to_string());
-    }
-    #[cfg(not(feature = "rig"))]
-    sys::name_of_uid(u)
-}
-
-/// The numbers of a process, by its status file: Uid's four, Gid's four, Groups.
-pub struct Ids { pub uid: Vec<String>, pub gid: Vec<String>, pub groups: Vec<String> }
-pub fn ids_of(status: &str) -> Option<Ids> {
-    let t = std::fs::read_to_string(status).ok()?;
-    let mut ids = Ids { uid: vec![], gid: vec![], groups: vec![] };
-    for l in t.lines() {
-        let mut w = l.split_whitespace();
-        match w.next() {
-            Some("Uid:") => ids.uid = w.map(String::from).collect(),
-            Some("Gid:") => ids.gid = w.map(String::from).collect(),
-            Some("Groups:") => ids.groups = w.map(String::from).collect(),
-            _ => {}
-        }
-    }
-    Some(ids)
-}
-/// The real number of this process, as its status file shows it.
-pub fn me() -> Option<u32> {
-    ids_of(&sysp("/proc/self/status"))?.uid.first()?.parse().ok()
-}

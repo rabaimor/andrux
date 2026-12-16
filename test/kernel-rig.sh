@@ -4,14 +4,16 @@
 # whole group list and its read-back, the home it makes; and sud, its start
 # by ptrace and its stand-ins. The sandbox is a phone in miniature in a user
 # namespace of its own, with a pid namespace whose process 1 stands for init
-# and a mount namespace whose tmpfs, nosuid as Android's /data, is the root.
+# a mount namespace whose tmpfs, nosuid as Android's /data, is the root, and
+# a network namespace, where sud's abstract socket lives apart from the Dell's.
 # Inner numbers up to 65535 are real users there (/etc/subuid's block), so
 # uid 2000 with groups 3003 and 1015 is a caller as on a phone.
 #
 # The program under test is a release in all but one thing, the Cargo feature
 # kfault: run/sud/fault-<k> makes sud's k-th injected call one no kernel has,
 # so the kernel itself fails it. It is built here, by bionicbox/build.sh, for
-# test/kernel-rig.layout, whose ROOT is /tmp/kernel-rig/root.
+# test/kernel-rig.layout, whose ROOT is /tmp/kernel-rig/root; RIG_BIONICBOX
+# names one built so elsewhere, as enter-mutants.sh does for each mutant.
 #
 # Its stock programs: test/sud-ids.c, built here by the NDK's clang, a setuid
 # program that prints what the kernel gave it; and a busybox with su and
@@ -36,15 +38,20 @@ if [ "${1-}" != --inside ]; then
 	esac
 	if [ -e "$S/lock" ] && kill -0 "$(cat "$S/lock")" 2>/dev/null; then echo "another kernel rig runs, pid $(cat "$S/lock"): nothing ran"; exit 2; fi
 	mkdir -p "$S/root" "$S/out" && echo $$ > "$S/lock" || exit 2
-	echo "building bionicbox, feature kfault, for $HERE/test/kernel-rig.layout"
-	LAYOUT=$HERE/test/kernel-rig.layout OUT=$S/out CARGO_TARGET_DIR=$S/target sh "$HERE/bionicbox/build.sh" --kfault x86_64-linux-android > "$S/build.log" 2>&1 \
-		|| { tail -20 "$S/build.log"; echo "the build failed: nothing ran"; exit 2; }
+	if [ -n "${RIG_BIONICBOX:-}" ]; then
+		# a build made elsewhere, as enter-mutants.sh hands one: kfault, this layout
+		mkdir -p "$S/out/x86_64-linux-android" && cp "$RIG_BIONICBOX" "$S/out/x86_64-linux-android/bionicbox" || exit 2
+	else
+		echo "building bionicbox, feature kfault, for $HERE/test/kernel-rig.layout"
+		LAYOUT=$HERE/test/kernel-rig.layout OUT=$S/out CARGO_TARGET_DIR=$S/target sh "$HERE/bionicbox/build.sh" --kfault x86_64-linux-android > "$S/build.log" 2>&1 \
+			|| { tail -20 "$S/build.log"; echo "the build failed: nothing ran"; exit 2; }
+	fi
 	"$NDK/bin/clang" --target=x86_64-linux-android24 -static -O2 -o "$S/out/sud-ids" "$HERE/test/sud-ids.c" \
 		|| { echo "sud-ids.c did not build: nothing ran"; exit 2; }
 	bb=${RIG_BUSYBOX:-}
 	if [ -n "$bb" ] && ! grep -aq "$R/etc/shadow" "$bb"; then echo "RIG_BUSYBOX, $bb, names no $R/etc/shadow: built for another root; nothing ran"; exit 2; fi
 	cp "$HERE/test/sud-client.py" "$S/out/"
-	unshare --user --map-root-user --map-auto --setgroups allow --pid --fork --mount-proc --mount \
+	unshare --user --map-root-user --map-auto --setgroups allow --pid --fork --mount-proc --mount --net \
 		env -i PATH=/usr/bin RIG_BUSYBOX="$bb" bash "$0" --inside
 	rc=$?
 	rm -f "$S/lock"
@@ -96,11 +103,19 @@ target() { # target MODE [OWNER:GROUP] [FILE]
 as2000() { setpriv --reuid 2000 --regid 2000 --groups 3003,1015 "$@"; }
 sudlog() { cat "$S/sud.err"; }
 
-env -i PATH=/usr/bin "$R/usr/bin/sud" 2> "$S/sud.err" &
-sudpid=$!
-for _ in $(seq 50); do [ -S "$R/run/sud/socket" ] && break; sleep 0.1; done
-[ -S "$R/run/sud/socket" ] || { bad "sud listens" "$(sudlog)"; exit 1; }
-ok "sud listens on run/sud/socket, $(stat -c %a "$R/run/sud/socket")"
+# sud's abstract socket, by its name in the kernel's list
+listening() { grep -q " @$R/run/sud/socket\$" /proc/net/unix; }
+# sud started as dinit would, with a variable of its own that no program may see
+startsud() {
+	env -i PATH=/usr/bin SUD_OWN=dinit "$R/usr/bin/sud" 2>> "$S/sud.err" &
+	sudpid=$!
+	for _ in $(seq 50); do listening && break; sleep 0.1; done
+}
+: > "$S/sud.err"
+mkdir -p "$R/run/sud"
+startsud
+listening || { bad "sud listens" "$(sudlog)"; exit 1; }
+ok "sud listens on @$R/run/sud/socket"
 cd "$S/w" || exit 2
 
 # 1. a setuid program: the caller's real numbers and groups, effective and saved 0
@@ -142,6 +157,9 @@ check "6  its input is the caller's" has "read a line"
 for _ in $(seq 50); do grep -q waiting "$S/o7" 2>/dev/null && break; sleep 0.1; done
 sp=$(pgrep -f -x "$R/usr/bin/su wait" | head -1)
 [ -n "$sp" ] && kill -INT "$sp"
+# bounded: a program that ignores the signal fails the case, never hangs the rig
+for _ in $(seq 50); do grep -q '^rc=' "$S/o7" && break; sleep 0.1; done
+grep -q '^rc=' "$S/o7" || { pkill -KILL -x ids; [ -n "$sp" ] && kill -KILL "$sp"; }
 wait $! 2>/dev/null
 cp "$S/o7" "$S/o"; rc=$(sed -n 's/^rc=//p' "$S/o")
 check "7  SIGINT to the stand-in ends the program by it: 130" test "$rc" = 130
@@ -154,6 +172,8 @@ sp=$(pgrep -f -x "$R/usr/bin/su wait" | head -1)
 sleep 0.5
 left=$(for c in /proc/[0-9]*/comm; do [ "$(cat "$c" 2>/dev/null)" = ids ] && echo "${c%/comm}"; done)
 check "8  the stand-in killed: its program ends too" test -z "$left"
+pkill -KILL -x ids
+check "8  sud itself still listens" listening
 
 # 9. a caller whose real and effective numbers differ: refused
 setpriv --ruid 2000 --euid 2001 --regid 2000 --groups 3003 "$R/usr/bin/su" > "$S/o" 2>&1; rc=$?
@@ -196,9 +216,14 @@ check "13 root: the caller's environment, as a setuid file run by root keeps it"
 kill "$sudpid"; wait "$sudpid" 2>/dev/null
 as2000 "$R/usr/bin/su" > "$S/o" 2>&1; rc=$?
 check "14 sud not running: the stand-in says how to start it" eval 'has "sud does not answer" && [ $rc = 1 ]'
-env -i PATH=/usr/bin "$R/usr/bin/sud" 2>> "$S/sud.err" &
-sudpid=$!
-for _ in $(seq 50); do [ -S "$R/run/sud/socket" ] && break; sleep 0.1; done
+# the name taken first by uid 2000: the stand-in sends it nothing, its input above all
+python3 "$S/out/sud-client.py" "$R/run/sud/socket" squat > "$S/o14" 2>&1 &
+for _ in $(seq 50); do listening && break; sleep 0.1; done
+echo "a password" | as2000 "$R/usr/bin/su" > "$S/o" 2>&1; rc=$?
+wait $!
+cat "$S/o14" >> "$S/o"
+check "14 the socket's name held by uid 2000: nothing sent, said" eval 'has "held by uid 2000" && has "the squatter got 0 bytes" && [ $rc = 1 ]'
+startsud
 
 # 15-19. stock busybox su and passwd, through sud
 if [ -z "$RIG_BUSYBOX" ]; then

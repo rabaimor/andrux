@@ -1,10 +1,7 @@
-//! The stand-ins, su, passwd, doas and login: each asks sud to start the
-//! stock program of its name as the kernel would start a setuid file. Run by
-//! root, a stand-in starts it itself, as a setuid file run by root changes
-//! nothing. The signals its terminal sends it go on to the program; it ends
-//! with the program's exit code.
+//! The part the four stand-ins share, su, passwd, doas and login; each
+//! command's own module, cmd/<name>.rs, holds its contract and its rig.
 use crate::os;
-use crate::sud;
+use crate::cmd::sud;
 use crate::sys;
 use std::io::{BufRead, BufReader, Write};
 use std::os::fd::AsRawFd;
@@ -15,7 +12,7 @@ use std::sync::atomic::{AtomicI32, Ordering};
 static SIG: AtomicI32 = AtomicI32::new(0);
 extern "C" fn caught(s: i32) { SIG.store(s, Ordering::SeqCst); }
 
-pub fn main(name: &str, args: Vec<String>) -> i32 {
+pub fn run(name: &str, args: Vec<String>) -> i32 {
     let path = os::lib(&format!("sud/{name}"));
     if sys::uid() == 0 {
         let e = std::process::Command::new(&path).arg0(name).args(&args).exec();
@@ -23,13 +20,19 @@ pub fn main(name: &str, args: Vec<String>) -> i32 {
         return 1;
     }
     let sock = sud::socket_path();
-    let mut c = match UnixStream::connect(&sock) {
+    let mut c = match sud::abstract_addr(&sock).and_then(|a| UnixStream::connect_addr(&a)) {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("{name}: sud does not answer at {sock}: {e}; as root: dinitctl start sud");
+            eprintln!("{name}: sud does not answer at @{sock}: {e}; as root: dinitctl start sud");
             return 1;
         }
     };
+    // an abstract name is anyone's to take: its holder must be root's sud
+    match sys::peer(c.as_raw_fd()) {
+        Ok((_, 0, _)) => {}
+        Ok((pid, u, _)) => { eprintln!("{name}: @{sock} is held by uid {u}, pid {pid}, not root's sud: nothing was sent"); return 1; }
+        Err(e) => { eprintln!("{name}: the holder of @{sock} can't be read: {e}; nothing was sent"); return 1; }
+    }
     let term = std::env::var("TERM").unwrap_or_default();
     let mut msg: Vec<u8> = vec![];
     for w in ["sud 1", name, &term].iter().map(|s| s.to_string()).chain(args.into_iter()) {
@@ -43,7 +46,7 @@ pub fn main(name: &str, args: Vec<String>) -> i32 {
         return 1;
     }
     drop(cwd);
-    for s in [1, 2, 3, 15] { sys::set_signal(s, caught as usize); }
+    for s in [1, 2, 3, 15] { sys::set_signal(s, caught as extern "C" fn(i32) as usize); }
     let _ = c.set_read_timeout(Some(std::time::Duration::from_millis(100)));
     let mut rd = BufReader::new(c.try_clone().expect("a socket's copy"));
     loop {

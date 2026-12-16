@@ -5,6 +5,9 @@
 #                                     would send; prints sud's answer
 #   sud-client.py SOCKET gone         uid 2000 connects and ends; another
 #                                     process sends its request after it
+#   sud-client.py SOCKET squat        uid 2000 takes the socket's name before
+#                                     sud, takes one connection, says how many
+#                                     bytes it got
 #   sud-client.py SOCKET reuse UID    uid 2000, groups 3003, connects and ends;
 #                                     its pid is handed to a new process of
 #                                     UID with groups 3003 1015 by ns_last_pid,
@@ -41,30 +44,62 @@ def request(s, name, words=()):
     print("sud:", out.decode().strip(), flush=True)
 
 
+def connect(s):
+    s.connect("\0" + sock_path)
+
+
 def connected_by_child(uid, groups):
     """A child of uid connects, hands its socket over and ends: its pid."""
     a, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
     pid = os.fork()
     if pid == 0:
-        drop(uid, groups)
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.connect(sock_path)
-        socket.send_fds(b, [b"x"], [s.fileno()])
+        try:
+            drop(uid, groups)
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            connect(s)
+            socket.send_fds(b, [b"x"], [s.fileno()])
+        except OSError as e:
+            print(f"rig: the child could not connect: {e}", flush=True)
+            os._exit(3)
         os._exit(0)
+    b.close()
     _, fds, _, _ = socket.recv_fds(a, 1, 1)
     os.waitpid(pid, 0)
+    if not fds:
+        sys.exit(3)
     return pid, socket.socket(fileno=fds[0])
 
 
 if mode == "raw":
     pid = os.fork()
     if pid == 0:
-        drop(2000, [3003])
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.connect(sock_path)
-        request(s, sys.argv[3])
+        try:
+            drop(2000, [3003])
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            connect(s)
+            request(s, sys.argv[3])
+        except OSError as e:
+            print(f"rig: could not ask sud: {e}", flush=True)
         os._exit(0)
     os.waitpid(pid, 0)
+elif mode == "squat":
+    drop(2000, [3003])
+    l = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    l.bind("\0" + sock_path)
+    l.listen(1)
+    l.settimeout(5)
+    got = 0
+    try:
+        c, _ = l.accept()
+        c.settimeout(2)
+        while True:
+            b = c.recv(4096)
+            if not b:
+                break
+            got += len(b)
+    except OSError:
+        pass
+    print(f"the squatter got {got} bytes", flush=True)
 elif mode == "gone":
     pid, s = connected_by_child(2000, [3003])
     request(s, "su", ["exit", "5"])

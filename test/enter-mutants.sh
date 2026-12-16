@@ -1,120 +1,192 @@
 #!/bin/bash
-# enter-mutants.sh: a case of enter-rig.sh, or of sshd-rig.sh, counts only once
-# a tree with its guarding line taken out fails it. Each row: a line taken out
-# of a copy of the tree, the case that must then fail, and its rig, enter-rig
-# without a word. Run inside the same capped scope as the rigs:
-#   systemd-run --user --scope -q -p TasksMax=300 -p MemoryMax=1G timeout 600 bash test/enter-mutants.sh
-# Under another shell than bash, as the rig: RIG_SH, its full path, handed to
-# the rig and parsing each mutant, as RIG_SH=/usr/bin/mksh.
+# enter-mutants.sh: a case of a rig counts only once the code with its guard
+# taken out fails it. Each row takes one guard out of a copy, names the case
+# that must then fail and its rig.
+#
+#   rs ROW CASE FILE OLD NEW [kernel-rig]: bionicbox's guards. OLD, exact
+#     text found once in bionicbox/src/FILE, becomes NEW in a copy of
+#     bionicbox/; the copy is built, x86_64, the rig's build (feature rig) for
+#     enter-rig.sh, the kernel rig's (kfault, test/kernel-rig.layout) for
+#     kernel-rig.sh, by a quick profile, no LTO and no optimizing, which
+#     changes no behaviour. A mutant that does not build is a fault of the row.
+#     enter-rig runs its CASE alone; kernel-rig runs whole, and its CASE must
+#     show a FAIL line.
+#   row ROW CASE SED FILE layout-rig: the base's shell tool, base-layout,
+#     edited by sed in a copy of tree/; layout-rig runs whole, CASE 0.
+#
+# Run inside the same capped scope as the rigs, the kernel rig's busybox named:
+#   RIG_BUSYBOX=/tmp/kernel-rig-bb/busybox systemd-run --user --scope -q -p TasksMax=300 -p MemoryMax=1G timeout 3600 bash test/enter-mutants.sh
+# about half an hour: each kernel-rig row runs that rig whole.
+# Without RIG_BUSYBOX the kernel rig's rows fail as not run.
+#
+# Retired with the shell door on 2026-12-16, a guard of its three starts and
+# no longer anything's: the caller's environment left by env -i before any
+# tool runs, the boot entry starting itself again with an empty one, its own
+# word proven in init's view, --dir handed into init's view and to the
+# user's part, the ids handed on to the read-back, pidof's fallback; and the
+# ssh su's four rows, with su-rig.sh.
 set -u
 PATH=/usr/bin
 export PATH
 HERE=$(cd "$(/usr/bin/dirname "$0")/.." && pwd -P)
-SH_FORM=${RIG_SH:-/bin/bash}
-[ -f "$SH_FORM" ] && [ -x "$SH_FORM" ] || { echo "the shell $SH_FORM is not there or can't be run: nothing ran"; exit 2; }
 M=/tmp/enter-mutant.$$
+T=/tmp/enter-mutants-target
 bad=0
-row() { # row <name> <case> <sed program> [the file under tree/, the door without it] [the rig, enter-rig without it]
-	f=${4:-usr/bin/enter}
-	rig=${5:-enter-rig}
+export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_OPT_LEVEL=0 CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+lit() { # lit FILE OLD NEW: OLD, found exactly once, becomes NEW
+	/usr/bin/python3 -I -c 'import sys
+p, o, n = sys.argv[1:]
+s = open(p).read()
+c = s.count(o)
+if c != 1:
+    print(f"found {c} times")
+    sys.exit(1)
+open(p, "w").write(s.replace(o, n))' "$@"
+}
+rs() {
+	local name=$1 case_n=$2 f=$3 old=$4 new=$5 rig=${6:-enter-rig} why
+	/usr/bin/rm -rf "$M"
+	/usr/bin/mkdir -p "$M"
+	/usr/bin/cp -R "$HERE/bionicbox" "$HERE/default.layout" "$M/"
+	if ! why=$(lit "$M/bionicbox/src/$f" "$old" "$new"); then echo "MUTANT NOT MADE: $name, $f: its text $why"; bad=1; return; fi
+	if [ "$rig" = kernel-rig ]; then
+		LAYOUT=$HERE/test/kernel-rig.layout OUT=$M/out CARGO_TARGET_DIR=$T-k /bin/sh "$M/bionicbox/build.sh" --kfault x86_64-linux-android > "$M.build" 2>&1
+	else
+		OUT=$M/out CARGO_TARGET_DIR=$T /bin/sh "$M/bionicbox/build.sh" --rig x86_64-linux-android > "$M.build" 2>&1
+	fi || { echo "MUTANT DOES NOT BUILD: $name: $(/usr/bin/grep -m1 '^error' "$M.build")"; bad=1; return; }
+	local b=$M/out/x86_64-linux-android/bionicbox
+	if [ "$rig" = kernel-rig ]; then
+		if [ -z "${RIG_BUSYBOX:-}" ]; then echo "NOT RUN: $name, kernel-rig needs RIG_BUSYBOX"; bad=1; return; fi
+		RIG_BIONICBOX=$b /bin/bash "$HERE/test/kernel-rig.sh" > "$M.out" 2>&1
+		if /usr/bin/grep -q "^FAIL $case_n " "$M.out"; then
+			echo "caught: $name, by kernel-rig's case $case_n: $(/usr/bin/grep -c "^FAIL $case_n " "$M.out") checks failed"
+		else
+			echo "NOT CAUGHT: $name, kernel-rig's case $case_n passed without it"; bad=1
+		fi
+	elif RIG_BIONICBOX=$b /bin/bash "$HERE/test/enter-rig.sh" "$case_n" > "$M.out" 2>&1; then
+		echo "NOT CAUGHT: $name, enter-rig's case $case_n passed without it"; bad=1
+	else
+		echo "caught: $name, by enter-rig's case $case_n: $(/usr/bin/grep -c '^FAIL' "$M.out") checks failed"
+	fi
+}
+row() { # row <name> <case> <sed program> <the file under tree/> layout-rig
+	f=$4
+	rig=$5
 	/usr/bin/rm -rf "$M"
 	/usr/bin/cp -R "$HERE/tree" "$M"
 	/usr/bin/sed -i -e "$3" "$M/$f"
 	if /usr/bin/cmp -s "$M/$f" "$HERE/tree/$f"; then echo "MUTANT NOT MADE: $1"; bad=1; return; fi
-	if ! "$SH_FORM" -n "$M/$f"; then echo "MUTANT DOES NOT PARSE: $1"; bad=1; return; fi
-	if RIG_TREE=$M RIG_SH=$SH_FORM /bin/bash "$HERE/test/$rig.sh" "$2" > "$M.out" 2>&1; then
+	if ! /bin/bash -n "$M/$f"; then echo "MUTANT DOES NOT PARSE: $1"; bad=1; return; fi
+	if RIG_TREE=$M /bin/bash "$HERE/test/$rig.sh" "$2" > "$M.out" 2>&1; then
 		echo "NOT CAUGHT: $1, $rig's case $2 passed without it"; bad=1
 	else
 		echo "caught: $1, by $rig's case $2: $(/usr/bin/grep -c '^FAIL' "$M.out") checks failed"
 	fi
 }
-row "the check that the door stands in init's view" 1 '/\[ "\$vnow" = "\$vinit" \] ||/,+1d'
-row "the door goes into init's view from another" 6 's/^\tif \[ "\$vme" = "\$vinit" \]; then$/\tif true; then/'
-# The door's own names are kept out of the session by stage 3's env -i, its row
-# below; the line that unsets them there is no guard of its own since.
-row "HOME set again after the drop" 5 '/^\tHOME=\$ENTER_HOME$/d'
-row "PATH set again after the drop" 5 '/^\tPATH=\$ENTER_PATH$/d'
-row "the refusal of any caller but root" 10 '/^if \[ "\$guide" = 0 \] && \[ "\$me" != 0 \]; then$/,+2d'
-row "the caller's environment left behind before any tool runs" 5 's/exec "\$BB" env -i ENTER_DOOR=clean "\$@"/exec "$BB" env ENTER_DOOR=clean "$@"/'
-row "the door's proof of its own path in init's view" 20 '/^\t\[ "\/proc\/1\/root\$self" -ef "\$self" \] ||$/,+1d'
-row "the boot entry's proof of its own path" 21 '/^\t\[ "\/proc\/1\/root\$self" -ef "\$self" \] || die/d' usr/bin/initrc
-row "the boot entry's refusal of any caller but root" 19 '/^\[ "\$me" = 0 \] || die "as root only/d' usr/bin/initrc
-row "the default user of enter.conf" 15 's/^\tif key "\$C" user; then D=\$val; fi$/\t:/'
-row "a new boot only when initrc mounted run" 18 's/^\t\[ "\$p" != run \] || newboot=1$/\t:/' usr/bin/initrc
-row "a RAM folder already mounted left as it is" 43 '/is a RAM folder already: left as it is"$/{n;s/^\t\tcontinue$/\t\t:/;}' usr/bin/initrc
-row "a RAM folder's label from the table" 18 's/ || ! "\$BB" setfattr -n security.selinux -v "\$tl" "\$R\/\$p"; then$/; then/' usr/bin/initrc
-row "/dev/shm left as it is when mounted" 43 's/^if mounted \/dev\/shm; then$/if false; then/' usr/bin/initrc
-row "a valid machine-id kept" 43 's/^if \[ "\${#mid}" != 32 \]; then$/if true; then/' usr/bin/initrc
-row "a RAM folder unmounted again when its label fails" 43 '/^\t\t"\$BB" umount "\$R\/\$p"$/d' usr/bin/initrc
-row "a half-made home taken away again" 25 '/^\t\t\t"\$BB" rmdir "\$H"/d'
-row "the boot entry's own word proven in init's view" 27 '/^\t\[ "\$ininit" = 0 \] || die/d' usr/bin/initrc
-row "a number is digits alone" 29 '/^\tcase \$user in 0?\*|\[0-9\]\*\[!0-9\]\*) die/d'
-row "Android's own variables taken by the list's names alone" 5 '/^\t\tcase \$ev_want in \*" \$ev_n "\*) ;; \*) continue ;; esac$/d' usr/lib/base/environ.sh
-row "no name a session may not take, whatever list names it" 30 '/^\t\tev_ok "\$ev_n" || continue$/d' usr/lib/base/environ.sh
-row "zygote counted only with root's four numbers" 39 "s/^\t\[ \"\\\$ev_u\" = '0 0 0 0' \] \&\& \[ \"\\\$ev_pp\" = 1 \]\$/\t[ \"\$ev_pp\" = 1 ]/" usr/lib/base/environ.sh
-row "zygote counted only as init's own child" 39 "s/^\t\[ \"\\\$ev_u\" = '0 0 0 0' \] \&\& \[ \"\\\$ev_pp\" = 1 \]\$/\t[ \"\$ev_u\" = '0 0 0 0' ]/" usr/lib/base/environ.sh
-row "zygote counted only by its own name" 39 '/^\t\[ "\$ev_a" = "\$2" \] || return 1$/d' usr/lib/base/environ.sh
-row "two of one name are no source" 39 '/^\[ "\$ev_count" = 1 \] || ev_zy=$/d' usr/lib/base/environ.sh
-row "zygote, the 32-bit one, when no zygote64 runs" 39 's/^\tfor ev_zn in zygote64 zygote; do$/\tfor ev_zn in zygote64; do/' usr/lib/base/environ.sh
-row "a zygote that ended while read gives nothing" 39 's/^\tif ev_zygote "\$ev_zy" "\$ev_zn"; then$/\tif :; then/' usr/lib/base/environ.sh
-row "init's file read when no zygote is" 39 's/^for ev_source in \${ev_zy:+"\$ev_zy\/environ"} "\$ev_init"; do$/for ev_source in ${ev_zy:+"$ev_zy\/environ"}; do/' usr/lib/base/environ.sh
-row "no socket of zygote's, whatever list names it" 39 's/|ANDROID_SOCKET_\*)/)/' usr/lib/base/environ.sh
-row "the door says when zygote's environment was not read" 39 '/^\t\t\[ -z "\$ev_nozygote" \] || say/d'
-row "every process read when pidof finds no zygote" 39 's/^if \[ "\$ev_count" = 0 \]; then$/if false; then/' usr/lib/base/environ.sh
-row "a name Android hands keeps Android's value over the caller's" 30 '/^\t\t\tcase " \$ev_names \$passed " in \*" \$name "\*) continue ;; esac$/d'
-row "the session's environment handed whole, by env -i" 5 's|"\$BB" env -i "\$@" "SHELL=|"$BB" env "$@" "SHELL=|'
-row "dinit started with the one environment, by env -i" 18 's/"\$BB" env -i "\$@" \$cmd/"$BB" env "$@" $cmd/' usr/bin/initrc
-row "the boot entry starts itself again with an empty environment" 18 's/exec "\$BB" env -i INITRC=clean/exec "$BB" env INITRC=clean/' usr/bin/initrc
-row "a passwd line's home a full path" 33 '/^\tcase \$6 in \/\*) ;; \*) pwbad=/d' usr/lib/base/users.sh
-row "a passwd line's number digits alone" 33 '/^\tcase \$3 in .*pwbad="its number/d' usr/lib/base/users.sh
-row "a group by its members alone" 33 '/^\t\tcase ,\$gd, in \*",\$1,"\*) ;; \*) continue ;; esac$/d' usr/lib/base/users.sh
-row "a group line's number digits alone" 33 '/^\t\tcase \$gc in .*say/d' usr/lib/base/users.sh
-row "etc/passwd before Android's own names" 33 's/^\t\*\[!0-9\]\*) if pw_find name "\$user"; then PW=1; fi ;;$/\t*[!0-9]*) ;;/'
-row "inet for a user etc/passwd doesn't list" 33 's/^\t\tgl="\$gl 3003"$/\t\t:/'
-row "a listed user's groups from etc/group" 33 '/^\t\tfor d in \$grs; do gl="\$gl \$d"; done$/d'
-row "its line's home" 33 's/^\tif \[ -n "\$PH" \]; then$/\tif false; then/'
-row "its line's shell" 33 's/^\t\tif \[ -n "\$pwsh" \]; then$/\t\tif false; then/'
-S=usr/lib/base/sshd/start
-row "the drop read back" 40 's/^\t\t\[ "\$dropped" = 1 \] || die/\t\t: || die/'
-row "the groups held read back" 40 '/^\t\tfor x in \$hs; do case \$ia in/d'
-row "the ids the drop asked handed on" 40 's| "ENTER_IDS=\$U \$G \$gl" | |'
+
+# ---------------------------------------------------------------- the door, door.rs
+rs "the check that the door stands in init's view" 1 cmd/enter/inside.rs 'if vnow != vinit {' 'if false {'
+rs "the door goes into init's view from another" 6 cmd/enter/mod.rs 'if vme == vinit {' 'if true {'
+rs "HOME set for the session" 5 cmd/enter/landed.rs 'words.push(format!("HOME={}", w.h));' ''
+rs "PATH set for the session" 5 cmd/enter/landed.rs 'words.push(format!("PATH={path}"));' ''
+rs "the refusal of any caller but root" 10 cmd/enter/mod.rs 'if !d.guide && me != Some(0) {' 'if false {'
+rs "the session's environment the built one alone" 5 cmd/enter/landed.rs 'let e = crate::sys::exec(&sh, &argv, &words);' 'words.extend(d.caller.iter().map(|(k, v)| format!("{k}={v}"))); let e = crate::sys::exec(&sh, &argv, &words);'
+rs "the door's proof of its own path in init's view" 20 cmd/enter/mod.rs 'if devino(&there).is_none() || devino(&there) != devino(&d.me_path) {' 'if false {'
+rs "the default user of enter.conf" 15 cmd/enter/user.rs 'let mut dflt = conf.last("user").map(|s| s.to_string()).unwrap_or_else(|| "sys".into());' 'let mut dflt: String = "sys".into();'
+rs "sys the default user" 5 cmd/enter/user.rs '.unwrap_or_else(|| "sys".into());' '.unwrap_or_else(|| "bin".into());'
+rs "a half-made home taken away again" 25 cmd/enter/inside.rs 'let _ = os::rmdir(h);' ''
+rs "a number is digits alone" 29 cmd/enter/user.rs 'if user.as_bytes()[0].is_ascii_digit() && users::number(&user).is_none() {' 'if false {'
+rs "a name Android hands keeps Android's value over the caller's" 30 cmd/enter/inside.rs 'if handed.contains(&n) || passed.contains(&n) { continue; }' 'if passed.contains(&n) { continue; }'
+rs "etc/passwd before Android's own names" 33 cmd/enter/user.rs '} else { users::pw_find(&passwd, By::Name(&user)) };' '} else { None };'
+rs "inet for a user etc/passwd doesn't list" 33 cmd/enter/inside.rs 'gl.push(3003);' ''
+rs "a listed user's groups from etc/group" 33 cmd/enter/inside.rs 'gl.extend(users::groups_of(&os::etc("group"), &w.n, w.g));' ''
+rs "its line's home" 33 cmd/enter/user.rs 'let h = if !ph.is_empty() { ph } else if' 'let h = if false { ph } else if'
+rs "its line's shell" 33 cmd/enter/landed.rs 'if !w.ps.is_empty() { sh = w.ps.clone(); } else if' 'if false { sh = w.ps.clone(); } else if'
+rs "the drop read back" 40 cmd/enter/inside.rs 'if !held {' 'if false {'
+rs "the groups held read back" 40 cmd/enter/inside.rs 'for x in &hs { if !gs.contains(x) { held = false; } }' ''
+rs "the session enters su's folder" 37 cmd/enter/landed.rs 'if std::env::set_current_dir(&d.dir).is_err() {' 'if true {'
+rs "--dir a full path alone" 37 cmd/enter/mod.rs $'if !s.starts_with(\'/\') { die(&format!("--dir takes a full path' $'if false { die(&format!("--dir takes a full path'
+rs "the same folder by device and inode, or home" 26 cmd/enter/landed.rs '} else if devino(".").unwrap_or_default() != d.dirid || os::rig_fault("dir-other-view") {' '} else if os::rig_fault("dir-other-view") {' kernel-rig
+rs "--dir's folder read in the caller's view" 37 cmd/enter/mod.rs 'Some(x) => d.dirid = x,' 'Some(_) => d.dirid = String::new(),'
+rs "Linux's umask for a session" 5 cmd/enter/landed.rs 'crate::sys::set_umask(0o022);' ''
+rs "the user's run/user folder made by the door" 5 cmd/enter/inside.rs 'if !std::path::Path::new(&ruu).is_dir() {' 'if false {'
+rs "run/user made by the door when missing" 5 cmd/enter/inside.rs 'if !std::path::Path::new(&ru).is_dir() {' 'if false {'
+rs "a home's mode the table's home/* line" 8 cmd/enter/inside.rs 'let hm = table::mode_of(&lay, hk)' 'let hm = Some(String::from("0755"))'
+rs "root's home by the table's root line" 8 cmd/enter/inside.rs 'let hk = if w.u == 0 { "root" } else { "home/*" };' 'let hk = "home/*";'
+rs "a home's owner before its mode" 8 cmd/enter/inside.rs $'let ok = doit(g, &format!("chown {}:{} {h}", w.u, w.g), || os::chown(h, w.u, w.g))\n            && doit(g, &format!("chmod {hm} {h}"), || os::chmod(h, &hm));' $'let ok = doit(g, &format!("chmod {hm} {h}"), || os::chmod(h, &hm))\n            && doit(g, &format!("chown {}:{} {h}", w.u, w.g), || os::chown(h, w.u, w.g));'
+rs "busybox's sh the default shell" 14 cmd/enter/landed.rs 'if sh.is_empty() { sh = os::bin("sh"); }' 'if sh.is_empty() { sh = os::sysp("/system/bin/sh"); }'
+rs "the door's root from its real path, through a link under another name" 41 main.rs 'let next = std::fs::read_link(&p).ok()?;' 'let next: std::path::PathBuf = None?;'
+
+# ---------------------------------------------------------------- the environment, environ.rs
+rs "Android's own variables taken by the list's names alone" 5 environ.rs 'if !want.iter().any(|w| w == n) || !ok_name(n)' 'if !ok_name(n)'
+rs "no name a session may not take, whatever list names it" 30 environ.rs '|| !ok_name(n) || names' '|| names'
+rs "zygote counted only with root's four numbers" 39 environ.rs 'u == "0 0 0 0" && pp == "1"' 'pp == "1"'
+rs "zygote counted only as init's own child" 39 environ.rs 'u == "0 0 0 0" && pp == "1"' 'u == "0 0 0 0"'
+rs "zygote counted only by its own name" 39 environ.rs 'if first != name.as_bytes() { return false; }' ''
+rs "two of one name are no source" 39 environ.rs $'        if hits.len() == 1 { return Some((hits[0].clone(), zn)); }\n        return None;' '        return Some((hits[0].clone(), zn));'
+rs "zygote, the 32-bit one, when no zygote64 runs" 39 environ.rs 'for zn in ["zygote64", "zygote"] {' 'for zn in ["zygote64"] {'
+rs "a zygote that ended while read gives nothing" 39 environ.rs 'if is_zygote(d, zn) {' 'if true {'
+rs "init's file read when no zygote is" 39 environ.rs 'sources.push(init.clone());' ''
+rs "no socket of zygote's, whatever list names it" 39 environ.rs ' || n.starts_with("ANDROID_SOCKET_")' ''
+rs "the door says when zygote's environment was not read" 39 environ.rs 'if e.nozygote {' 'if false {'
+rs "TMPDIR the tree's own tmp" 5 environ.rs 'words.push(format!("TMPDIR={}", os::tmp()));' ''
+rs "LANG for every session" 5 environ.rs 'words.push("LANG=C.UTF-8".into());' ''
+rs "XDG_RUNTIME_DIR for a user" 5 environ.rs 'words.push(format!("XDG_RUNTIME_DIR={}", os::run(&format!("user/{u}"))));' ''
+rs "no XDG_RUNTIME_DIR for every user alike" 18 environ.rs 'if let Some(u) = u {' 'if let Some(u) = u.or(Some(0)) {'
+rs "the tree's usr/local/bin on PATH" 5 environ.rs 'let path = format!("{}:{}:{}", os::local_bin(), os::bin("").trim_end_matches('"'"'/'"'"'), ipath);' 'let path = format!("{}:{}", os::bin("").trim_end_matches('"'"'/'"'"'), ipath);'
+
+# ---------------------------------------------------------------- the users, users.rs
+rs "a passwd line's home a full path" 33 users.rs $'if !get(5).starts_with(\'/\') { bad = Some(format!("its home, \'{}\', is no full path", get(5))); }' ''
+rs "a passwd line's number digits alone" 33 users.rs $'if number(get(2)).is_none() { bad = Some(format!("its number, \'{}\', is none", get(2))); }' ''
+rs "a group by its members alone" 33 users.rs "if !members.split(',').any(|m| m == name) { continue; }" ''
+rs "a group line's number digits alone" 33 users.rs 'match number(num) {' 'match Some(num.parse::<u32>().unwrap_or(0)) {'
+
+# ---------------------------------------------------------------- the boot entry, initrc.rs
+rs "the boot entry's proof of its own path" 21 cmd/initrc/mod.rs 'if !same_file(&format!("{}{me}", os::sysp("/proc/1/root")), &me) {' 'if false {'
+rs "the boot entry's refusal of any caller but root" 19 cmd/initrc/mod.rs 'if uid != Some(0) {' 'if false {'
+rs "the boot entry proves it stands in init's view" 19 cmd/initrc/mod.rs 'if os::view_of("self").unwrap_or_default() != vinit {' 'if false {'
+rs "a new boot only when initrc mounted run" 18 cmd/initrc/ram.rs 'if *p == "run" { newboot = true; }' ''
+rs "a RAM folder already mounted left as it is" 43 cmd/initrc/ram.rs $'left as it is"));\n            continue;' $'left as it is"));'
+rs "a RAM folder's label from the table" 18 cmd/initrc/ram.rs 'if os::chown(path, u, g).is_err() || os::set_label(path, &row.label).is_err() {' 'if os::chown(path, u, g).is_err() {'
+rs "/dev/shm left as it is when mounted" 43 cmd/initrc/ram.rs 'if mounted(&shm) {' 'if false {'
+rs "a valid machine-id kept" 43 cmd/initrc/ram.rs 'if !hex(&cur) {' 'if true {'
+rs "a RAM folder unmounted again when its label fails" 43 cmd/initrc/ram.rs 'let _ = os::umount(path);' ''
+rs "dinit started with the one environment" 18 cmd/initrc/mod.rs 'c.args(dargs).env_clear().envs(' 'c.args(dargs).envs('
+rs "the boot entry's one umask" 18 cmd/initrc/mod.rs 'crate::sys::set_umask(0o022);' ''
+rs "tmp in RAM only by fstab's word" 18 cmd/initrc/ram.rs 'let mut ram = vec![("run", os::run(""))];' 'let mut ram = vec![("run", os::run("")), ("tmp", os::tmp())];'
+rs "fstab's tmp line by its path and type" 44 cmd/initrc/ram.rs 'if w.get(1) == Some(&tmpp.as_str()) && w.get(2) == Some(&"tmpfs") {' 'if true {'
+rs "fstab's options added for tmp" 44 cmd/initrc/ram.rs 'if *p == "tmp" && ft != "defaults" { o = format!("{o},{ft}"); }' ''
+rs "fstab's options checked" 44 cmd/initrc/ram.rs 'if !ft.chars().all(|c| c.is_ascii_alphanumeric() || "=,._%-".contains(c)) {' 'if false {'
+rs "run/user at a new boot" 18 cmd/initrc/ram.rs 'if newboot || !std::path::Path::new(&ru).is_dir() {' 'if false {'
+rs "sshd's environment written" 18 cmd/initrc/sshenv.rs 'let ok = os::mkdir_all(&s).is_ok()' 'let ok = false && os::mkdir_all(&s).is_ok()'
+
+# ---------------------------------------------------------------- sud, sud.rs, ptrace.rs, standin.rs: the kernel rig
+rs "sud starts only a program with the setuid or setgid bit" 3 cmd/sud/mod.rs 'm.uid() != 0 || mode & 0o6000 == 0 ||' 'm.uid() != 0 ||' kernel-rig
+rs "sud starts only a root-owned program" 4 cmd/sud/mod.rs 'm.uid() != 0 || mode & 0o6000 == 0 ||' 'mode & 0o6000 == 0 ||' kernel-rig
+rs "the setgid bit gives the file's group" 2 cmd/sud/mod.rs 'egid: if mode & 0o2000 != 0 { m.gid() } else { rgid },' 'egid: rgid,' kernel-rig
+rs "effective uid 0 only by the setuid bit" 2 cmd/sud/mod.rs 'euid: if mode & 0o4000 != 0 { 0 } else { ruid },' 'euid: 0,' kernel-rig
+rs "the caller's groups as the kernel took them at its connect" 10 cmd/sud/mod.rs 'let groups = match sys::peer_groups(c.as_raw_fd()) {' 'let groups = match Ok::<Vec<u32>, std::io::Error>(os::ids_of(&os::sysp(&format!("/proc/{pid}/status"))).map(|i| i.groups.iter().filter_map(|g| g.parse().ok()).collect()).unwrap_or_default()) {' kernel-rig
+rs "a caller whose real and effective numbers differ refused" 9 cmd/sud/mod.rs 'if num(&ids.uid, 0) != Some(puid) ||' 'if false && num(&ids.uid, 0) != Some(puid) ||' kernel-rig
+rs "a name sud starts is a plain one" 11 cmd/sud/mod.rs 'if !crate::users::plain_name(&name) {' 'if false {' kernel-rig
+rs "the program's environment sud's alone" 5 cmd/sud/mod.rs '.args(&args).env_clear().envs(env)' '.args(&args).envs(env)' kernel-rig
+rs "TERM only as a terminal's name" 5 cmd/sud/mod.rs $'if !term.is_empty() && term.chars().all(|c| c.is_ascii_alphanumeric() || "-_.+".contains(c)) {' 'if !term.is_empty() {' kernel-rig
+rs "every signal's handling the default in the program" 7 cmd/sud/mod.rs 'for sg in 1..32 {' 'for sg in 1..1 {' kernel-rig
+rs "the program hung up when its stand-in is gone" 8 cmd/sud/mod.rs 'let _ = sys::send_signal(p, 1);' '' kernel-rig
+rs "the program's exit code handed back" 1 cmd/sud/mod.rs 'let code = if st & 0x7f == 0 { (st >> 8) & 0xff }' 'let code = if st & 0x7f == 0 { 0 }' kernel-rig
+rs "the program started in the caller's folder" 1 cmd/sud/mod.rs 'sys::change_dir_fd(cwdfd)?;' '' kernel-rig
+rs "a start whose call failed ends it" 12 cmd/sud/ptrace.rs 'if r1 != 0 || r2 != 0 || r3 != 0 { return Err(err(&line)); }' '' kernel-rig
+rs "a failed start kills the program" 12 cmd/sud/ptrace.rs $'        let _ = sys::pt(PTRACE_KILL, p, 0, 0);\n        let _ = sys::send_signal(p, sys::SIGKILL);' '' kernel-rig
+rs "the program's own instruction put back" 1 cmd/sud/ptrace.rs 'poke(p, PTRACE_POKETEXT, at, word)?;' '' kernel-rig
+rs "nothing sent to a socket whose holder is not root" 14 standin.rs 'Ok((_, 0, _)) => {}' 'Ok(_) => {}' kernel-rig
+rs "root's stand-in starts the program itself" 13 standin.rs 'if sys::uid() == 0 {' 'if false {' kernel-rig
+
+# ---------------------------------------------------------------- base-layout, the installer's shell tool
 # layout-rig takes no case: the whole rig runs, 0 standing for it
 row "a users' file written only when missing" 0 's/put "\[ -e \$P \] || \[ -L \$P \] || /put "[ -L $P ] || /' usr/bin/base-layout layout-rig
 row "a users' file never written through a link" 0 's/ || \[ -L \$P \] || / || /' usr/bin/base-layout layout-rig
 row "an empty users' file never moved into place" 0 's/put "\[ ! -s \$P.new \] || mv -n/put "mv -n/' usr/bin/base-layout layout-rig
-row "root enters the door itself, no ssh" 6 's/^if \[ "\$me" = 0 \]; then$/if false; then/' usr/bin/su su-rig
-row "any other user: refused while nothing listens" 1 's/^if \[ "\$listening" = 0 \] && \[ "\$guide" = 0 \]; then$/if false; then/' usr/bin/su su-rig
-row "any other user: ssh by its own path, never PATH's" 1 's|^ssh=\$R/usr/bin/ssh$|ssh=ssh|' usr/bin/su su-rig
-row "any other user: the folder kept by device and inode" 2 's/^\t\[ -z "\$dirid" \] || keep=/\t: || keep=/' usr/bin/su su-rig
-row "the door's root from its real path, through a link under another name" 41 's/\[ ! -x "\$cl_b" \] || self=/: || self=/'
-row "TMPDIR the tree's own tmp" 5 '/^\tset -- "\$@" "TMPDIR=\$R\/tmp"$/d' usr/lib/base/environ.sh
-row "the session enters su's folder" 37 's/^\t\tif ! cd "\$dir" 2>\/dev\/null; then$/\t\tif true; then/'
-row "--dir handed into init's view" 37 '/^\[ -z "\$dir" \] || set -- "\$@" --dir "\$dir" --dir-id "\$dirid"$/d'
-row "--dir handed to the user's part" 37 '/^\t\t\[ -z "\$dir" \] || set -- "\$@" "ENTER_DIR=\$dir" "ENTER_DIRID=\$dirid"$/d'
-row "--dir a full path alone" 37 's/case \$dir in \/\*) ;; \*) die/case $dir in *) ;; \/*) die/'
-row "the same folder by device and inode, or home" 37 's/^\t\telif \[ "\$("\$BB" stat -c %d:%i \. 2>\/dev\/null)" != "\$dirid" \]; then$/\t\telif false; then/'
-row "--dir's folder read in the caller's view" 37 's/^\tdirid=\$("\$BB" stat -c %d:%i "\$dir" 2>\/dev\/null) || dirid=$/\tdirid=/'
-row "Linux's umask for a session" 5 '/^\tumask 022$/d'
-row "the boot entry's one umask" 18 '/^umask 022$/d' usr/bin/initrc
-row "LANG for every session" 5 '/^set -- "\$@" "LANG=C.UTF-8"$/d' usr/lib/base/environ.sh
-row "XDG_RUNTIME_DIR for a user" 5 '/^\tset -- "\$@" "XDG_RUNTIME_DIR=/d' usr/lib/base/environ.sh
-row "no XDG_RUNTIME_DIR for every user alike" 18 's/^if \[ -n "\$U" \]; then$/if :; then/' usr/lib/base/environ.sh
-row "the tree's usr/local/bin on PATH" 5 's|^ev_path=\$R/usr/local/bin:|ev_path=|' usr/lib/base/environ.sh
-row "the user's run/user folder made by the door" 5 's/^\tif \[ ! -d "\$R\/run\/user\/\$U" \]; then$/\tif false; then/'
-row "run/user made by the door when missing" 5 's/^\tif \[ ! -d "\$R\/run\/user" \]; then$/\tif false; then/'
-row "a home's mode the table's home/* line" 8 's/^\t\t\t\[ "\$tp" != "\$hk" \] || hm=\$tmo$/\t\t\t:/'
-row "root's home by the table's root line" 8 '/^\t\t\[ "\$U" != 0 \] || hk=root$/d'
-row "a home's owner before its mode" 8 's/doit "\$BB" chown "\$U:\$G" "\$H" || ! doit "\$BB" chmod "\$hm" "\$H"/doit "$BB" chmod "$hm" "$H" || ! doit "$BB" chown "$U:$G" "$H"/'
-row "busybox's sh the default shell" 14 's|^\t\[ -n "\$sh" \] \|\| sh=\$R/usr/bin/sh$|\t[ -n "$sh" ] \|\| sh=/system/bin/sh|'
-row "tmp in RAM only by fstab's word" 18 's/^ram=run$/ram="run tmp"/' usr/bin/initrc
-row "fstab's tmp line by its path and type" 44 's/^\t\t\[ "\$f_p" = "\$R\/tmp" \] && \[ "\$f_t" = tmpfs \] || continue$/\t\t:/' usr/bin/initrc
-row "fstab's options added for tmp" 44 's/^\t\[ "\$p" != tmp \] || \[ "\$ft" = defaults \] || o=\$o,\$ft$/\t:/' usr/bin/initrc
-row "fstab's options checked" 44 '/etc\/fstab.s options for \$R\/tmp, /d' usr/bin/initrc
-row "run/user at a new boot" 18 's/^if \[ "\$newboot" = 1 \] || \[ ! -d "\$R\/run\/user" \]; then$/if false; then/' usr/bin/initrc
-row "sshd's environment written" 18 "s/^\tsshenv ''\$/\t:/" usr/bin/initrc
 row "a group already 65533: no nogroup beside it" 0 '/case \$ufgs in \*" \${ux#\*:} "\*) continue ;; esac/d' usr/bin/base-layout layout-rig
 row "a group of Android's named sshd: Alpine's sshd group left out" 0 '/case \$ufg in "\${ux%%:\*}":\*|/d' usr/bin/base-layout layout-rig
-row "sys the default user" 5 's/^\tD=sys$/\tD=bin/'
-/usr/bin/rm -rf "$M" "$M.out"
-[ "$bad" = 0 ] && echo "enter-mutants: every mutant caught, under $SH_FORM" || echo "enter-mutants: a mutant went through, under $SH_FORM"
+/usr/bin/rm -rf "$M" "$M.out" "$M.build"
+[ "$bad" = 0 ] && echo "enter-mutants: every mutant caught" || echo "enter-mutants: a mutant went through"
 [ "$bad" = 0 ]

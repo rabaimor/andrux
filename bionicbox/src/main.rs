@@ -1,15 +1,16 @@
 //! bionicbox: andrux's own core, one static program. Each command is a link
 //! to it; it runs the one it was started as, by its name, followed through
 //! links to a name it knows, or by its first word: bionicbox enter ...
+//! Each command is a module of cmd/, its contract and its rig in its doc;
+//! beside them the parts they share: conf, environ, os, say, standin, sys,
+//! table, users.
+#![cfg_attr(feature = "rig", allow(dead_code))]
+mod cmd;
 mod conf;
-mod door;
 mod environ;
-mod initrc;
 mod os;
-mod ptrace;
 mod say;
 mod standin;
-mod sud;
 mod sys;
 mod table;
 mod users;
@@ -44,10 +45,13 @@ fn main() {
     let rest: Vec<String> = args.into_iter().skip(1).collect();
     let me = os::bin(&cmd);
     let code = match cmd.as_str() {
-        "enter" => door::main(me, rest),
-        "initrc" => initrc::main(me, rest),
-        "sud" => sud::main(rest),
-        other => standin::main(other, rest),
+        "enter" => cmd::enter::main(me, rest),
+        "initrc" => cmd::initrc::main(me, rest),
+        "sud" => cmd::sud::main(rest),
+        "su" => cmd::su::main(rest),
+        "passwd" => cmd::passwd::main(rest),
+        "doas" => cmd::doas::main(rest),
+        _ => cmd::login::main(rest),
     };
     std::process::exit(code)
 }

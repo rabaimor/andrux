@@ -1,4 +1,4 @@
-//! sud's start: the program exec'd as full root under PTRACE_TRACEME, held at
+//! sud's start, one part for each processor: the program exec'd as full root under PTRACE_TRACEME, held at
 //! its exec stop, before the loader or its first instruction; then
 //! setgroups(the caller's groups), setresgid and setresuid run inside it as
 //! syscalls, each through a system call instruction written over the one at
