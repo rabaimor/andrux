@@ -164,6 +164,15 @@ mod arch {
     }
 }
 
+/// The call's number; the kernel rig's build, the feature kfault, swaps the
+/// k-th for one no kernel has, by a file run/sud/fault-k, so the real call
+/// fails there. No release carries it.
+fn nr(_k: u32, n: u64) -> u64 {
+    #[cfg(feature = "kfault")]
+    if std::path::Path::new(&crate::os::run(&format!("sud/fault-{_k}"))).exists() { return 0xffff; }
+    n
+}
+
 pub struct Ids { pub ruid: u32, pub euid: u32, pub rgid: u32, pub egid: u32, pub groups: Vec<u32> }
 
 fn peek(p: pid_t, a: u64) -> io::Result<u64> { sys::pt(PTRACE_PEEKTEXT, p, a as usize, 0).map(|w| w as usize as u64) }
@@ -197,10 +206,10 @@ pub fn set_ids(p: pid_t, ids: &Ids) -> io::Result<String> {
             let w = if ws == 8 { u64::from_ne_bytes(ch.try_into().unwrap()) } else { u32::from_ne_bytes(ch.try_into().unwrap()) as u64 };
             poke(p, PTRACE_POKEDATA, gp + k as u64 * ws, w)?;
         }
-        let r1 = arch::call(p, &saved, arch::NR_GROUPS, [n, gp, 0])?;
+        let r1 = arch::call(p, &saved, nr(1, arch::NR_GROUPS), [n, gp, 0])?;
         for (k, w) in old.iter().enumerate() { poke(p, PTRACE_POKEDATA, gp + k as u64 * ws, *w)?; }
-        let r2 = arch::call(p, &saved, arch::NR_RESGID, [ids.rgid as u64, ids.egid as u64, ids.egid as u64])?;
-        let r3 = arch::call(p, &saved, arch::NR_RESUID, [ids.ruid as u64, ids.euid as u64, ids.euid as u64])?;
+        let r2 = arch::call(p, &saved, nr(2, arch::NR_RESGID), [ids.rgid as u64, ids.egid as u64, ids.egid as u64])?;
+        let r3 = arch::call(p, &saved, nr(3, arch::NR_RESUID), [ids.ruid as u64, ids.euid as u64, ids.euid as u64])?;
         poke(p, PTRACE_POKETEXT, at, word)?;
         arch::set(p, &saved)?;
         let line = format!("{}, at pc {:#x}: setgroups {r1}, setresgid {r2}, setresuid {r3}", arch::mode(&saved), arch::pc(&saved));

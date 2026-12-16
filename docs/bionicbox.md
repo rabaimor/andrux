@@ -58,12 +58,13 @@ The design of andrux's own core, one static program; written 2026-12-16 08:1x, b
   - its own words;
   - its terminal's kind;
   - its standard input, output and error, and its working folder, as open files over the socket (`SCM_RIGHTS`).
-- sud reads the caller from the socket: its numbers by `SO_PEERCRED`, and its groups from `/proc/<pid>/status`. That process's start time is read before and after, so a pid reused in between is refused.
+- sud reads the caller from the socket as the kernel took it at the caller's `connect`: its numbers by `SO_PEERCRED`, its groups by `SO_PEERGROUPS` (Linux 4.13). Its status file is read only to see that its real numbers are those same ones; a caller whose real and effective numbers differ is refused, since the socket vouches only for the effective ones, and a pid taken over by another process in between can only bring a refusal, never that process's groups (12-16 08:3x, in place of a start time read before and after, which missed a pid reused before sud's read).
 - The program for a name is `usr/lib/sud/<name>`, a link to the real program, shipped by that program's package; nothing is parsed (12-16 08:0x, the head's form). sud starts the target only as the kernel would on a mount without `nosuid`: root-owned with the setuid bit gives effective and saved uid 0; the setgid bit gives the file's group as effective and saved gid; neither, and sud refuses. Packages keep their stock modes, 4755 and the rest.
 - The start, per `ptstart-x.c`:
   - sud forks a child, which asks to be traced, enters the caller's working folder and execs the program as full root.
   - sud holds the program at its exec stop and makes three calls inside it as syscalls: `setgroups` with the caller's groups, `setresgid` with the caller's gid three times, and `setresuid` with the caller's uid, 0, 0. It restores the instruction and registers, then lets the program go.
   - At each stop sud checks that the program counter is its own injected call. On 32-bit ARM a Thumb pc carries bit 0, so it compares the even address.
+- Every signal's handling is the default in the program, as at a fresh login, never sud's own.
 - The environment is clean, built by sud: `PATH` the tree's then Android's, `TERM` the caller's, `LANG`. Nothing else, `LD_*` above all, since the kernel sets no `AT_SECURE` for this start.
 - The stand-in passes the signals its terminal sends on to sud, which hands them to the program. The stand-in ends with the program's exit code.
 - Never through ssh; no logic of su's or passwd's is ours.
@@ -78,11 +79,14 @@ The design of andrux's own core, one static program; written 2026-12-16 08:1x, b
 - A second rig, `test/kernel-rig.sh`, proves the kernel's part: a release-shaped x86_64 build, compiled for a scratch root, run for real in a phone in miniature on the Dell (`test/dell-su.sh`'s shape): `unshare --user --map-root-user --map-auto --setgroups allow --pid --fork --mount-proc --mount`: `setns`, `setgroups`, the drop, the read-back and sud's start, the kernel's, not a log's.
 - The rig's own cases are numbered, 1 to 44, with gaps. Cases that test only the three starts retire, each named in the rig's head: case 2 (the internal word typed by hand), 27 (initrc's internal word), and the parts of 12 and 41 about re-starting. Case 40's mutant chpst becomes a fault.
 - `test/enter-mutants.sh` keeps its rows. Each row edits a `.rs` file by `sed` and rebuilds the x86_64 `rig` build. A row that no longer compiles counts as a fault of the row, as "does not parse" does today.
-- `test/su-rig.sh` retires with the ssh su. `test/sud-rig.sh` runs sud and the stand-ins in the same sandbox:
-  - a caller's groups and ids reach a stock busybox `su` and `passwd`;
-  - a reused pid is refused;
-  - `LD_PRELOAD` never reaches the program;
-  - a fault at each injected call ends the start with nothing run.
+- `test/su-rig.sh` retires with the ssh su. `test/sud-rig.sh` runs sud and the stand-ins in the same sandbox, a tmpfs mounted `nosuid` over its root as Android's `/data`, 34 checks, all green on 12-16 08:3x:
+  - a caller's ids and groups reach a setuid program, `test/sud-ids.c`, as `2000 0 0 / 2000 2000 2000 / 1015 3003`, and a setgid one with the file's group; neither bit, or not root's, refused;
+  - only `LANG`, `PATH` and `TERM` reach it, `LD_PRELOAD` never; its input, folder and exit code are the caller's; SIGINT goes on, and the stand-in killed hangs it up;
+  - a caller whose real and effective numbers differ is refused; its pid handed to another process after the `connect`, by `ns_last_pid`, brings that process's groups never, and a refusal when its uid differs (`test/sud-client.py`);
+  - a name with a `/`, a dot first or a space, or with no link, refused;
+  - each injected call failed by the kernel itself, through the build feature `kfault`, ends the start with nothing run and nothing left;
+  - root's stand-in starts the program directly;
+  - a stock busybox `su` and `passwd`, built for the rig's root: `su` asks the target's password and refuses a wrong one, `passwd` changes only the caller's own and keeps `shadow` root's 600.
 - `test/layout-rig.sh` and `layout-guard.sh`: the guard builds bionicbox for another root and fails on any string of the default left in the binary.
 - On the a53, after the rigs:
   - an app's uid and uid 2000, each through sud into stock busybox `su` and `passwd`: `su` asks the target's password, and `passwd` changes only the caller's own;

@@ -144,6 +144,20 @@ pub fn peer(fd: c_int) -> io::Result<(pid_t, uid_t, gid_t)> {
     chk(unsafe { getsockopt(fd, SOL_SOCKET, SO_PEERCRED, v.as_mut_ptr() as *mut c_void, &mut len) })?;
     Ok((v[0] as pid_t, v[1], v[2]))
 }
+pub const SO_PEERGROUPS: c_int = 59;
+/// The peer's groups as the kernel took them at its connect, Linux 4.13 on.
+pub fn peer_groups(fd: c_int) -> io::Result<Vec<gid_t>> {
+    let mut v = vec![0 as gid_t; 256];
+    loop {
+        let mut len = (v.len() * 4) as u32;
+        let r = unsafe { getsockopt(fd, SOL_SOCKET, SO_PEERGROUPS, v.as_mut_ptr() as *mut c_void, &mut len) };
+        if r == 0 { v.truncate(len as usize / 4); return Ok(v); }
+        let e = io::Error::last_os_error();
+        // ERANGE: len now says how much the list needs
+        if e.raw_os_error() == Some(34) && (len as usize / 4) > v.len() { v.resize(len as usize / 4, 0); continue; }
+        return Err(e);
+    }
+}
 
 const CMSG_HDR: usize = std::mem::size_of::<usize>() + 2 * std::mem::size_of::<c_int>();
 fn cmsg_align(n: usize) -> usize { let a = std::mem::size_of::<usize>(); (n + a - 1) & !(a - 1) }

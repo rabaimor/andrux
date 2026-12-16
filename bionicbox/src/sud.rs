@@ -2,10 +2,10 @@
 //! run/sud/socket, which any user may reach, as anyone may run a setuid file.
 //! A stand-in, su, passwd, doas or login, sends its words, its terminal's
 //! kind, its standard input, output and error and its working folder; sud
-//! reads the caller from the socket, its numbers by SO_PEERCRED and its
-//! groups from /proc/<pid>/status, refusing a pid reused in between by its
-//! start time read before and after; then it starts the program named
-//! usr/lib/sud/<name>, a link to the real one, only as the kernel would on a
+//! reads the caller from the socket as the kernel took it at its connect,
+//! its numbers by SO_PEERCRED and its groups by SO_PEERGROUPS, a caller
+//! whose real and effective numbers differ refused; then it starts the
+//! program named usr/lib/sud/<name>, a link to the real one, only as the kernel would on a
 //! mount without nosuid: root-owned, with the setuid bit, effective and saved
 //! uid 0; the setgid bit, the file's group as effective and saved gid;
 //! neither, and it refuses. The start is ptrace's, before the program's first
@@ -76,13 +76,6 @@ pub fn main(args: Vec<String>) -> i32 {
     0
 }
 
-/// field 22 of /proc/<pid>/stat, after the command's parentheses
-fn start_time(pid: i32) -> Option<String> {
-    let t = std::fs::read_to_string(os::sysp(&format!("/proc/{pid}/stat"))).ok()?;
-    let rest = &t[t.rfind(')')? + 1..];
-    rest.split_whitespace().nth(19).map(String::from)
-}
-
 fn refuse(c: &mut UnixStream, why: &str) -> i32 {
     log(&format!("refused: {why}"));
     let _ = writeln!(c, "R {why}");
@@ -104,23 +97,28 @@ fn handle(mut c: UnixStream) -> i32 {
     // the trailing zero leaves one empty word at the end
     let args: Vec<String> = words[3..words.len().saturating_sub(1)].to_vec();
 
-    // the caller, read from the socket and its status, its start time read
-    // before and after, so a pid reused in between is refused
-    let (pid, puid, _pgid) = match sys::peer(c.as_raw_fd()) {
+    // the caller, as the kernel took it at its connect: its effective numbers
+    // by SO_PEERCRED, its groups by SO_PEERGROUPS, so no pid read later can
+    // name another process. Its status is read only to see that its real
+    // numbers are those same ones: a caller whose differ is refused, since
+    // the socket can't vouch for a real number, and a pid taken by another
+    // process in between can only bring a refusal.
+    let (pid, puid, pgid) = match sys::peer(c.as_raw_fd()) {
         Ok(x) => x,
         Err(e) => return refuse(&mut c, &format!("the caller can't be read: {e}")),
     };
-    let t1 = start_time(pid);
-    let ids = os::ids_of(&os::sysp(&format!("/proc/{pid}/status")));
-    let t2 = start_time(pid);
-    let Some(ids) = ids else { return refuse(&mut c, "the caller's status can't be read") };
-    if t1.is_none() || t1 != t2 { return refuse(&mut c, "the caller ended or its number was taken while it was read"); }
-    let num = |v: &Vec<String>, i: usize| v.get(i).and_then(|x| x.parse::<u32>().ok());
-    let (Some(ruid), Some(euid_now), Some(rgid)) = (num(&ids.uid, 0), num(&ids.uid, 1), num(&ids.gid, 0)) else {
-        return refuse(&mut c, "the caller's numbers can't be read");
+    let groups = match sys::peer_groups(c.as_raw_fd()) {
+        Ok(g) => g,
+        Err(e) => return refuse(&mut c, &format!("the caller's groups can't be read: {e}")),
     };
-    if euid_now != puid { return refuse(&mut c, "the caller's status and its socket disagree"); }
-    let groups: Vec<u32> = ids.groups.iter().filter_map(|g| g.parse().ok()).collect();
+    let Some(ids) = os::ids_of(&os::sysp(&format!("/proc/{pid}/status"))) else {
+        return refuse(&mut c, "the caller ended before it could be read")
+    };
+    let num = |v: &Vec<String>, i: usize| v.get(i).and_then(|x| x.parse::<u32>().ok());
+    if num(&ids.uid, 0) != Some(puid) || num(&ids.uid, 1) != Some(puid) || num(&ids.gid, 0) != Some(pgid) || num(&ids.gid, 1) != Some(pgid) {
+        return refuse(&mut c, "the caller's real and effective numbers differ, or it is no longer the process that connected");
+    }
+    let (ruid, rgid) = (puid, pgid);
 
     // the program: usr/lib/sud/<name>, by the kernel's own rule
     if !crate::users::plain_name(&name) { return refuse(&mut c, &format!("'{name}' is no plain name")); }
@@ -153,6 +151,9 @@ fn handle(mut c: UnixStream) -> i32 {
     cmd.arg0(&name).args(&args).env_clear().envs(env).stdin(f0).stdout(f1).stderr(f2);
     unsafe {
         cmd.pre_exec(move || {
+            // every signal's handling back to the default: a program starts
+            // as a fresh login's would, never with sud's own
+            for sg in 1..32 { if sg != sys::SIGKILL && sg != 19 { sys::set_signal(sg, sys::SIG_DFL); } }
             sys::change_dir_fd(cwdfd)?;
             ptrace::traceme()
         });

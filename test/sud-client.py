@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+# sud-client.py: the sud rig's own caller, for what a stand-in can't do.
+# Run by the namespace's root, inside sud-rig.sh:
+#   sud-client.py SOCKET raw NAME     uid 2000 asks for NAME, a name no stand-in
+#                                     would send; prints sud's answer
+#   sud-client.py SOCKET gone         uid 2000 connects and ends; another
+#                                     process sends its request after it
+#   sud-client.py SOCKET reuse UID    uid 2000, groups 3003, connects and ends;
+#                                     its pid is handed to a new process of
+#                                     UID with groups 3003 1015 by ns_last_pid,
+#                                     then the request goes on that socket
+# The request is sud's own, "sud 1", NAME, TERM, words, with 0, 1, 2 and the
+# folder beside it. Exit: 0 when sud answered, 3 when the rig's own setup failed.
+import os
+import socket
+import sys
+import time
+
+sock_path, mode = sys.argv[1], sys.argv[2]
+
+
+def drop(uid, groups):
+    os.setgroups(groups)
+    os.setresgid(uid, uid, uid)
+    os.setresuid(uid, uid, uid)
+
+
+def request(s, name, words=()):
+    msg = b"".join(w.encode() + b"\0" for w in ("sud 1", name, "", *words))
+    d = os.open(".", os.O_RDONLY | os.O_DIRECTORY)
+    socket.send_fds(s, [msg], [0, 1, 2, d])
+    os.close(d)
+    out = b""
+    while True:
+        b = s.recv(4096)
+        if not b:
+            break
+        out += b
+        if out.endswith(b"\n") and (out.startswith(b"R ") or b"\nE " in b"\n" + out):
+            break
+    print("sud:", out.decode().strip(), flush=True)
+
+
+def connected_by_child(uid, groups):
+    """A child of uid connects, hands its socket over and ends: its pid."""
+    a, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+    pid = os.fork()
+    if pid == 0:
+        drop(uid, groups)
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.connect(sock_path)
+        socket.send_fds(b, [b"x"], [s.fileno()])
+        os._exit(0)
+    _, fds, _, _ = socket.recv_fds(a, 1, 1)
+    os.waitpid(pid, 0)
+    return pid, socket.socket(fileno=fds[0])
+
+
+if mode == "raw":
+    pid = os.fork()
+    if pid == 0:
+        drop(2000, [3003])
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.connect(sock_path)
+        request(s, sys.argv[3])
+        os._exit(0)
+    os.waitpid(pid, 0)
+elif mode == "gone":
+    pid, s = connected_by_child(2000, [3003])
+    request(s, "su", ["exit", "5"])
+elif mode == "reuse":
+    uid = int(sys.argv[3])
+    pid, s = connected_by_child(2000, [3003])
+    r, w = os.pipe()
+    with open("/proc/sys/kernel/ns_last_pid", "w") as f:
+        f.write(str(pid - 1))
+    d = os.fork()
+    if d == 0:
+        drop(uid, [3003, 1015])
+        os.write(w, b"r")
+        time.sleep(30)
+        os._exit(0)
+    if d != pid:
+        print(f"rig: the pid was not reused, {d} in place of {pid}")
+        os.kill(d, 9)
+        sys.exit(3)
+    os.read(r, 1)
+    print(f"rig: pid {pid} now a process of uid {uid}, groups 3003 1015")
+    request(s, "su", ["exit", "5"])
+    os.kill(d, 9)
+    os.waitpid(d, 0)
+else:
+    sys.exit(3)

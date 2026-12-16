@@ -1,0 +1,15 @@
+# sud-rig.layout: the sud rig's layout, default.layout with ROOT a scratch folder,
+# which the rig mounts a tmpfs over inside its own namespace
+ROOT=/tmp/sud-rig/root
+OWNER=0
+PREFIX=usr
+BINDIR=usr/bin
+SBINDIR=usr/bin
+LIBDIR=usr/lib
+LIBEXECDIR=usr/lib
+DATADIR=usr/share
+LOCALDIR=usr/local
+SYSCONFDIR=etc
+LOCALSTATEDIR=var
+RUNSTATEDIR=run
+TEMPDIR=tmp

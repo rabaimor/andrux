@@ -4,7 +4,8 @@
 # 2026-12-16 04:47: libc.a's own rust_eh_personality made local in a copy,
 # compiler-rt's builtins added. Targets: aarch64-linux-android,
 # armv7-linux-androideabi, x86_64-linux-android; all three without one.
-# --rig builds the rigs' build, feature rig. LAYOUT names another layout file.
+# --rig builds the rigs' build, feature rig; --kfault the kernel rig's,
+# feature kfault. LAYOUT names another layout file.
 # Out: $OUT/<target>/bionicbox, OUT=/tmp/bionicbox-out without it; cargo's
 # own work in /tmp/bionicbox-target, never in the synced tree.
 set -eu
@@ -28,7 +29,7 @@ for k in ROOT BINDIR LIBDIR SYSCONFDIR LOCALSTATEDIR RUNSTATEDIR TEMPDIR LOCALDI
 	export "BBX_$k=$v"
 done
 feat=
-if [ "${1-}" = --rig ]; then feat="--features rig"; shift; fi
+case ${1-} in --rig) feat="--features rig"; shift ;; --kfault) feat="--features kfault"; shift ;; esac
 [ $# -gt 0 ] || set -- aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
 for t in "$@"; do
 	case $t in
