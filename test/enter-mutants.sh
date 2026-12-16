@@ -17,7 +17,8 @@
 # Run inside the same capped scope as the rigs, the kernel rig's busybox named:
 #   RIG_BUSYBOX=/tmp/kernel-rig-bb/busybox systemd-run --user --scope -q -p TasksMax=300 -p MemoryMax=1G timeout 3600 bash test/enter-mutants.sh
 # about half an hour: each kernel-rig row runs that rig whole.
-# Without RIG_BUSYBOX the kernel rig's rows fail as not run.
+# Without RIG_BUSYBOX the kernel rig's rows fail as not run. MUTANTS=<text>
+# runs only the rows whose name holds it.
 #
 # Retired with the shell door on 2026-12-16, a guard of its three starts and
 # no longer anything's: the caller's environment left by env -i before any
@@ -43,8 +44,11 @@ if c != 1:
     sys.exit(1)
 open(p, "w").write(s.replace(o, n))' "$@"
 }
+# MUTANTS=<text>: only the rows whose name holds it
+only() { [ -z "${MUTANTS:-}" ] || case $1 in *"$MUTANTS"*) return 0 ;; *) return 1 ;; esac; }
 rs() {
 	local name=$1 case_n=$2 f=$3 old=$4 new=$5 rig=${6:-enter-rig} why
+	only "$name" || return 0
 	/usr/bin/rm -rf "$M"
 	/usr/bin/mkdir -p "$M"
 	/usr/bin/cp -R "$HERE/bionicbox" "$HERE/default.layout" "$M/"
@@ -70,6 +74,7 @@ rs() {
 	fi
 }
 row() { # row <name> <case> <sed program> <the file under tree/> layout-rig
+	only "$1" || return 0
 	f=$4
 	rig=$5
 	/usr/bin/rm -rf "$M"
@@ -178,6 +183,7 @@ rs "a start whose call failed ends it" 12 cmd/sud/ptrace.rs 'if r1 != 0 || r2 !=
 rs "a failed start kills the program" 12 cmd/sud/ptrace.rs $'        let _ = sys::pt(PTRACE_KILL, p, 0, 0);\n        let _ = sys::send_signal(p, sys::SIGKILL);' '' kernel-rig
 rs "the program's own instruction put back" 1 cmd/sud/ptrace.rs 'poke(p, PTRACE_POKETEXT, at, word)?;' '' kernel-rig
 rs "nothing sent to a socket whose holder is not root" 14 standin.rs 'Ok((_, 0, _)) => {}' 'Ok(_) => {}' kernel-rig
+rs "the caller's folder by O_PATH, one it may enter but not list" 6 standin.rs '.custom_flags(sys::O_PATH)' '.custom_flags(0)' kernel-rig
 rs "root's stand-in starts the program itself" 13 standin.rs 'if sys::uid() == 0 {' 'if false {' kernel-rig
 
 # ---------------------------------------------------------------- base-layout, the installer's shell tool

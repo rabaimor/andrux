@@ -39,7 +39,10 @@ pub fn run(name: &str, args: Vec<String>) -> i32 {
         msg.extend_from_slice(w.as_bytes());
         msg.push(0);
     }
-    let cwd = std::fs::File::open(".").or_else(|_| std::fs::File::open("/"));
+    // the folder by O_PATH: it needs no right to read it, only to be in it,
+    // as a setuid program keeps a folder its caller may enter but not list
+    let opath = || { use std::os::unix::fs::OpenOptionsExt; std::fs::OpenOptions::new().read(true).custom_flags(sys::O_PATH).open(".") };
+    let cwd = opath().or_else(|_| std::fs::File::open("/"));
     let Ok(cwd) = cwd else { eprintln!("{name}: no folder to start in"); return 1 };
     if let Err(e) = sys::send_with_fds(c.as_raw_fd(), &msg, &[0, 1, 2, cwd.as_raw_fd()]) {
         eprintln!("{name}: sud could not be asked: {e}");

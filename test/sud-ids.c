@@ -4,6 +4,7 @@
  *   cwd PATH
  *   mnt mnt:[N]                    its view of the mounts
  *   umask 0022
+ *   entry XX XX ...                the first 8 bytes at its own entry point
  *   env NAME=VALUE                 one line each
  * then acts on its words: "read" echoes one line of its input as "read LINE",
  * "wait" says "waiting" and waits for a signal, "exit N" ends with N, "has
@@ -15,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/auxv.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -37,7 +39,9 @@ int main(int argc, char **argv)
 	mnt[ml > 0 ? ml : 0] = 0;
 	printf("mnt %s\n", mnt);
 	um = umask(0); umask(um);
-	printf("umask %04o\n", um);
+	printf("umask %04o\nentry", um);
+	for (i = 0; i < 8; i++) printf(" %02x", ((unsigned char *)getauxval(AT_ENTRY))[i]);
+	printf("\n");
 	for (char **p = environ; *p; p++) printf("env %s\n", *p);
 	fflush(stdout);
 	/* a shell's -c COMMAND: its words, apart at each space */

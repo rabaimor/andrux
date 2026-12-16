@@ -52,6 +52,7 @@ pub struct passwd {
 pub const CLONE_NEWNS: c_int = 0x0002_0000;
 pub const MS_NOSUID: c_ulong = 2;
 pub const MS_NODEV: c_ulong = 4;
+pub const O_PATH: c_int = 0o10000000;
 pub const SIGKILL: c_int = 9;
 pub const SIGTRAP: c_int = 5;
 pub const SIG_DFL: usize = 0;

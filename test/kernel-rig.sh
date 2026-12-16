@@ -100,7 +100,11 @@ target() { # target MODE [OWNER:GROUP] [FILE]
 	local f=${3:-$R/usr/lib/test/ids}
 	chown "${2:-0:0}" "$f" && chmod "$1" "$f" && ln -sfn "$(realpath --relative-to="$R/usr/lib/sud" "$f")" "$R/usr/lib/sud/su"
 }
-as2000() { setpriv --reuid 2000 --regid 2000 --groups 3003,1015 "$@"; }
+# every call bounded: a start that hangs fails its case, never the rig
+as2000() { timeout -s KILL 20 setpriv --reuid 2000 --regid 2000 --groups 3003,1015 "$@"; }
+# the program sud started, by its command line: its name is su, as the
+# stand-in's, but its first word is su, the stand-in's its full path
+started() { pgrep -f -x "su${1:+ $1}"; }
 sudlog() { cat "$S/sud.err"; }
 
 # sud's abstract socket, by its name in the kernel's list
@@ -124,6 +128,8 @@ as2000 env TERM=xterm "$R/usr/bin/su" exit 3 > "$S/o" 2>&1; rc=$?
 check "1  setuid: real 2000, effective and saved 0, groups 1015 3003" has "ids 2000 0 0 / 2000 2000 2000 / 1015 3003"
 check "1  the program's exit code comes back" test $rc = 3
 check "1  started in the caller's folder" has "cwd $S/w"
+direct=$("$R/usr/lib/test/ids" | grep '^entry ')
+check "1  its own instructions in place, its entry's bytes as a direct run's: $direct" has "$direct"
 
 # 2. a setgid program: the file's group as effective and saved gid
 target 2755 0:50
@@ -151,28 +157,31 @@ check "5  a TERM with a character a terminal name never holds is left out" hasnt
 # 6. standard input reaches it
 echo "a line" | as2000 "$R/usr/bin/su" read > "$S/o" 2>&1; rc=$?
 check "6  its input is the caller's" has "read a line"
+mkdir -p "$S/w/in"; chmod 711 "$S/w/in"
+(cd "$S/w/in" && as2000 "$R/usr/bin/su") > "$S/o" 2>&1; rc=$?
+check "6  a folder the caller may enter but not list: started there" has "cwd $S/w/in"
 
 # 7. a signal from the caller's terminal goes on: SIGINT, the program's default
-( as2000 "$R/usr/bin/su" wait > "$S/o7" 2>&1; echo "rc=$?" >> "$S/o7" ) &
+( setpriv --reuid 2000 --regid 2000 --groups 3003,1015 "$R/usr/bin/su" wait > "$S/o7" 2>&1; echo "rc=$?" >> "$S/o7" ) &
 for _ in $(seq 50); do grep -q waiting "$S/o7" 2>/dev/null && break; sleep 0.1; done
 sp=$(pgrep -f -x "$R/usr/bin/su wait" | head -1)
 [ -n "$sp" ] && kill -INT "$sp"
 # bounded: a program that ignores the signal fails the case, never hangs the rig
 for _ in $(seq 50); do grep -q '^rc=' "$S/o7" && break; sleep 0.1; done
-grep -q '^rc=' "$S/o7" || { pkill -KILL -x ids; [ -n "$sp" ] && kill -KILL "$sp"; }
+grep -q '^rc=' "$S/o7" || { pkill -KILL -f -x "su wait"; [ -n "$sp" ] && kill -KILL "$sp"; }
 wait $! 2>/dev/null
 cp "$S/o7" "$S/o"; rc=$(sed -n 's/^rc=//p' "$S/o")
 check "7  SIGINT to the stand-in ends the program by it: 130" test "$rc" = 130
 
 # 8. the stand-in killed: the program gets the hangup a closed terminal gives
-( as2000 "$R/usr/bin/su" wait > "$S/o8" 2>&1 ) &
+( setpriv --reuid 2000 --regid 2000 --groups 3003,1015 "$R/usr/bin/su" wait > "$S/o8" 2>&1 ) &
 for _ in $(seq 50); do grep -q waiting "$S/o8" 2>/dev/null && break; sleep 0.1; done
 sp=$(pgrep -f -x "$R/usr/bin/su wait" | head -1)
 [ -n "$sp" ] && kill -KILL "$sp"
 sleep 0.5
-left=$(for c in /proc/[0-9]*/comm; do [ "$(cat "$c" 2>/dev/null)" = ids ] && echo "${c%/comm}"; done)
+left=$(started wait)
 check "8  the stand-in killed: its program ends too" test -z "$left"
-pkill -KILL -x ids
+pkill -KILL -f -x "su wait"
 check "8  sud itself still listens" listening
 
 # 9. a caller whose real and effective numbers differ: refused
@@ -201,7 +210,7 @@ for k in 1 2 3; do
 	touch "$R/run/sud/fault-$k"
 	as2000 "$R/usr/bin/su" > "$S/o" 2>&1; rc=$?
 	rm -f "$R/run/sud/fault-$k"
-	left=$(for c in /proc/[0-9]*/comm; do [ "$(cat "$c" 2>/dev/null)" = ids ] && echo "${c%/comm}"; done)
+	left=$(started)
 	check "12 injected call $k failed: refused, nothing ran, nothing left" eval 'has "nothing of it ran" && hasnt "ids " && [ $rc = 1 ] && [ -z "$left" ]'
 done
 
