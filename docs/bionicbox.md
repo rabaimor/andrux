@@ -95,5 +95,5 @@ The design of andrux's own core, one static program; written 2026-12-16 08:1x, b
 
 ## 7. Owed outside this tree
 
-- The `base` recipe builds bionicbox from this tree's `bionicbox/` and makes the links. The tree's shell `enter`, `initrc` and `su`, `environ.sh` and `users.sh` go once the rigs pass.
+- The `base` recipe builds bionicbox from this tree's `bionicbox/`, installs it as `usr/bin/bionicbox` and makes the links `enter`, `initrc`, `sud`, `su`, `passwd`, `doas` and `login` beside it; and dinit's service file for `sud`. Until it does, an install has no door: the tree's shell `enter`, `initrc` and `su`, `environ.sh` and `users.sh` are gone since 12-16, and the base's table lists them no longer.
 - busybox's `su`, `passwd` and `login` stay out of `usr/bin`, since the stand-ins hold those names: their links go where `usr/lib/sud/<name>` points, with their stock modes.

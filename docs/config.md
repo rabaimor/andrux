@@ -11,7 +11,7 @@ Every value andrux reads, where it lives and what holds without it; started 2026
 
 ## 2. What the door hands every session
 
-Built whole by root at each entry, by `usr/lib/base/environ.sh`, and the same for dinit and its services, which `initrc` starts:
+Built whole by root at each entry, by the door, `enter` (`bionicbox/src/environ.rs`), and the same for dinit and its services, which `initrc` starts:
 
 | Name | Value |
 |---|---|

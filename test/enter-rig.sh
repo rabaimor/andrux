@@ -1,24 +1,29 @@
 #!/bin/bash
-# enter-rig.sh: the door's own logic, on a Linux machine, never a phone. A copy
-# of tree/ under /tmp whose every /system/bin and /proc names a scratch folder
-# of stand-ins: nothing here is root, nothing mounts, and each stand-in writes
-# the line it was handed into a log, which the cases read.
+# enter-rig.sh: the logic of the door, enter, and the boot entry, initrc, on a
+# Linux machine, never a phone: bionicbox's rig build (the Cargo feature rig)
+# in a copy of tree/ under /tmp, every /system/bin and /proc of its a scratch
+# folder of stand-ins. Nothing here is root and nothing mounts: each act is
+# a line in the rig's log, as the stand-ins of the shell door's time wrote
+# them, and a fault is a file the build reads. What the kernel does with
+# those acts is test/kernel-rig.sh's.
 #
-# What it can't show: what the kernel does with a line. The door runs under
-# the base's busybox, $R/usr/bin/busybox here a stand-in that hands each
-# applet to the stand-in of its name, so the door's shebang and every tool it
-# names by that path land in the scratch folder; sh among them runs RIG_SH.
-# The mount lines are carried from lines that ran on phones.
+# The program: RIG_BIONICBOX, a rig build made by
+#   OUT=/tmp/bionicbox-out-rig sh bionicbox/build.sh --rig x86_64-linux-android
+# or, without it, one the rig builds itself first.
 #
-# Inside a stand-in only shell builtins and full paths: a stand-in that names
-# a tool bare, with the stand-ins first in PATH, starts itself without end.
-# So the rig refuses to run outside a scope that caps its tasks and memory:
+# The stand-ins run under the base's busybox, $R/usr/bin/busybox here a
+# stand-in that hands each applet to the stand-in of its name. Inside a
+# stand-in only shell builtins and full paths: a stand-in that names a tool
+# bare, with the stand-ins first in PATH, starts itself without end. So the
+# rig refuses to run outside a scope that caps its tasks and memory:
 #   systemd-run --user --scope -q -p TasksMax=300 -p MemoryMax=1G timeout 600 bash test/enter-rig.sh
 # One case alone: add its number, as  bash test/enter-rig.sh 2
-# Under another shell than bash: RIG_SH, its full path, as
+# The stand-ins' shell: RIG_SH, its full path, as
 #   RIG_SH=$HOME/tmp/andrux-switch/bin/ash bash test/enter-rig.sh
-# a busybox's ash, the shell the door runs under on a phone. The rig reads it once and writes the path into
-# the stand-ins' text, since the door's own env -i would wipe a variable.
+# The rig reads it once and writes the path into the stand-ins' text.
+#
+# Retired with the shell door on 2026-12-16: case 2, its internal word typed
+# by hand, and 27, initrc's; the parts of 12 and 41 about starting again.
 set -u
 PATH=/usr/bin
 export PATH
@@ -36,6 +41,12 @@ case $SH_FORM in
 /*[!A-Za-z0-9._/-]*|[!/]*) echo "RIG_SH takes a full path of plain characters, and '$SH_FORM' is none: nothing ran"; exit 2 ;;
 esac
 [ -f "$SH_FORM" ] && [ -x "$SH_FORM" ] || { echo "the rig's shell, $SH_FORM, is not there or can't be run: nothing ran"; exit 2; }
+if [ -z "${RIG_BIONICBOX:-}" ]; then
+	echo "building bionicbox's rig build"
+	OUT=/tmp/enter-rig-build.$$ /bin/sh "$HERE/bionicbox/build.sh" --rig x86_64-linux-android > /tmp/enter-rig-build.$$.log 2>&1 \
+		|| { /usr/bin/tail -20 /tmp/enter-rig-build.$$.log; echo "the build failed: nothing ran"; exit 2; }
+	RIG_BIONICBOX=/tmp/enter-rig-build.$$/x86_64-linux-android/bionicbox
+fi
 pass=0
 fail=0
 INIT='mnt:[4026531841]'
@@ -76,13 +87,12 @@ fresh() {
 	/usr/bin/mkdir -p "$RIG/bin" "$RIG/proc/self/ns" "$RIG/proc/1/ns" "$RIG/views" "$RIG/t" "$RIG/tu/projects" "$RIG/tu/res"
 	/usr/bin/cp -R "$TREE" "$RIG/root"
 	local f
-	for f in usr/bin/enter usr/bin/initrc usr/lib/base/environ.sh usr/lib/base/users.sh usr/bin/base-layout; do
+	for f in usr/bin/base-layout; do
 		/usr/bin/sed -i -e "s|^#!/data/sysroot/usr/bin/busybox sh|#!$RIG/root/usr/bin/busybox sh|" -e "s|/system/bin|$RIG/bin|g" -e "s|/proc/|$RIG/proc/|g" -e "s|/dev/shm|$RIG/dev/shm|g" "$RIG/root/$f"
 	done
 	# the base's busybox: each applet handed to the stand-in of its name
 	printf '%s\n' '#!/bin/bash' "RIG=$RIG" 'a=$1; shift; exec "$RIG/bin/$a" "$@"' > "$RIG/root/usr/bin/busybox"
 	/usr/bin/chmod 755 "$RIG/root/usr/bin/busybox"
-	/usr/bin/chmod 755 "$RIG/root/usr/bin/enter" "$RIG/root/usr/bin/initrc"
 	PROG=enter
 	R=$RIG/root
 	BBX=$R/usr/bin/busybox
@@ -215,13 +225,10 @@ exit 0'
 	printf '%s\n' "sys:x:3:3::$R/home/sys:" >> "$R/etc/passwd"
 	/usr/bin/sed -i '/^inet:x:3003:/s/$/,sys/' "$R/etc/group"
 	printf '%s\n' 'media_rw:x:1023:sys' >> "$R/etc/group"
-	# bionicbox's rig build in place of the shell door, while the port runs
-	if [ -n "${RIG_BIONICBOX:-}" ]; then
-		/usr/bin/rm -f "$R/usr/bin/enter" "$R/usr/bin/initrc"
-		/usr/bin/cp "$RIG_BIONICBOX" "$R/usr/bin/bionicbox"
-		/usr/bin/ln -s bionicbox "$R/usr/bin/enter"
-		/usr/bin/ln -s bionicbox "$R/usr/bin/initrc"
-	fi
+	# the door and the boot entry: bionicbox's rig build, as the base's links
+	/usr/bin/cp "$RIG_BIONICBOX" "$R/usr/bin/bionicbox"
+	/usr/bin/ln -s bionicbox "$R/usr/bin/enter"
+	/usr/bin/ln -s bionicbox "$R/usr/bin/initrc"
 	: > "$RIG/log"
 }
 
@@ -242,7 +249,7 @@ door() { # door <view> <uid> <words...>
 		cd /
 		umask "${CALLER_UMASK:-022}"
 		# no exec: this subshell stays the door's parent, the caller
-		/usr/bin/env -i ${RIG_BIONICBOX:+BIONICBOX_RIG=$RIG} TERM=xterm-256color COLORTERM=truecolor MY_OWN_NAME=1 LD_LIBRARY_PATH=/evil-dir FROM_CALLER=leak ENTER_C=stale ENTER_DIR=/stale \
+		/usr/bin/env -i BIONICBOX_RIG=$RIG TERM=xterm-256color COLORTERM=truecolor MY_OWN_NAME=1 LD_LIBRARY_PATH=/evil-dir FROM_CALLER=leak ENTER_C=stale ENTER_DIR=/stale \
 			"${DOORPATH:-$RIG/root/usr/bin/$PROG}" "$@"
 		exit $?
 	) > "$RIG/out" 2> "$RIG/err" < /dev/null
@@ -999,6 +1006,7 @@ if run_case 42; then
 fi
 
 if [ -n "${RIG_KEEP:-}" ]; then echo "kept: $RIG"; else case $RIG in /tmp/enter-rig.[0-9]*) /usr/bin/rm -rf "$RIG" ;; esac; fi
+/usr/bin/rm -rf /tmp/enter-rig-build.$$ /tmp/enter-rig-build.$$.log
 echo "enter-rig: $pass passed, $fail failed, under $SH_FORM, $(/usr/bin/date '+%F %T')"
 [ "$pass" -gt 0 ] || { echo "no check ran: no case is called '$only'"; exit 2; }
 [ "$fail" = 0 ]

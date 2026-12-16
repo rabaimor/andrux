@@ -48,8 +48,8 @@ want "its label" [ "$(/usr/bin/sed -n 4p "$RIG/lines")" = "chcon u:object_r:medi
 want "a program folder's label" /usr/bin/grep -qxF "chcon u:object_r:system_file:s0 /data/sysroot/usr/lib" "$RIG/lines"
 want "a link" /usr/bin/grep -qxF "ln -sn usr/bin /data/sysroot/bin" "$RIG/lines"
 want "a link's owner, the link's own" /usr/bin/grep -qxF "chown -h 0:0 /data/sysroot/bin" "$RIG/lines"
-want "the door copied in" /usr/bin/grep -qxF "cp /src/usr/bin/enter /data/sysroot/usr/bin/enter" "$RIG/lines"
-want "the door's mode" /usr/bin/grep -qxF "chmod 755 /data/sysroot/usr/bin/enter" "$RIG/lines"
+want "a program copied in" /usr/bin/grep -qxF "cp /src/usr/bin/base-layout /data/sysroot/usr/bin/base-layout" "$RIG/lines"
+want "its mode" /usr/bin/grep -qxF "chmod 755 /data/sysroot/usr/bin/base-layout" "$RIG/lines"
 want "tmp sticky and root's" /usr/bin/grep -qxF "chmod 1777 /data/sysroot/tmp" "$RIG/lines"
 want "root's home tight" /usr/bin/grep -qxF "chmod 700 /data/sysroot/root" "$RIG/lines"
 want "no line for home/*" [ "$(/usr/bin/grep -c 'home/\*' "$RIG/lines")" = 0 ]
@@ -57,7 +57,7 @@ want "every folder is made before anything in it" /usr/bin/awk '$1=="mkdir"{made
 want "every folder its label before a file is copied into it" /usr/bin/awk '$1=="chcon"{lab[$NF]=1} $1=="cp"{p=$NF; sub(/\/[^\/]*$/,"",p); if (!(p in lab)) bad=1} END{exit bad}' "$RIG/lines"
 L undo --root /data/sysroot > "$RIG/undo"; want "undo: exit 0" [ $? = 0 ]
 want "undo: the root's folder last" [ "$(/usr/bin/tail -n 1 "$RIG/undo")" = "rmdir /data/sysroot" ]
-want "undo: a file by rm, by its name" /usr/bin/grep -qxF "rm /data/sysroot/usr/bin/enter" "$RIG/undo"
+want "undo: a file by rm, by its name" /usr/bin/grep -qxF "rm /data/sysroot/usr/bin/base-layout" "$RIG/undo"
 want "undo: a link by rm" /usr/bin/grep -qxF "rm /data/sysroot/bin" "$RIG/undo"
 want "undo: no rm with a flag" [ "$(/usr/bin/grep -c '^rm -' "$RIG/undo")" = 0 ]
 # a path is made by mkdir, cp or ln, a users' file by the first of its two lines
@@ -87,7 +87,7 @@ L check --root /data/sysroot > "$RIG/check"; want "check on a tree as the table 
 L check --root /data/sysroot > "$RIG/check"; want "a mode as a root shell with a tight umask gives it: exit 1" [ $? = 1 ]
 want "named" /usr/bin/grep -qF "differs: /data/sysroot/usr" "$RIG/check"
 want "one difference" /usr/bin/grep -qF "1 differences" "$RIG/check"
-/usr/bin/cp "$RIG/state.good" "$RIG/state"; /usr/bin/sed -i 's#^\(/data/sysroot/usr/bin/enter|.*\)system_file#\1shell_data_file#' "$RIG/state"
+/usr/bin/cp "$RIG/state.good" "$RIG/state"; /usr/bin/sed -i 's#^\(/data/sysroot/usr/bin/base-layout|.*\)system_file#\1shell_data_file#' "$RIG/state"
 L check --root /data/sysroot > "$RIG/check"; want "a label a rename carried: exit 1" [ $? = 1 ]
 /usr/bin/cp "$RIG/state.good" "$RIG/state"; /usr/bin/sed -i '\#^/data/sysroot/run|#d' "$RIG/state"
 L check --root /data/sysroot > "$RIG/check"; want "a folder that is not there: exit 1" [ $? = 1 ]

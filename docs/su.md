@@ -28,4 +28,4 @@ How a user becomes another on andrux, and why it takes a service; started 2026-1
 
 ## 4. What the tree holds today
 
-- `usr/bin/su` is still the way of 2026-12-13: typed by root it enters the door; typed by any other user it runs `ssh B@127.0.0.1` with the caller's own key, through a stock sshd. It goes once sud and its stand-ins are built, in bionicbox.
+- `usr/bin/su` is bionicbox's stand-in since 12-16: typed by root it starts busybox's `su` itself; typed by any other user it asks sud, which starts it as the kernel would start a setuid file (`bionicbox/src/cmd/su.rs`, its contract and its rig). The ssh `su` of 12-13 is gone, and `test/su-rig.sh` with it.

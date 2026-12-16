@@ -48,12 +48,7 @@ tmp                                 d 0    0    1777 data
 home                                d base base 755  data
 home/*                              d user user 0700 data
 root                                d 0    0    700  data
-usr/bin/enter                       f base base 755  prog
-usr/bin/initrc                      f base base 755  prog
 usr/bin/base-layout                 f base base 755  prog
-usr/bin/su                          f base base 755  prog
 usr/lib/base/layout               f base base 644  prog
-usr/lib/base/environ.sh           f base base 644  prog
-usr/lib/base/users.sh             f base base 644  prog
 etc/passwd                          u base base 644  data
 etc/group                           u base base 644  data
