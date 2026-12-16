@@ -1,0 +1,93 @@
+# bionicbox
+
+The design of andrux's own core, one static program; written 2026-12-16 08:1x, before the build. Its record of decisions is [direction](direction.md).
+
+## 1. What it is
+
+- One static multi-call program in Rust, linked fully static against bionic's `libc.a`: Rust 1.100.0, the builder's pinned toolchain, and the NDK r30's clang as linker, `--target=<triple>24`, `+crt-static`, `panic=abort`, `opt-level=s`, stripped; `libc.a`'s own `rust_eh_personality` made local in a copy, and compiler-rt's builtins added, as measured on 12-16 04:47.
+- aarch64, armv7 and x86_64; the x86_64 build runs on a Linux machine, which the rigs use.
+- Only Rust's standard library: no crate, nothing fetched. bionic's functions are declared by hand from the NDK's headers.
+- Its name is the program's name, `usr/bin/bionicbox`. Each command is a link to it, and it picks the command by the name it was started as, or by its first word, `bionicbox enter …`.
+- Every path is compiled in. `build.rs` reads the layout file, `default.layout` or the one `LAYOUT` names, as every recipe does, so nothing finds a path at run time.
+
+## 2. Its commands
+
+| Command | Replaces | What it does |
+|---|---|---|
+| `enter` | `usr/bin/enter`, `usr/lib/base/environ.sh`, `users.sh` | the door: the same words and behaviour, its three stages one process |
+| `initrc` | `usr/bin/initrc` | the boot entry: the same words and behaviour |
+| `sud` | nothing yet | setuid as a service, run by dinit as root |
+| `su`, `passwd`, `doas`, `login` | `usr/bin/su`, the ssh su | stand-ins: each asks sud to start the stock program of its name |
+
+`base-layout` stays a shell script: it is the installer's tool, run once before any of this exists.
+
+## 3. Modules
+
+- `main`: picks the command, refuses an unknown name.
+- `layout`: the compiled-in paths.
+- `sys`: bionic's functions and the kernel's calls, declared by hand: `setns`, `setgroups`, `setresgid`, `setresuid`, `mount`, `setxattr`, `ptrace`, `waitpid`, `sendmsg` with `SCM_RIGHTS`, `SO_PEERCRED`.
+- `conf`: `etc/enter.conf`.
+- `users`: `etc/passwd` and `etc/group`. These are `users.sh`'s rules: a line it can't take is passed over, and said.
+- `table`: the base's file table, `usr/lib/base/layout`. It gives a home's mode and the RAM folders' owners, modes and labels.
+- `environ`: `environ.sh`'s rules. Android's variables come by name from zygote's environment, read as root's and init's own child, then `PATH`, `TMPDIR`, `LANG` and `XDG_RUNTIME_DIR`.
+- `say`: every line of its own goes to the error output, with `--verbose` and `--guide`. `--guide` prints each act as the line one would type for it, `nsenter`, `mkdir`, `chown`, and runs none.
+- `door`, `initrc`, `sud`, `standin`: one each.
+- `ptrace`: sud's start, one part for each processor. aarch64 uses `PTRACE_GETREGSET`, armv7 and x86_64 use `PTRACE_GETREGS`, as `ptstart.c` and `ptstart-x.c` do.
+
+## 4. The door in one process
+
+- The shell door started itself three times: once with an empty environment, once in init's view by `nsenter`, and once as the user by `chpst`. Its internal words (`--in-init`, `--landed`, `--has-c`, `--dir-id`) and `ENTER_*` variables carried values between those starts. bionicbox needs none of them: a static program reads no caller variable before its first instruction.
+- Its order:
+  1. It reads its caller's uid; root alone goes on.
+  2. It reads the user.
+  3. It runs `setns` into `/proc/1/ns/mnt` unless it already stands there, then checks it does.
+  4. It makes the home if missing, with the table's mode, and `run/user/<uid>`.
+  5. It builds the environment whole.
+  6. It sets `oom_score_adj` 0.
+  7. It drops: `setgroups` with the whole list, then `setresgid`, then `setresuid`.
+  8. It reads the drop back from `/proc/self/status`; a mismatch ends the entry.
+  9. As the user: umask 022, the home, `etc/skel` copied on a first entry, `--dir` kept when it is the same folder.
+  10. It runs `execve` of the shell with the built environment and nothing else.
+- What changes for a user: nothing. The words, the messages, the environment and the exit codes stay the shell door's.
+- The groups: the line's group, then each group of `etc/group` naming the user; for a user with no line, its own group and `inet`, 3003. Patch 0018 and `chpst` are no longer used.
+
+## 5. sud
+
+- dinit starts it as root, as the service `sud`. It listens on `run/sud/socket`, which any user may reach, as anyone may run a setuid file.
+- A stand-in run by root starts its program directly, as a setuid file run by root would. A stand-in run by anyone else connects and sends:
+  - its own words;
+  - its terminal's kind;
+  - its standard input, output and error, and its working folder, as open files over the socket (`SCM_RIGHTS`).
+- sud reads the caller from the socket: its numbers by `SO_PEERCRED`, and its groups from `/proc/<pid>/status`. That process's start time is read before and after, so a pid reused in between is refused.
+- The program for a name comes from sud's list, the list a setuid bit would be. Proposed: one file per program, `usr/lib/sud/<name>`, holding the real program's path, shipped by the package that ships the program, as a package sets its own setuid bit. This is direction's open item "sud's list", for the head.
+- The start, per `ptstart-x.c`:
+  - sud forks a child, which asks to be traced, enters the caller's working folder and execs the program as full root.
+  - sud holds the program at its exec stop and makes three calls inside it as syscalls: `setgroups` with the caller's groups, `setresgid` with the caller's gid three times, and `setresuid` with the caller's uid, 0, 0. It restores the instruction and registers, then lets the program go.
+  - At each stop sud checks that the program counter is its own injected call. On 32-bit ARM a Thumb pc carries bit 0, so it compares the even address.
+- The environment is clean, built by sud: `PATH` the tree's then Android's, `TERM` the caller's, `LANG`. Nothing else, `LD_*` above all, since the kernel sets no `AT_SECURE` for this start.
+- The stand-in passes the signals its terminal sends on to sud, which hands them to the program. The stand-in ends with the program's exit code.
+- Never through ssh; no logic of su's or passwd's is ours.
+
+## 6. What the rigs need
+
+- `test/enter-rig.sh` keeps its cases and their checks. The program under test becomes the x86_64 bionicbox built with the Cargo feature `rig`, which exists in no release:
+  - **Paths:** the compiled-in root and Android's paths (`/system/bin`, the `/proc` of other processes such as zygote's) are read from one variable, `BIONICBOX_RIG`, the rig's folder. `/proc/self` and init's view stay the kernel's.
+  - **A trace:** each act is written to the rig's log in the line the shell door ran, so the cases' `has "$RIG/log" …` checks carry over with small edits. Example: the drop's line is `drop 3 3 3003 1023`, not `chpst -u :3:3:3003:1023`.
+  - **Faults:** a stand-in that failed on purpose becomes a fault the `rig` build reads from the rig, as the mutant chpst that keeps root.
+- Each case runs for real in a phone in miniature on the Dell (`test/dell-su.sh`'s shape): `unshare --user --map-root-user --map-auto --setgroups allow --pid --fork --mount-proc --mount`. So `setns`, `setgroups`, the drop and the read-back are the kernel's, not a log's.
+- The rig's own cases are numbered, 1 to 44, with gaps. Cases that test only the three starts retire, each named in the rig's head: case 2 (the internal word typed by hand), 27 (initrc's internal word), and the parts of 12 and 41 about re-starting. Case 40's mutant chpst becomes a fault.
+- `test/enter-mutants.sh` keeps its rows. Each row edits a `.rs` file by `sed` and rebuilds the x86_64 `rig` build. A row that no longer compiles counts as a fault of the row, as "does not parse" does today.
+- `test/su-rig.sh` retires with the ssh su. `test/sud-rig.sh` runs sud and the stand-ins in the same sandbox:
+  - a caller's groups and ids reach a stock busybox `su` and `passwd`;
+  - a reused pid is refused;
+  - `LD_PRELOAD` never reaches the program;
+  - a fault at each injected call ends the start with nothing run.
+- `test/layout-rig.sh` and `layout-guard.sh`: the guard builds bionicbox for another root and fails on any string of the default left in the binary.
+- On the a53, after the rigs:
+  - an app's uid and uid 2000, each through sud into stock busybox `su` and `passwd`: `su` asks the target's password, and `passwd` changes only the caller's own;
+  - the door's entry as `sys` and as an app, with `inet` and `media_rw` read back, a socket opened, and shared storage listed.
+
+## 7. Owed outside this tree
+
+- The `base` recipe builds bionicbox from this tree's `bionicbox/` and makes the links. The tree's shell `enter`, `initrc` and `su`, `environ.sh` and `users.sh` go once the rigs pass.
+- busybox's `su`, `passwd` and `login` stay out of `usr/bin`, since the stand-ins hold those names. Where they go instead is sud's list.
