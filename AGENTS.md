@@ -23,6 +23,6 @@ Read before touching anything of andrux's. The current direction, short; its rec
 - **The project's name stays out of the core.** No `andrux` in non-optional system internals (the entries are `enter` and `initrc`); the name only on optional tools, never in a path: the default root is `/data/sysroot`.
 - **What Android forces is fixed once, below the packages,** never patched in each package. The only programs of andrux's own design are what Android forces: sud and its stand-ins, enter and initrc; su, doas and the users' tools are stock.
 - **No hardcoded paths in build scripts;** built binaries carry their system's paths compiled in, and nothing resolves paths at run time.
-- **One patch on purpose:** busybox's `chpst` group list, until upstream decides. No runit.
+- **No patch of our own design in upstream code** beyond what Android or the layout forces. No runit.
 - **Every opinionated choice is one value,** changeable in one place.
 - **What any user benefits from ships in the installer and the release,** never set up by hand on one phone. The system is one you could put in place by hand, command by command; the installer is an optional convenience running those same commands once, archinstall its reference. It is generated from its list, never edited by hand, and proven by its rig before it ships.
