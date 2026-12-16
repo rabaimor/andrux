@@ -16,7 +16,9 @@ Read before touching anything of andrux's. The current direction, short; its rec
 - **Minimal and self-contained, the fewest moving parts.** The base stands on dinit and busybox, both static, and nothing else: no ssh, no network, no library, no environment variable required.
 - **Any root, in any state, gets a complete system:** early boot, an exploit's bare shell, recovery, or su in a booted phone. Nothing assumes its caller.
 - **The environment is set whole by design,** every value a Linux program expects written to its correct value from Linux's standards, never added after something fails.
-- **su is a small root service under dinit** handing busybox's `chpst` to any caller without root; never through ssh.
+- **sud is setuid as a service:** a small root service under dinit starts the stock setuid programs (su, doas, passwd, chsh…) with the caller's real uid and effective uid 0, as the kernel would; never through ssh, never our own copy of their logic.
+- **Every user is Linux's system account until taken:** nologin and a locked password; taking one is stock chsh and passwd, its home made at first login.
+- **Our own core is written in a memory-safe language that compiles to a static binary,** Rust first; assembly is weighed only if no such language can do it.
 - **The project's name stays out of the core.** No `andrux` in non-optional system internals (the entries are `enter` and `initrc`); the name only on optional tools. `/data/andrux` is only the default root.
 - **What Android forces is fixed once, below the packages,** never patched in each package. The only programs of andrux's own design are the replacers Android forces: su and its service sud, and enter; users are shadow's own tools, stock.
 - **No hardcoded paths in build scripts;** built binaries carry their system's paths compiled in, and nothing resolves paths at run time.
