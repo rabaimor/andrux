@@ -132,21 +132,30 @@ fails a file of the base's packages is missing: the one it named
 @tablepass
 do    cat {ROOT}/etc/passwd
 show  root:x:0:0::{ROOT}/root:
-show  sys:x:3:3::{ROOT}/home/sys:
 show  system:x:1000:1000::{ROOT}/home/system:
 show  shell:x:2000:2000::{ROOT}/home/shell:
 show  sshd:x:22:22:sshd:/dev/null:{ROOT}/usr/bin/nologin
 show  alpm:x:9990:3003::/:
-fails Android's own names and numbers for root, sys, system and shell are not AOSP's on this phone, Alpine's sshd is not there, or pacman's user alpm is not as its package adds it
+fails Android's own names and numbers for root, system and shell are not AOSP's on this phone, Alpine's sshd is not there, or pacman's user alpm is not as its package adds it
 do    cat {ROOT}/etc/group
 show  root:x:0:
-show  sys:x:3:
 show  system:x:1000:
 show  shell:x:2000:
-show  inet:x:3003:sys,system,shell
+show  inet:x:3003:system,shell
 show  sshd:x:22:
 show  nogroup:x:65533:
-fails Android's own groups for root, sys, system, shell and inet are not AOSP's on this phone, or Alpine's sshd and nogroup are not there
+fails Android's own groups for root, system, shell and inet are not AOSP's on this phone, or Alpine's sshd and nogroup are not there
+do    printf '%s\n' 'sys:x:3:3::{ROOT}/home/sys:' >> {ROOT}/etc/passwd
+fails the main user, sys, could not be taken: its line of etc/passwd
+do    printf '%s\n' 'sys:*:::::::' >> {ROOT}/etc/shadow
+undo  rm -f {ROOT}/etc/shadow
+fails the main user, sys, could not be taken: its line of etc/shadow, * until its password is set, so a key lets it in
+do    chmod 600 {ROOT}/etc/shadow
+do    sed -i '/^inet:x:3003:/s/$/,sys/' {ROOT}/etc/group
+do    grep -e '^sys:' -e '^inet:' {ROOT}/etc/passwd {ROOT}/etc/group
+show  {ROOT}/etc/passwd:sys:x:3:3::{ROOT}/home/sys:
+show  {ROOT}/etc/group:inet:x:3003:system,shell,sys
+fails the main user, sys, is not taken as the two appends and inet's line have it
 do    {ROOT}/usr/bin/ssh-keygen -A > /dev/null
 undo  rm -f {ROOT}/etc/ssh/sshd_config.d/50-android-environ.conf
 undo  rm -f {ROOT}/etc/ssh/ssh_host_rsa_key

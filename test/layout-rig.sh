@@ -117,44 +117,33 @@ want "the tool copied in before a line runs it" /usr/bin/awk '/^cp .*\/usr\/bin\
 want "expect: a users' file as a file" /usr/bin/grep -qxF "644 0 0 u:object_r:media_rw_data_file:s0 regular file /data/sysroot/etc/passwd" "$RIG/expect"
 want "undo: a users' file by rm" /usr/bin/grep -qxF "rm /data/sysroot/etc/group" "$RIG/undo"
 L passwd > "$RIG/passwd" 2> "$RIG/err"; want "passwd: exit 0" [ $? = 0 ]
-want "passwd: root, sys, system and shell, from the ids, then Alpine's sshd, homes under the tool's root; sys as AOSP's table where Android names no 3, before 14" [ "$(/usr/bin/cat "$RIG/passwd")" = "root:x:0:0::$RIG/root/root:
-sys:x:3:3::$RIG/root/home/sys:
+want "passwd: root, system and shell, from the ids, then Alpine's sshd, homes under the tool's root; no line for the main user, which the take writes" [ "$(/usr/bin/cat "$RIG/passwd")" = "root:x:0:0::$RIG/root/root:
 system:x:1000:1000::$RIG/root/home/system:
 shell:x:2000:2000::$RIG/root/home/shell:
 sshd:x:22:22:sshd:/dev/null:$RIG/root/usr/bin/nologin" ]
-L group > "$RIG/group"; want "group: each its own, inet naming all but root, then Alpine's sshd and nogroup" [ "$(/usr/bin/cat "$RIG/group")" = "root:x:0:
-sys:x:3:
+L group > "$RIG/group"; want "group: each its own, inet naming all but root, then Alpine's sshd and nogroup; no line for 3" [ "$(/usr/bin/cat "$RIG/group")" = "root:x:0:
 system:x:1000:
 shell:x:2000:
-inet:x:3003:sys,system,shell
+inet:x:3003:system,shell
 sshd:x:22:
 nogroup:x:65533:" ]
-L passwd --root /data/sysroot > "$RIG/passwd2"; want "homes under the root named" /usr/bin/grep -qxF "sys:x:3:3::/data/sysroot/home/sys:" "$RIG/passwd2"
-# Android 14 and later name 3 sys itself: its answer is taken
-/usr/bin/sed -i 's|^\("-u root") echo 0 ;; \)|\1"-u sys") echo 3 ;; |; s|^\("-g root") echo 0 ;; \)|\1"-g sys") echo 3 ;; |; s|^\("-gn root") echo root ;; \)|\1"-gn sys") echo sys ;; |' "$RIG/bin/id"
-L passwd > "$RIG/passwd3"; want "Android's own sys taken" /usr/bin/grep -qxF "sys:x:3:3::$RIG/root/home/sys:" "$RIG/passwd3"
-L group > "$RIG/group3"; want "and its group" /usr/bin/grep -qxF "sys:x:3:" "$RIG/group3"
-/usr/bin/grep -q '"-u sys") echo 3' "$RIG/bin/id" || bad "the rig's id did not learn sys"
-printf '%s\n' '# the default user' 'user bin' 'user alice' > "$RIG/root/etc/enter.conf"
-L passwd > "$RIG/passwd"; want "the default user of enter.conf, its last user line, second" [ "$(/usr/bin/sed -n 2p "$RIG/passwd")" = "alice:x:7777:7777::$RIG/root/home/alice:" ]
-L group > "$RIG/group"; want "and in inet" /usr/bin/grep -qxF "inet:x:3003:alice,system,shell" "$RIG/group"
-# Alpine's fixed lines leave a name or number taken above as it is: a default
-# user named sshd keeps its own line and group, and a group already 65533 is
-# not named nogroup again
-/usr/bin/sed -i 's|^\("-u root") echo 0 ;; \)|\1"-u sshd") echo 4444 ;; "-u carol") echo 6000 ;; |; s|^\("-g root") echo 0 ;; \)|\1"-g sshd") echo 4444 ;; "-g carol") echo 65533 ;; |; s|^\("-gn root") echo root ;; \)|\1"-gn sshd") echo sshd ;; "-gn carol") echo carols ;; |' "$RIG/bin/id"
-/usr/bin/grep -q '"-gn carol") echo carols' "$RIG/bin/id" || bad "the rig's id did not learn sshd and carol"
-printf '%s\n' 'user sshd' > "$RIG/root/etc/enter.conf"
-L passwd > "$RIG/passwd"; want "a default user sshd: its own line, Alpine's left out" [ "$(/usr/bin/grep -c '^sshd:' "$RIG/passwd")" = 1 ] && /usr/bin/grep -qxF "sshd:x:4444:4444::$RIG/root/home/sshd:" "$RIG/passwd"
-L group > "$RIG/group"; want "and its own group, Alpine's sshd group left out" [ "$(/usr/bin/grep -c '^sshd:' "$RIG/group")" = 1 ] && /usr/bin/grep -qxF "sshd:x:4444:" "$RIG/group"
-want "nogroup still there" /usr/bin/grep -qxF "nogroup:x:65533:" "$RIG/group"
-printf '%s\n' 'user carol' > "$RIG/root/etc/enter.conf"
-L group > "$RIG/group"; want "a group already 65533: no nogroup beside it" [ "$(/usr/bin/grep -c ':65533:' "$RIG/group")" = 1 ] && /usr/bin/grep -qxF "carols:x:65533:" "$RIG/group"
-want "and sshd's group still there" /usr/bin/grep -qxF "sshd:x:22:" "$RIG/group"
-printf '%s\n' 'user ghost' > "$RIG/root/etc/enter.conf"
-L passwd > "$RIG/passwd" 2> "$RIG/err"; want "a default user Android knows not: exit 2" [ $? = 2 ]
-want "and nothing printed" [ ! -s "$RIG/passwd" ]
-want "said" /usr/bin/grep -qF "no number for 'ghost'" "$RIG/err"
+L passwd --root /data/sysroot > "$RIG/passwd2"; want "homes under the root named" /usr/bin/grep -qxF "system:x:1000:1000::/data/sysroot/home/system:" "$RIG/passwd2"
+printf '%s\n' 'user alice' > "$RIG/root/etc/enter.conf"
+L passwd > "$RIG/passwd"; want "enter.conf's main user names no line" [ "$(/usr/bin/grep -c '^alice:' "$RIG/passwd")" = 0 ]
 /usr/bin/rm "$RIG/root/etc/enter.conf"
+# Alpine's fixed groups leave a name or number taken above as it is: a group
+# of Android's named sshd keeps its line, and a group already 65533 is not
+# named nogroup again
+/usr/bin/sed -i 's|"-gn system") echo system ;;|"-gn system") echo sshd ;;|; s|"-g shell") echo 2000 ;;|"-g shell") echo 65533 ;;|' "$RIG/bin/id"
+/usr/bin/grep -q '"-gn system") echo sshd' "$RIG/bin/id" && /usr/bin/grep -q '"-g shell") echo 65533' "$RIG/bin/id" || bad "the rig's id did not learn the clashes"
+L group > "$RIG/group"; want "a group of Android's named sshd: Alpine's sshd group left out" [ "$(/usr/bin/grep -c '^sshd:' "$RIG/group")" = 1 ] && /usr/bin/grep -qxF "sshd:x:1000:" "$RIG/group"
+want "a group already 65533: no nogroup beside it" [ "$(/usr/bin/grep -c ':65533:' "$RIG/group")" = 1 ] && /usr/bin/grep -qxF "shell:x:65533:" "$RIG/group"
+/usr/bin/sed -i 's|"-gn system") echo sshd ;;|"-gn system") echo system ;;|; s|"-g shell") echo 65533 ;;|"-g shell") echo 2000 ;;|' "$RIG/bin/id"
+: > "$RIG/fail-id"
+L passwd > "$RIG/passwd" 2> "$RIG/err"; want "Android gives no number: exit 2" [ $? = 2 ]
+want "and nothing printed" [ ! -s "$RIG/passwd" ]
+want "said" /usr/bin/grep -qF "no number for 'root'" "$RIG/err"
+/usr/bin/rm "$RIG/fail-id"
 # the two lines run in a scratch root, each as a line alone: written once, then
 # the system's, kept as it is at every run after
 S=$RIG/s

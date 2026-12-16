@@ -210,6 +210,10 @@ exit 0'
 	# group of the kind his phones add
 	"$SH_FORM" "$R/usr/bin/base-layout" passwd > "$R/etc/passwd" && "$SH_FORM" "$R/usr/bin/base-layout" group > "$R/etc/group" ||
 		{ echo "the rig could not write the users' files: nothing ran"; exit 2; }
+	# the take, as the installer makes it: the main user's line, and inet
+	# naming it, which every user gets
+	printf '%s\n' "sys:x:3:3::$R/home/sys:" >> "$R/etc/passwd"
+	/usr/bin/sed -i '/^inet:x:3003:/s/$/,sys/' "$R/etc/group"
 	printf '%s\n' 'media_rw:x:1023:sys' >> "$R/etc/group"
 	: > "$RIG/log"
 }
