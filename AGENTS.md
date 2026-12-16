@@ -9,6 +9,7 @@ Read before touching anything of andrux's. The current direction, short; its rec
 
 ## The stance
 
+- **The user's choice comes first, then faithfulness, then minimalism.** Where andrux must choose for everyone, or leaving a thing out would cost most users, it takes the most faithful path, Arch's; everywhere else the base is the most minimal and efficient one, and everything beyond it an opt-in, as many as can be offered, so no one's needs start out left out.
 - **Every non-standard part is done the way a proper Linux system does it.** A workaround that a proper solution would one day replace is replaced now, while it is cheap; nothing leans on a shaky foundation.
 - **Default behaviour is as close to Linux's default as it can get;** every opinion beyond it, a group, a shell, a service started, is an opt-in, and one owner's choice never changes anyone else's default.
 - **Native, never redirected:** paths outside the root work as Android has them, and andrux's own are compiled in; no interception layer, no overhead.
@@ -24,4 +25,4 @@ Read before touching anything of andrux's. The current direction, short; its rec
 - **No hardcoded paths in build scripts;** built binaries carry their system's paths compiled in, and nothing resolves paths at run time.
 - **One patch on purpose:** busybox's `chpst` group list, until upstream decides. No runit.
 - **Every opinionated choice is one value,** changeable in one place.
-- **What any user benefits from ships in the installer and the release,** never set up by hand on one phone. The installer is generated from its list, never edited by hand, and proven by its rig before it ships.
+- **What any user benefits from ships in the installer and the release,** never set up by hand on one phone. The system is one you could put in place by hand, command by command; the installer is an optional convenience running those same commands once, archinstall its reference. It is generated from its list, never edited by hand, and proven by its rig before it ships.
