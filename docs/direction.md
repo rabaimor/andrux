@@ -1,6 +1,6 @@
 # Direction
 
-Every decision so far, and what is still open; started 2026-11-26, rewritten 2026-12-15 for the decisions of 2026-12-14 and 12-15, every stale line replaced; the decisions of 12-15 01:21 to 01:5x added the same night; rewritten again 2026-12-16 for that night's, 03:15 to 06:33, each with the time of the owner's words; his seven of 07:34 added the same morning.
+Every decision so far, and what is still open; started 2026-11-26, rewritten 2026-12-15 for the decisions of 2026-12-14 and 12-15, every stale line replaced; the decisions of 12-15 01:21 to 01:5x added the same night; rewritten again 2026-12-16 for that night's, 03:15 to 06:33, each with the time of the owner's words; his seven of 07:34 added the same morning; brought to 2026-12-19 that evening, the day's decisions each with its time.
 
 ## 1. Decided
 
@@ -19,6 +19,10 @@ Every decision so far, and what is still open; started 2026-11-26, rewritten 202
 - Our own core, `enter`, `initrc`, `sud` and the stand-ins, is one static multi-call program, bionicbox, in a memory-safe language that compiles to a static binary: Rust, measured linking fully static against bionic on aarch64, armv7 and x86_64 and running on the a53, about 400 to 630 KB stripped (12-16 04:50); assembly is weighed only if no such language can do it (12-16 04:41:53). It adds no extra rebuild of the packages.
 - `__TERMUX__` stays defined, final (12-15 01:44:14, confirmed 12-16 05:08:29): taking it away breaks upstream code that reads it as bionic outside an app, for no gain.
 - Every opinionated choice is one value, changeable in one place.
+- Built and tested with Android's userspace stopped: the base leans on nothing Android's Java side provides; with Android running, andrux uses what Android owns, as Android has it (12-19 12:48:00). The switch is bionicbox's `android stop` and `android start`, the name a placeholder: [bionicbox](bionicbox.md).
+- A strong core, not a friendly distribution: a path is named as it is, `/data/media/0` among them, with no link or shortcut of ours; friendlier systems can be built on top (12-19 14:46:50).
+- One library and one program hold what Android forces: `libbionic-compat`, linked ahead of bionic in every package, and bionicbox; a gap found later is fixed in them, never by a rebuild of the packages (12-19 18:10:02).
+- Small files, in code as in docs: one module per command, each opening with its own summary; a source file past 300 lines splits by topic, and `test/size-check.sh` fails the build that keeps one (12-19 12:48:00).
 - Built for everyone, tested on a few phones: no default rests on one owner's priorities or one maker's firmware.
 - No license yet, on purpose, until the project has found its people.
 
@@ -43,9 +47,9 @@ Every decision so far, and what is still open; started 2026-11-26, rewritten 202
 - Apps' users are never written down: the library ahead of bionic, `libbionic-compat`, answers apps' numbers from Android's own `packages.list` at each lookup, as Linux's name service answers users nobody writes down. Every user `etc/passwd` lacks, apps and Android's named ids alike, is answered as an untaken system account: password field `x`, shell `nologin`, and `!` from `getspnam`; root keeps bionic's home and shell.
 - Numbers: system accounts that packages make get 101 to 999, Arch's range, where AOSP defines nothing; people get no range, since every person takes an Android user, so a plain `useradd bob` refuses (12-16 04:04:52). With the recommended preset, an app user's fixed line is stock `useradd -u <n> -g <n> <name>`, its group bionic's already, or `-N`: `useradd -u <n>` alone refuses, its user group needing the people range (measured by stock shadow on the seed builder's ranges, 12-16).
 - Passwords are real, as on every Linux system: `etc/shadow`, every user locked until a password is set.
-- The default main user is `sys`, uid 3, AOSP's `AID_SYS`, the same on every install (12-16 07:34; `bin`, uid 2, until then), and the installer targets whichever main user is chosen, never `sys` by name. Its lines are the take's, the installer's two appends to `etc/passwd` and `etc/shadow`, as any user's, and `inet`'s line names it as every user's; no line names its group, 3, which stays as bionic names it, `sys` from Android 14, else the number (12-16 08:07). The installer takes it as one would by hand: a shell and a password, set with the preset's stock tools (12-16 05:26:35).
+- The install ends with root alone, as Alpine's: a user is taken only when its owner asks, and `sys`, uid 3, AOSP's `AID_SYS`, the same on every install, is the one suggested (12-19 14:46:50; the default main user from 12-16 07:34, `bin`, uid 2, before); the installer targets whichever user is taken, never `sys` by name. Its lines are the take's, the installer's two appends to `etc/passwd` and `etc/shadow`, as any user's, and `inet`'s line names it as every user's; no line names its group, 3, which stays as bionic names it, `sys` from Android 14, else the number (12-16 08:07). The installer takes it as one would by hand: a shell and a password, set with the preset's stock tools (12-16 05:26:35).
 - The installer asks for root's password, as `setup-alpine` does: in the minimal preset busybox's `su` asks for it, and `wheel` gates nothing (12-16 07:34).
-- In the minimal preset a user is taken by root writing its two lines, `etc/passwd`'s with its shell and `etc/shadow`'s with `*` or a hash, as on Alpine; busybox's `passwd` then works on it (12-16 06:5x, his A). Measured on the a53: busybox has no `chsh` or `usermod`, its `passwd` and `chpasswd` rewrite only an existing line, so for a user the library answers and no file lists they report success and write nothing, and `adduser` refuses the name as in use. Key-only ssh login is `*`, written by `chpasswd -e`; `passwd -u` on a bare `!` leaves an empty field, no password, and busybox's su then asks for none, so a locked user is never unlocked by `-u`.
+- In the minimal preset a user is taken by root writing its two lines, `etc/passwd`'s with its shell and `etc/shadow`'s with `*` or a hash, as on Alpine; busybox's `passwd` then works on it (12-16 06:5x). Measured on the a53: busybox has no `chsh` or `usermod`, its `passwd` and `chpasswd` rewrite only an existing line, so for a user the library answers and no file lists they report success and write nothing, and `adduser` refuses the name as in use. Key-only ssh login is `*`, written by `chpasswd -e`; `passwd -u` on a bare `!` leaves an empty field, no password, and busybox's su then asks for none, so a locked user is never unlocked by `-u`.
 - Aliasing a user is a toolbox script, never the core (12-16 04:04:52).
 - The install puts no user in `wheel` or any other group and changes no shell unless the owner opts in: with a terminal it asks whether the main user may become root, which recommended groups it joins, `media_rw` among them, and its shell; without one, `--wheel`, `--group <name>` and `--shell <path>`. `--restore` keeps every membership and shell the users' data holds.
 - `inet` is given to every user, since Android refuses any network socket to a process outside it, where any Linux user may open one; the installer says so.
@@ -80,6 +84,7 @@ Every decision so far, and what is still open; started 2026-11-26, rewritten 202
 - The base is one package, `base`: dinit, busybox, bionicbox, the layout's tools and `baselayout`; base programs stand without the packages' libraries, static, so a package upgrade can never break the way in.
 - OpenSSH is out of the base, a package like any other: its sshd stock, started by `dinitctl start sshd` when its owner enables it; Android's variables reach its logins through a drop-in in `etc/ssh/sshd_config.d/` that `initrc` writes at boot, since without PAM nothing else fills a login's environment; the recommended preset builds it with PAM. A non-PAM sshd refuses key login to any user whose `etc/shadow` field starts with `!`, and lets `*` in (measured, Arch's OpenSSH 10.6p2).
 - What Android forces is fixed once, below the packages, never patched in each package.
+- `initrc` starts dinit at the cgroups' root, out of any process group Android gave its caller, since Android ends an app or a service by killing its whole cgroup; and at OOM score 0, Linux's default, never its caller's, so every service has 0 too (12-19 19:37:32). Android's lmkd kills only what the framework registered with it, so the kernel's OOM killer alone weighs andrux's processes.
 
 ### Packages
 
@@ -99,10 +104,13 @@ Every decision so far, and what is still open; started 2026-11-26, rewritten 202
 - What any user benefits from ships in the installer and the release, never set up by hand on one phone. The installer is generated from its list, never edited by hand, and proven by its rig before it ships.
 - The installer's reference is `setup-alpine`: small scripts, each one step and each runnable alone, which the whole install calls in order (12-16 07:34).
 - An update of a phone goes through `--undo --keep` and `--restore`; a release that moves a values file moves the owner's values across in one installer step, proven in the same chain.
-- His phones take no intermediate release: one update with everything decided here.
+- The project's own phones take no intermediate release: one update with everything decided here.
+- Every bit of progress is committed and pushed the day it is made, in every repository of the project, so nothing waits in a pile before 1.0; until then the README says the first real release is still ahead and where the project stands (12-19 12:48:00).
 
 ## 2. Open
 
 - **apk's switch:** from its measurement, one layout patch for apk's config path, its `force-no-chroot`, and how install scripts run with no chroot; the preset's form under apk, a meta package, a `world` file or the installer's list; the one rebuild waits on the switch.
 - **The boot hook's file:** whether the installer writes it, an opt-in since it lies outside the root, or the owner places it by the documentation alone; and which early hook a phone with no root solution's boot folder uses.
 - Where Android's own variables are read on a phone: init's own environment holds few of them, and which process's holds them all is to be measured.
+- **The network with Android stopped:** Wi-Fi's own daemon, an address, routes and name lookups of andrux's own once the framework is gone; whether `netd` still answers bionic's lookups, or a resolver goes into `libbionic-compat`, is the one answer that can still touch what every package carries.
+- **Thermal limits with Android stopped:** `android stop` takes the thermal HAL with the maker's other services; whether the kernel's own trip points still cap the clocks is measured before the stop is offered.
