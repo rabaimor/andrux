@@ -9,7 +9,8 @@
 //! starts nothing. Then the tree's run becomes a RAM folder, tmpfs, mounted
 //! in init's view, given its owner, mode and label from the table, with
 //! run/user/<uid> for each user of etc/passwd; tmp stays on storage unless
-//! etc/fstab names it a tmpfs. When it mounted run itself, a new boot, it
+//! etc/fstab names it a tmpfs; dinit's OOM score is Linux's default, 0,
+//! never its caller's. When it mounted run itself, a new boot, it
 //! runs tmpfiles' rules once. /dev/shm becomes a RAM folder when it is not
 //! there; etc/machine-id is written once. It writes Android's environment
 //! for sshd's logins into run/sshd/android-environ.conf. Then it starts
@@ -39,6 +40,9 @@ mod sshenv;
 use crate::environ;
 use crate::os;
 use std::process::{Command, Stdio};
+
+/// dinit's and every service's OOM score adjustment: Linux's default.
+const OOM_SCORE_ADJ: &str = "0";
 
 fn say(s: &str) { println!("{s}"); }
 fn die(s: &str) -> ! {
@@ -170,6 +174,15 @@ pub fn main(me: String, args: Vec<String>) -> i32 {
 
     // One umask for dinit and its services, Linux's own.
     crate::sys::set_umask(0o022);
+    // One OOM score for dinit and every service, Linux's default, never the
+    // caller's: adb's root shell is -1000, an app's su higher, an exploit's
+    // shell anything. dinit takes it from this process at its start, and
+    // each service from dinit. Android's lmkd kills only processes the
+    // framework registered with it (LMK_PROCPRIO, read in AOSP's lmkd), so
+    // this is the kernel's OOM killer's score alone.
+    if std::fs::write(os::sysp("/proc/self/oom_score_adj"), OOM_SCORE_ADJ).is_err() {
+        say(&format!("[!] the OOM score could not be set to {OOM_SCORE_ADJ}: dinit and its services keep this caller's, {}", std::fs::read_to_string(os::sysp("/proc/self/oom_score_adj")).unwrap_or_default().trim()));
+    }
 
     // dinit's one environment, as the door builds a session's.
     let e = environ::build(Some(0));

@@ -528,6 +528,7 @@ printf "%s\n" "$@" > "$RIG/dinit.args"; /usr/bin/env > "$RIG/dinit.env"; umask >
 }
 if run_case 18; then
 	dinitstand
+	echo -1000 > "$RIG/proc/self/oom_score_adj"
 	PROG=initrc
 	CALLER_UMASK=027 door app 0
 	want "exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
@@ -558,6 +559,7 @@ if run_case 18; then
 	want "its first service boot" [ "$(/usr/bin/tr '\n' ' ' < "$RIG/dinit.args")" = "-s -o -q -l $R/var/log/dinit.log -t boot " ]
 	want "said" has "$RIG/out" "dinit runs; its services"
 	want "the one umask, not the caller's" umask_is "$(/usr/bin/cat "$RIG/dinit.umask")" 022
+	want "the OOM score Linux's default, not the caller's -1000" [ "$(/usr/bin/cat "$RIG/proc/self/oom_score_adj")" = 0 ]
 	want "Android's own, by name" has "$RIG/dinit.env" "ANDROID_ROOT=/system"
 	want "nothing else of Android's source" hasnt "$RIG/dinit.env" "VENDOR_ONLY"
 	want "root's home" has "$RIG/dinit.env" "HOME=$R/root"
