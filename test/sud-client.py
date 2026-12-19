@@ -11,11 +11,14 @@
 #   sud-client.py SOCKET reuse UID    uid 2000, groups 3003, connects and ends;
 #                                     its pid is handed to a new process of
 #                                     UID with groups 3003 1015 by ns_last_pid,
-#                                     then the request goes on that socket
+#                                     which sends the request on that socket
+#   sud-client.py SOCKET claim UID    uid 2000 states UID as its real uid
+#                                     beside its request, SCM_CREDENTIALS
 # The request is sud's own, "sud 1", NAME, TERM, words, with 0, 1, 2 and the
 # folder beside it. Exit: 0 when sud answered, 3 when the rig's own setup failed.
 import os
 import socket
+import struct
 import sys
 import time
 
@@ -28,11 +31,20 @@ def drop(uid, groups):
     os.setresuid(uid, uid, uid)
 
 
-def request(s, name, words=()):
+def request(s, name, words=(), uid=None):
     msg = b"".join(w.encode() + b"\0" for w in ("sud 1", name, "", *words))
     d = os.open(".", os.O_RDONLY | os.O_DIRECTORY)
-    socket.send_fds(s, [msg], [0, 1, 2, d])
-    os.close(d)
+    anc = [(socket.SOL_SOCKET, socket.SCM_RIGHTS, struct.pack("4i", 0, 1, 2, d))]
+    if uid is not None:
+        cred = struct.pack("iII", os.getpid(), uid, os.getgid())
+        anc.append((socket.SOL_SOCKET, socket.SCM_CREDENTIALS, cred))
+    try:
+        s.sendmsg([msg], anc)
+    except OSError as e:
+        print(f"rig: the kernel refused the request: {e}", flush=True)
+        return
+    finally:
+        os.close(d)
     out = b""
     while True:
         b = s.recv(4096)
@@ -106,23 +118,31 @@ elif mode == "gone":
 elif mode == "reuse":
     uid = int(sys.argv[3])
     pid, s = connected_by_child(2000, [3003])
-    r, w = os.pipe()
     with open("/proc/sys/kernel/ns_last_pid", "w") as f:
         f.write(str(pid - 1))
     d = os.fork()
     if d == 0:
+        if os.getpid() != pid:
+            print(f"rig: the pid was not reused, {os.getpid()} in place of {pid}", flush=True)
+            os._exit(3)
         drop(uid, [3003, 1015])
-        os.write(w, b"r")
-        time.sleep(30)
+        print(f"rig: pid {pid} now a process of uid {uid}, groups 3003 1015", flush=True)
+        request(s, "su", ["exit", "5"])
         os._exit(0)
-    if d != pid:
-        print(f"rig: the pid was not reused, {d} in place of {pid}")
-        os.kill(d, 9)
-        sys.exit(3)
-    os.read(r, 1)
-    print(f"rig: pid {pid} now a process of uid {uid}, groups 3003 1015")
-    request(s, "su", ["exit", "5"])
-    os.kill(d, 9)
-    os.waitpid(d, 0)
+    s.close()
+    _, st = os.waitpid(d, 0)
+    sys.exit(os.waitstatus_to_exitcode(st))
+elif mode == "claim":
+    pid = os.fork()
+    if pid == 0:
+        try:
+            drop(2000, [3003])
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            connect(s)
+            request(s, "su", ["exit", "5"], uid=int(sys.argv[3]))
+        except OSError as e:
+            print(f"rig: could not ask sud: {e}", flush=True)
+        os._exit(0)
+    os.waitpid(pid, 0)
 else:
     sys.exit(3)

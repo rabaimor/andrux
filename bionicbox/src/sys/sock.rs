@@ -1,11 +1,13 @@
 //! The unix socket's calls: the peer's numbers and groups as the kernel took
-//! them at its connect, and open files sent beside a message (SCM_RIGHTS).
+//! them at its connect, open files sent beside a message (SCM_RIGHTS), and
+//! the sender's own numbers, checked by the kernel (SCM_CREDENTIALS).
 use super::{chk, gid_t, pid_t, uid_t};
 use std::io;
 use std::os::raw::{c_int, c_void};
 
 extern "C" {
     fn getsockopt(fd: c_int, level: c_int, name: c_int, val: *mut c_void, len: *mut u32) -> c_int;
+    fn setsockopt(fd: c_int, level: c_int, name: c_int, val: *const c_void, len: u32) -> c_int;
     fn sendmsg(fd: c_int, msg: *const msghdr, flags: c_int) -> isize;
     fn recvmsg(fd: c_int, msg: *mut msghdr, flags: c_int) -> isize;
 }
@@ -29,6 +31,18 @@ pub struct msghdr {
 pub const SOL_SOCKET: c_int = 1;
 pub const SO_PEERCRED: c_int = 17;
 pub const SCM_RIGHTS: c_int = 1;
+pub const SO_PASSCRED: c_int = 16;
+pub const SCM_CREDENTIALS: c_int = 2;
+/// A sender's numbers as unix(7)'s ucred: pid, uid, gid.
+pub type Cred = (pid_t, uid_t, gid_t);
+
+/// The kernel hands on each sender's numbers with its messages from now
+/// on: those it stated, or else its real uid and gid. A socket accepted
+/// from a listener so set has it too.
+pub fn pass_creds(fd: c_int) -> io::Result<()> {
+    let on: c_int = 1;
+    chk(unsafe { setsockopt(fd, SOL_SOCKET, SO_PASSCRED, &on as *const c_int as *const c_void, 4) })
+}
 
 /// The peer of a unix socket: pid, uid, gid.
 pub fn peer(fd: c_int) -> io::Result<(pid_t, uid_t, gid_t)> {
@@ -54,19 +68,30 @@ pub fn peer_groups(fd: c_int) -> io::Result<Vec<gid_t>> {
 
 const CMSG_HDR: usize = std::mem::size_of::<usize>() + 2 * std::mem::size_of::<c_int>();
 fn cmsg_align(n: usize) -> usize { let a = std::mem::size_of::<usize>(); (n + a - 1) & !(a - 1) }
+fn space(n: usize) -> usize { cmsg_align(CMSG_HDR) + cmsg_align(n) }
 
-/// One message with open files beside it.
-pub fn send_with_fds(sock: c_int, data: &[u8], fds: &[c_int]) -> io::Result<()> {
-    let dlen = fds.len() * 4;
-    let mut ctl = vec![0u8; cmsg_align(CMSG_HDR) + cmsg_align(dlen)];
-    let clen = cmsg_align(CMSG_HDR) + dlen;
-    ctl[..std::mem::size_of::<usize>()].copy_from_slice(&clen.to_ne_bytes());
+/// One control message of the socket level appended to ctl.
+fn put(ctl: &mut Vec<u8>, typ: c_int, data: &[u8]) {
+    let at = ctl.len();
+    ctl.resize(at + space(data.len()), 0);
     let o = std::mem::size_of::<usize>();
-    ctl[o..o + 4].copy_from_slice(&SOL_SOCKET.to_ne_bytes());
-    ctl[o + 4..o + 8].copy_from_slice(&SCM_RIGHTS.to_ne_bytes());
-    let h = cmsg_align(CMSG_HDR);
-    for (i, f) in fds.iter().enumerate() {
-        ctl[h + 4 * i..h + 4 * i + 4].copy_from_slice(&f.to_ne_bytes());
+    ctl[at..at + o].copy_from_slice(&(cmsg_align(CMSG_HDR) + data.len()).to_ne_bytes());
+    ctl[at + o..at + o + 4].copy_from_slice(&SOL_SOCKET.to_ne_bytes());
+    ctl[at + o + 4..at + o + 8].copy_from_slice(&typ.to_ne_bytes());
+    let h = at + cmsg_align(CMSG_HDR);
+    ctl[h..h + data.len()].copy_from_slice(data);
+}
+
+/// One message with open files beside it, and the sender's numbers stated
+/// as SCM_CREDENTIALS, which the kernel refuses unless the sender holds
+/// them: its own pid, a uid and a gid among its real, effective and saved.
+pub fn send_with_fds(sock: c_int, data: &[u8], fds: &[c_int], cred: Option<Cred>) -> io::Result<()> {
+    let mut ctl = Vec::new();
+    let b: Vec<u8> = fds.iter().flat_map(|f| f.to_ne_bytes()).collect();
+    put(&mut ctl, SCM_RIGHTS, &b);
+    if let Some((p, u, g)) = cred {
+        let b: Vec<u8> = [p.to_ne_bytes(), u.to_ne_bytes(), g.to_ne_bytes()].concat();
+        put(&mut ctl, SCM_CREDENTIALS, &b);
     }
     let mut iov = iovec { base: data.as_ptr() as *mut c_void, len: data.len() };
     let m = msghdr { name: std::ptr::null_mut(), namelen: 0, iov: &mut iov, iovlen: 1, control: ctl.as_mut_ptr() as *mut c_void, controllen: ctl.len(), flags: 0 };
@@ -76,28 +101,28 @@ pub fn send_with_fds(sock: c_int, data: &[u8], fds: &[c_int]) -> io::Result<()> 
     Ok(())
 }
 
-/// One message and the open files beside it.
-pub fn recv_with_fds(sock: c_int, buf: &mut [u8], maxfds: usize) -> io::Result<(usize, Vec<c_int>)> {
-    let mut ctl = vec![0u8; cmsg_align(CMSG_HDR) + cmsg_align(maxfds * 4)];
+/// One message, the open files beside it, and its sender's numbers when the
+/// receiving socket asked for them by pass_creds.
+pub fn recv_with_fds(sock: c_int, buf: &mut [u8], maxfds: usize) -> io::Result<(usize, Vec<c_int>, Option<Cred>)> {
+    let mut ctl = vec![0u8; space(maxfds * 4) + space(12)];
     let mut iov = iovec { base: buf.as_mut_ptr() as *mut c_void, len: buf.len() };
     let mut m = msghdr { name: std::ptr::null_mut(), namelen: 0, iov: &mut iov, iovlen: 1, control: ctl.as_mut_ptr() as *mut c_void, controllen: ctl.len(), flags: 0 };
     let r = unsafe { recvmsg(sock, &mut m, 0x4000_0000 /* MSG_CMSG_CLOEXEC */) };
     if r < 0 { return Err(io::Error::last_os_error()); }
-    let mut fds = Vec::new();
-    let got = m.controllen;
-    if got >= cmsg_align(CMSG_HDR) {
-        let o = std::mem::size_of::<usize>();
-        let clen = usize::from_ne_bytes(ctl[..o].try_into().unwrap());
-        let lvl = c_int::from_ne_bytes(ctl[o..o + 4].try_into().unwrap());
-        let typ = c_int::from_ne_bytes(ctl[o + 4..o + 8].try_into().unwrap());
-        if lvl == SOL_SOCKET && typ == SCM_RIGHTS && clen >= cmsg_align(CMSG_HDR) {
-            let n = (clen - cmsg_align(CMSG_HDR)) / 4;
-            let h = cmsg_align(CMSG_HDR);
-            for i in 0..n {
-                fds.push(c_int::from_ne_bytes(ctl[h + 4 * i..h + 4 * i + 4].try_into().unwrap()));
-            }
+    let (mut fds, mut cred) = (Vec::new(), None);
+    let (got, o, hl) = (m.controllen.min(ctl.len()), std::mem::size_of::<usize>(), cmsg_align(CMSG_HDR));
+    let word = |a: usize| u32::from_ne_bytes(ctl[a..a + 4].try_into().unwrap());
+    let mut at = 0;
+    while at + hl <= got {
+        let clen = usize::from_ne_bytes(ctl[at..at + o].try_into().unwrap());
+        if clen < hl || at + clen > got { break; }
+        let (lvl, typ, n) = (word(at + o) as c_int, word(at + o + 4) as c_int, clen - hl);
+        if lvl == SOL_SOCKET && typ == SCM_RIGHTS {
+            fds.extend((0..n / 4).map(|i| word(at + hl + 4 * i) as c_int));
+        } else if lvl == SOL_SOCKET && typ == SCM_CREDENTIALS && n >= 12 {
+            cred = Some((word(at + hl) as pid_t, word(at + hl + 4), word(at + hl + 8)));
         }
+        at += cmsg_align(clen);
     }
-    Ok((r as usize, fds))
+    Ok((r as usize, fds, cred))
 }
-

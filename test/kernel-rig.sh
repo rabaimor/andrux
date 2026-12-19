@@ -184,18 +184,26 @@ check "8  the stand-in killed: its program ends too" test -z "$left"
 pkill -KILL -f -x "su wait"
 check "8  sud itself still listens" listening
 
-# 9. a caller whose real and effective numbers differ: refused
+# 9. a caller whose real and effective numbers differ: its real uid kept, as
+# the kernel's setuid start keeps it; a setgid start keeps its effective uid
 setpriv --ruid 2000 --euid 2001 --regid 2000 --groups 3003 "$R/usr/bin/su" > "$S/o" 2>&1; rc=$?
-check "9  real 2000, effective 2001: refused, nothing ran" eval 'has "real and effective numbers differ" && hasnt "ids "'
+check "9  real 2000, effective 2001, setuid: real 2000 kept, effective and saved 0" has "ids 2000 0 0 / 2000 2000 2000 / 3003"
+target 2755 0:50
+setpriv --ruid 2000 --euid 2001 --regid 2000 --groups 3003 "$R/usr/bin/su" > "$S/o" 2>&1; rc=$?
+check "9  the same, setgid: real 2000, effective and saved 2001, gid 2000 real, 50 effective" has "ids 2000 2001 2001 / 2000 50 50 / 3003"
+target 4755
+# the real uid is the kernel's to vouch for: one the caller doesn't hold never reaches sud
+python3 "$S/out/sud-client.py" "$R/run/sud/socket" claim 0 > "$S/o" 2>&1; rc=$?
+check "9  uid 2000 states uid 0 as its real one: the kernel refuses it, nothing ran" eval 'has "the kernel refused the request" && hasnt "ids "'
+python3 "$S/out/sud-client.py" "$R/run/sud/socket" claim 2000 > "$S/o" 2>&1; rc=$?
+check "9  uid 2000 states its own: started" has "ids 2000 0 0 / 2000 2000 2000 / 3003"
 
-# 10. a pid reused after the connect: the groups are the connect's, never the new process's
+# 10. one process: the connector's numbers and the sender's are the same process's
 python3 "$S/out/sud-client.py" "$R/run/sud/socket" reuse 2000 > "$S/o" 2>&1; rc=$?
-check "10 the connector's pid given to a process of the same uid with groups 3003 1015: the groups stay 3003" \
+check "10 the connector's pid reused by a process of the same uid with groups 3003 1015, which sends: the groups stay the connect's, 3003" \
 	eval 'has "now a process of uid 2000" && has "ids 2000 0 0 / 2000 2000 2000 / 3003" && hasnt "/ 1015 3003"'
-python3 "$S/out/sud-client.py" "$R/run/sud/socket" reuse 2001 > "$S/o" 2>&1; rc=$?
-check "10 the same pid given to uid 2001: refused" eval 'has "now a process of uid 2001" && has "sud: R " && hasnt "ids "'
 python3 "$S/out/sud-client.py" "$R/run/sud/socket" gone > "$S/o" 2>&1; rc=$?
-check "10 the connector ended before its request: refused" eval 'has "ended before it could be read" && hasnt "ids "'
+check "10 the connector ended, another process sends its request: refused" eval 'has "the process that connected" && hasnt "ids "'
 
 # 11. names sud never starts
 for n in ../test/ids .hidden "a b"; do

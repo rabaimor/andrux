@@ -44,7 +44,11 @@ pub fn run(name: &str, args: Vec<String>) -> i32 {
     let opath = || { use std::os::unix::fs::OpenOptionsExt; std::fs::OpenOptions::new().read(true).custom_flags(sys::O_PATH).open(".") };
     let cwd = opath().or_else(|_| std::fs::File::open("/"));
     let Ok(cwd) = cwd else { eprintln!("{name}: no folder to start in"); return 1 };
-    if let Err(e) = sys::send_with_fds(c.as_raw_fd(), &msg, &[0, 1, 2, cwd.as_raw_fd()]) {
+    // its real numbers stated beside the request, which the kernel lets
+    // through only if this process holds them: sud gives them to the
+    // program as its real ones, as a setuid start keeps its caller's
+    let me = Some((sys::pid(), sys::uid(), sys::gid()));
+    if let Err(e) = sys::send_with_fds(c.as_raw_fd(), &msg, &[0, 1, 2, cwd.as_raw_fd()], me) {
         eprintln!("{name}: sud could not be asked: {e}");
         return 1;
     }

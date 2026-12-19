@@ -1,7 +1,7 @@
 //! bionic's functions and the kernel's calls, declared by hand from the NDK's
 //! headers: no crate. Each wrapper gives an io::Error with errno. sock.rs
-//! holds the unix socket's: its peer, its groups, open files sent beside a
-//! message.
+//! holds the unix socket's: its peer, its groups, open files and the
+//! sender's numbers sent beside a message.
 #![allow(non_camel_case_types)]
 mod sock;
 pub use sock::*;
@@ -19,6 +19,8 @@ extern "C" {
     fn setresuid(r: uid_t, e: uid_t, s: uid_t) -> c_int;
     fn setresgid(r: gid_t, e: gid_t, s: gid_t) -> c_int;
     fn getuid() -> uid_t;
+    fn getgid() -> gid_t;
+    fn getpid() -> pid_t;
     fn umask(mask: c_uint) -> c_uint;
     fn mount(src: *const c_char, tgt: *const c_char, fs: *const c_char, flags: c_ulong, data: *const c_void) -> c_int;
     fn umount2(tgt: *const c_char, flags: c_int) -> c_int;
@@ -70,6 +72,8 @@ pub fn set_groups(g: &[gid_t]) -> io::Result<()> { chk(unsafe { setgroups(g.len(
 pub fn set_resuid(r: uid_t, e: uid_t, s: uid_t) -> io::Result<()> { chk(unsafe { setresuid(r, e, s) }) }
 pub fn set_resgid(r: gid_t, e: gid_t, s: gid_t) -> io::Result<()> { chk(unsafe { setresgid(r, e, s) }) }
 pub fn uid() -> uid_t { unsafe { getuid() } }
+pub fn gid() -> gid_t { unsafe { getgid() } }
+pub fn pid() -> pid_t { unsafe { getpid() } }
 pub fn set_umask(m: u32) -> u32 { unsafe { umask(m as c_uint) as u32 } }
 pub fn mount_tmpfs(tgt: &str, opts: &str) -> io::Result<()> {
     let (s, t, d) = (cs("tmpfs"), cs(tgt), cs(opts));

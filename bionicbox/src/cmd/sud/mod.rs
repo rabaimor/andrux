@@ -5,13 +5,17 @@
 //! under /data, and reaches an abstract one held by root), and a name of the
 //! tree's own, so two trees never meet. A stand-in, su, passwd, doas or
 //! login, sends its words, its terminal's kind, its standard input, output
-//! and error and its folder. sud reads the caller as the kernel took it at
-//! its connect, its numbers by SO_PEERCRED and its groups by SO_PEERGROUPS,
-//! and refuses a caller whose real and effective numbers differ. It starts
+//! and error and its folder, and states its real uid and gid beside them as
+//! SCM_CREDENTIALS, which the kernel lets through only from a process that
+//! holds them (unix(7)). sud takes the caller's effective numbers and its
+//! groups as the kernel took them at its connect, by SO_PEERCRED and
+//! SO_PEERGROUPS, and its real numbers from that message, sent by the very
+//! process that connected; nothing is read by pid. It starts
 //! usr/lib/sud/<name>, a link to the real program, only as the kernel would
 //! on a mount without nosuid: root's with the setuid bit, effective and
-//! saved uid 0; the setgid bit, the file's group as effective and saved
-//! gid; neither, refused. The start is ptrace's, before the program's first
+//! saved uid 0, the real uid the caller's; the setgid bit, the file's group
+//! as effective and saved gid; neither, refused. A bit not set leaves that
+//! side's effective number the caller's, as the kernel's exec does. The start is ptrace's, before the program's first
 //! instruction (ptrace.rs); its environment clean, PATH, TERM and LANG,
 //! since the kernel sets no AT_SECURE for it; every signal's handling the
 //! default.
@@ -23,12 +27,15 @@
 //! What its rig proves, test/kernel-rig.sh, by the kernel itself in a user
 //! namespace, cases 1 to 19: each of the stand-ins' cases (cmd/su.rs), the
 //! refusals of names with a slash, a dot first or a space, or no link (11),
-//! and each of the three injected calls failed by the kernel ending the
+//! a real uid kept apart from the effective one and a false one refused by
+//! the kernel (9), a request sent by another process than the connector
+//! refused (10), and each of the three injected calls failed by the kernel ending the
 //! start with nothing run and nothing left (12).
 //!
 //! The protocol, one connection a start: the stand-in's one message,
 //! "sud 1", NAME, TERM, then each word, each ended by a zero byte, with four
-//! open files beside it, 0, 1, 2 and its folder; then lines "K <signal>"
+//! open files beside it, 0, 1, 2 and its folder, and its pid, real uid and
+//! real gid as SCM_CREDENTIALS; then lines "K <signal>"
 //! from the stand-in, and from sud "R <why>" for a refusal or "E <code>".
 mod ptrace;
 use crate::environ;
@@ -72,6 +79,9 @@ pub fn main(args: Vec<String>) -> i32 {
         Ok(l) => l,
         Err(e) => { eprintln!("sud: the socket @{sock} could not be listened on: {e}"); return 1; }
     };
+    // every sender's numbers come with its request, stated or, if it
+    // states none, its real ones as the kernel adds them
+    if let Err(e) = sys::pass_creds(l.as_raw_fd()) { eprintln!("sud: the socket @{sock} can't take its callers' numbers: {e}"); return 1; }
     // each start's handler is reaped by the kernel
     sys::set_signal(17, sys::SIG_IGN);
     log(&format!("listening on @{sock}"));
@@ -99,7 +109,8 @@ fn refuse(c: &mut UnixStream, why: &str) -> i32 {
 
 fn handle(mut c: UnixStream) -> i32 {
     let mut buf = vec![0u8; 65536];
-    let (n, fds) = match sys::recv_with_fds(c.as_raw_fd(), &mut buf, 4) {
+    if let Err(e) = sys::pass_creds(c.as_raw_fd()) { return refuse(&mut c, &format!("the caller's numbers can't be taken: {e}")); }
+    let (n, fds, cred) = match sys::recv_with_fds(c.as_raw_fd(), &mut buf, 4) {
         Ok(x) => x,
         Err(e) => return refuse(&mut c, &format!("no request: {e}")),
     };
@@ -112,12 +123,12 @@ fn handle(mut c: UnixStream) -> i32 {
     // the trailing zero leaves one empty word at the end
     let args: Vec<String> = words[3..words.len().saturating_sub(1)].to_vec();
 
-    // the caller, as the kernel took it at its connect: its effective numbers
-    // by SO_PEERCRED, its groups by SO_PEERGROUPS, so no pid read later can
-    // name another process. Its status is read only to see that its real
-    // numbers are those same ones: a caller whose differ is refused, since
-    // the socket can't vouch for a real number, and a pid taken by another
-    // process in between can only bring a refusal.
+    // the caller, as the kernel took it at its connect: its effective
+    // numbers by SO_PEERCRED, its groups by SO_PEERGROUPS; its real ones as
+    // it stated them in its request, the kernel's check on them. The two
+    // come from one process: the request's sender is the connector, so a
+    // socket handed to another process brings a refusal, and a pid seen in
+    // no namespace of sud's, 0 to both, never counts as the same one.
     let (pid, puid, pgid) = match sys::peer(c.as_raw_fd()) {
         Ok(x) => x,
         Err(e) => return refuse(&mut c, &format!("the caller can't be read: {e}")),
@@ -126,14 +137,9 @@ fn handle(mut c: UnixStream) -> i32 {
         Ok(g) => g,
         Err(e) => return refuse(&mut c, &format!("the caller's groups can't be read: {e}")),
     };
-    let Some(ids) = os::ids_of(&os::sysp(&format!("/proc/{pid}/status"))) else {
-        return refuse(&mut c, "the caller ended before it could be read")
-    };
-    let num = |v: &Vec<String>, i: usize| v.get(i).and_then(|x| x.parse::<u32>().ok());
-    if num(&ids.uid, 0) != Some(puid) || num(&ids.uid, 1) != Some(puid) || num(&ids.gid, 0) != Some(pgid) || num(&ids.gid, 1) != Some(pgid) {
-        return refuse(&mut c, "the caller's real and effective numbers differ, or it is no longer the process that connected");
-    }
-    let (ruid, rgid) = (puid, pgid);
+    let Some((spid, ruid, rgid)) = cred else { return refuse(&mut c, "no numbers came with the request") };
+    if pid == 0 { return refuse(&mut c, "the caller is in a pid namespace sud can't see"); }
+    if spid != pid { return refuse(&mut c, &format!("the request came from pid {spid}, not from {pid}, the process that connected")); }
 
     // the program: usr/lib/sud/<name>, by the kernel's own rule
     if !crate::users::plain_name(&name) { return refuse(&mut c, &format!("'{name}' is no plain name")); }
@@ -149,9 +155,9 @@ fn handle(mut c: UnixStream) -> i32 {
     }
     let id = ptrace::Ids {
         ruid,
-        euid: if mode & 0o4000 != 0 { 0 } else { ruid },
+        euid: if mode & 0o4000 != 0 { 0 } else { puid },
         rgid,
-        egid: if mode & 0o2000 != 0 { m.gid() } else { rgid },
+        egid: if mode & 0o2000 != 0 { m.gid() } else { pgid },
         groups,
     };
 
