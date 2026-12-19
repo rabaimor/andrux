@@ -28,6 +28,8 @@ for k in ROOT BINDIR LIBDIR SYSCONFDIR LOCALSTATEDIR RUNSTATEDIR TEMPDIR LOCALDI
 	case $k:$v in ROOT:/*) ;; ROOT:*) echo "build.sh: ROOT is no full path" >&2; exit 2 ;; *:/*) echo "build.sh: $k is no folder under ROOT" >&2; exit 2 ;; esac
 	export "BBX_$k=$v"
 done
+# AGENTS.md: a source file past 300 lines fails the build
+sh "$here/../test/size-check.sh" "$here/src" || { echo "build.sh: nothing built" >&2; exit 2; }
 feat=
 case ${1-} in --rig) feat="--features rig"; shift ;; --kfault) feat="--features kfault"; shift ;; esac
 [ $# -gt 0 ] || set -- aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
