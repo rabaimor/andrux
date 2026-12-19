@@ -1,15 +1,22 @@
 # andrux
 
 Android, completed: a native Linux userland for rooted Android phones, built around Android's own system instead of beside it.
-Status: early: the installer puts the base on a rooted phone, at your own responsibility; started 2026-11-26.
+Started 2026-11-26.
+
+**Not released yet.** The first real release, 1.0, is still ahead; until then anything here can change. Where it stands, kept current:
+
+- **Decided:** the tree at `/data/sysroot`; Alpine Linux as the reference; apk as the package manager; dinit for services; a minimal base on busybox, heavier stacks as opt-ins. [Direction](docs/direction.md) holds every decision.
+- **Built and tried on one test phone:** the base's own program, one static file in Rust: the entry for root, the entry at boot, and the service that stands in for setuid programs under `/data`, where Android allows none.
+- **Not built yet:** the packages in their final format, the installer for them, the release itself. The installer described in section 4 is the earlier one, with pacman.
+- **Not looked into yet:** running with Android's own userspace stopped, beyond a first test; Android versions below 14; root solutions other than the one tried.
 
 ## 1. What it is
 
 - andrux lives in `/data/sysroot` on a rooted phone, outside any app.
 - Its programs are built against Android's own C library, bionic, so they run beside Android's own tools and can load what Android loads, the phone's GPU drivers among it.
 - Android's tools stay first-class commands: `input`, `screencap`, `wm`, `settings`, `am`.
-- One system holds root, system, shell, every other Android user and users of your own, each with a home, entered from any root shell by `su` or the door; `su` from one user to another comes once OpenSSH is in the release.
-- No app is needed: any terminal emulator with a root shell is a way in, and ssh will be one once OpenSSH is in the release.
+- One system holds root, system, shell, every other Android user and users of your own, each with a home, entered from any root shell by the door; `su`, `passwd` and `login` are busybox's own, started through a small root service, since `/data` allows no setuid program.
+- No app is needed: any terminal emulator with a root shell is a way in, and ssh is a package its owner enables.
 
 ## 2. What it is not
 
@@ -51,8 +58,8 @@ sh /data/local/tmp/andrux-release/install --walk
 
 - [Direction](docs/direction.md): every decision so far, and what is open.
 - [Layout](docs/layout.md): the tree under `/data/sysroot`.
-- [Users](docs/users.md): which user to choose: every Android user, andrux's homes, and the default, `bin`.
-- [su](docs/su.md): why `su` is andrux's own.
+- [Users](docs/users.md): which user to choose: every Android user, andrux's homes, and the suggested one, `sys`.
+- [su](docs/su.md): how `su` works where `/data` allows no setuid program.
 - [Configuration](docs/config.md): every value andrux reads, and a user's shell.
 - [Packages](docs/packages.md): building from source, base and packages.
 - [Services](docs/services.md): the service manager.
