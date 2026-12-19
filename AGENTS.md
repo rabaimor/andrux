@@ -26,3 +26,8 @@ Read before touching anything of andrux's. The current direction, short; its rec
 - **No patch of our own design in upstream code** beyond what Android or the layout forces. No runit.
 - **Every opinionated choice is one value,** changeable in one place.
 - **What any user benefits from ships in the installer and the release,** never set up by hand on one phone. The system is one you could put in place by hand, command by command; the installer is an optional convenience running those same commands once, Alpine's setup-alpine its reference: small steps, each runnable alone. It is generated from its list, never edited by hand, and proven by its rig before it ships.
+- **Built and tested with Android's userspace stopped:** the base leans on nothing Android's Java side provides; with Android running, andrux uses what Android owns, as Android has it.
+- **Small files, in code as in docs:** one module per command, each opening with its own summary; a source file past 300 lines splits by topic, and a check fails the build that keeps one.
+- **A change updates its piece's `status.md` in the same go;** the map is `private/README.md`, and what is left before 1.0 is `private/release/to-1.0.md`.
+- **Committed and pushed as it lands:** every bit of progress, the day it is made, in every repository of the project; no pile waits before 1.0.
+- **The README says where the project stands:** until 1.0 it says the first real release is still ahead, and it is kept current on decisions, directions and how much is done.
