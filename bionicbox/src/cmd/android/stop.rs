@@ -79,13 +79,21 @@ pub fn run(minutes: Option<u64>, force: bool) -> i32 {
 /// What is left outside init's services: no kernel thread, its cgroup no
 /// process group of Android's. Named, never killed by default: on the a53
 /// it was init's own helpers, the root solution's daemon and root shells.
-/// With -f each is killed but this command's own callers, andrux's
-/// processes, its program under the tree or a descendant of its dinit, and
-/// init's own helpers, which belong to process 1.
+/// With -f each is killed but this command's own callers and every process
+/// of the caller's session, as a pipe's reader beside it (12-19: a grep
+/// after it was killed), andrux's processes, its program under the tree or
+/// a descendant of its dinit, and init's own helpers, which belong to
+/// process 1.
 fn outside(force: bool) {
     let parent = |p: &str| -> Option<String> {
         let st = std::fs::read_to_string(format!("/proc/{p}/stat")).ok()?;
         st.rsplit_once(')').and_then(|(_, r)| r.split_whitespace().nth(1)).map(|s| s.to_string())
+    };
+    // the session a process is in: the caller's is the waiting command's,
+    // this work's parent, since the work began a session of its own
+    let session = |p: &str| -> Option<String> {
+        let st = std::fs::read_to_string(format!("/proc/{p}/stat")).ok()?;
+        st.rsplit_once(')').and_then(|(_, r)| r.split_whitespace().nth(3)).map(|s| s.to_string())
     };
     let exe = |p: &str| std::fs::read_link(format!("/proc/{p}/exe")).map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
     let mut mine = vec![std::process::id().to_string()];
@@ -93,6 +101,7 @@ fn outside(force: bool) {
     for _ in 0..32 {
         match parent(&p) { Some(pp) if pp != "0" && pp != "1" => { mine.push(pp.clone()); p = pp; } _ => break }
     }
+    let theirs = mine.get(1).and_then(|p| session(p)).filter(|s| s != "0");
     let root = format!("{}/", crate::os::root());
     let dinit = crate::os::bin("dinit");
     let andrux = |p: &str| -> bool {
@@ -115,7 +124,7 @@ fn outside(force: bool) {
         let comm = std::fs::read_to_string(format!("/proc/{n}/comm")).unwrap_or_default();
         let who = format!("{n} {}", comm.trim());
         if !force { named.push(who); continue; }
-        if exe(&n) == "/system/bin/init" || andrux(&n) { kept.push(who); continue; }
+        if exe(&n) == "/system/bin/init" || andrux(&n) || (theirs.is_some() && session(&n) == theirs) { kept.push(who); continue; }
         if sys::send_signal(n.parse().unwrap_or(0), sys::SIGKILL).is_ok() { killed.push(who); } else { named.push(who); }
     }
     if !named.is_empty() { say(&format!("[*] outside init's services, left as they are: {}", named.join(", "))); }

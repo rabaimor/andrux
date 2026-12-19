@@ -14,7 +14,8 @@
 //! process group with a mark in init's memory that keeps it from starting
 //! it again: nothing is written, so a reboot starts stock Android. Then it
 //! names what is left outside init's services and kills nothing of it, or
-//! with -f every one of them but its own callers, andrux's processes and
+//! with -f every one of them but its own callers and their session,
+//! andrux's processes and
 //! init's own helpers, the root solution's daemons and other root shells
 //! among them; and it
 //! reads the kernel's log since the stop for errors, and init's states for
