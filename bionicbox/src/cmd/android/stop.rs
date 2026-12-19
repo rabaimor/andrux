@@ -1,7 +1,7 @@
 //! The stop: the plan from init's states and the phone's marks, each
 //! service asked of init, the wait, what is left outside init's services,
 //! the kernel's errors since, and the timer.
-use super::{plan, record, say, RETURN_MINUTES};
+use super::{plan, record, say, watchdog, RETURN_MINUTES};
 use crate::sys;
 use std::io::{Read, Seek, SeekFrom};
 use std::time::{Duration, Instant};
@@ -30,8 +30,14 @@ pub fn run(minutes: Option<u64>, force: bool) -> i32 {
     }
     let (run, marked) = (running(), plan::marked());
     let p = plan::plan(&run, &marked);
+    // a watchdog only a stopped process feeds would restart the phone
+    let wd = watchdog::orphaned(&p);
+    if !wd.is_empty() && !watchdog::applet() {
+        say(&format!("[-] android: {} is fed by a process the stop takes, and {} has no watchdog applet to feed it after: nothing stopped, since the kernel would restart the phone once its timeout passed", wd.join(" "), crate::os::bin("busybox")));
+        return 1;
+    }
     // the record first, so a start can always bring back what was taken
-    let mut rec = record::Record { timer: None, since: record::now(), stopped: vec![] };
+    let mut rec = record::Record { timer: None, since: record::now(), feeders: vec![], stopped: vec![] };
     if let Err(e) = record::write(&rec) {
         say(&format!("[-] android: its record, {}, can't be written: {e}; nothing stopped, since a start would not know what to bring back", record::path()));
         return 1;
@@ -61,6 +67,13 @@ pub fn run(minutes: Option<u64>, force: bool) -> i32 {
     if !refused.is_empty() { say(&format!("[!] init refused ctl.stop for {}, still running by its property; the reason is init's line in the kernel's log below", refused.join(" "))); }
     if !left.is_empty() { say(&format!("[-] not stopped after 20 s: {}", left.join(" "))); code = 1; }
     say(&format!("[+] stopped: {} services; kept: {}", rec.stopped.len() - left.len(), running().join(" ")));
+    for d in &wd {
+        match watchdog::feed(d) {
+            Some(pid) => { rec.feeders.push(pid); say(&format!("[+] {d}: its holder gone, fed by busybox's watchdog, process {pid}")); }
+            None => { say(&format!("[-] {d}: no feeder started; the kernel restarts the phone once its timeout passes, unless android start comes first")); code = 1; }
+        }
+    }
+    let _ = record::write(&rec);
     outside(force);
     std::thread::sleep(Duration::from_secs(5));
     let again: Vec<String> = plan::services().into_iter().filter(|(_, s)| s == "restarting").map(|(n, _)| n).collect();

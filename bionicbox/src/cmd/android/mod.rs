@@ -10,7 +10,9 @@
 //! device nodes, the watchdog's feeder, storage, adb as the way in, and the
 //! binder's service managers; and every service the phone's own .rc files
 //! mark critical or reboot_on_failure, but the framework's, which Android's
-//! own stop takes. A stop asked of init is a kill of the service's whole
+//! own stop takes. A watchdog device that only a stopped process fed, as
+//! Samsung's is by system_server, is fed by busybox's watchdog applet until
+//! start (watchdog.rs). A stop asked of init is a kill of the service's whole
 //! process group with a mark in init's memory that keeps it from starting
 //! it again: nothing is written, so a reboot starts stock Android. Then it
 //! names what is left outside init's services and kills nothing of it, or
@@ -37,6 +39,7 @@
 //! each service stopped, in RAM once andrux runs.
 mod plan;
 mod record;
+mod watchdog;
 mod start;
 mod stop;
 use crate::sys;

@@ -1,12 +1,13 @@
 //! The stop's record, run/android/stopped: this boot's id, the timer's
-//! process or none, then each service the stop took, in its order. A
+//! process or none, its start, each watchdog feeder's process as a line
+//! feed PID, then each service the stop took, in its order. A
 //! record of another boot is stale: that boot's stop ended with it. And the
 //! timer: a process of its own that starts Android again once its minutes
 //! are up, unless the record is gone or names another timer by then.
 use super::say;
 use crate::{os, sys};
 
-pub struct Record { pub timer: Option<i32>, pub since: u64, pub stopped: Vec<String> }
+pub struct Record { pub timer: Option<i32>, pub since: u64, pub feeders: Vec<i32>, pub stopped: Vec<String> }
 
 pub fn path() -> String { os::run("android/stopped") }
 fn boot_id() -> String { std::fs::read_to_string(os::sysp("/proc/sys/kernel/random/boot_id")).unwrap_or_default().trim().to_string() }
@@ -19,13 +20,18 @@ pub fn read() -> Option<Record> {
     if l.next()?.strip_prefix("boot ")? != boot_id() || boot_id().is_empty() { return None; }
     let timer = l.next()?.strip_prefix("timer ")?.parse::<i32>().ok().filter(|p| *p > 0);
     let since = l.next()?.strip_prefix("since ")?.parse::<u64>().ok()?;
-    Some(Record { timer, since, stopped: l.map(|s| s.to_string()).collect() })
+    let (mut feeders, mut stopped) = (vec![], vec![]);
+    for s in l {
+        match s.strip_prefix("feed ").and_then(|p| p.parse::<i32>().ok()) { Some(p) => feeders.push(p), None => stopped.push(s.to_string()) }
+    }
+    Some(Record { timer, since, feeders, stopped })
 }
 /// Written whole, by a rename, so no reader sees half of it.
 pub fn write(r: &Record) -> std::io::Result<()> {
     let p = path();
     if let Some(d) = std::path::Path::new(&p).parent() { std::fs::create_dir_all(d)?; }
     let mut t = format!("boot {}\ntimer {}\nsince {}\n", boot_id(), r.timer.unwrap_or(0), r.since);
+    for p in &r.feeders { t.push_str(&format!("feed {p}\n")); }
     for s in &r.stopped { t.push_str(s); t.push('\n'); }
     let tmp = format!("{p}.new");
     std::fs::write(&tmp, t)?;

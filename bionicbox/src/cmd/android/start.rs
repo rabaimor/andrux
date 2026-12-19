@@ -1,13 +1,22 @@
 //! The start: every service the stop took, asked of init in the reverse
 //! order, the framework last; with no stop of this boot on record,
-//! Android's own start. The record goes first, which also ends the timer.
-use super::{plan, record, say, FRAMEWORK};
+//! Android's own start. The stop's watchdog feeders end first, by their
+//! magic close, so the framework can open its watchdog again; then the
+//! record goes, which also ends the timer.
+use super::{plan, record, say, watchdog, FRAMEWORK};
 use crate::sys;
 use std::time::{Duration, Instant};
 
 pub fn run() -> i32 {
     let back: Vec<String> = match record::read() {
-        Some(r) => r.stopped.into_iter().rev().collect(),
+        Some(r) => {
+            if !r.feeders.is_empty() {
+                let left = watchdog::release(&r.feeders);
+                if left.is_empty() { say(&format!("[*] the watchdog feeders ended by their magic close: {:?}", r.feeders)); }
+                else { say(&format!("[-] watchdog feeders still running after SIGTERM: {left:?}; nothing started, since the framework could not open its watchdog")); return 1; }
+            }
+            r.stopped.into_iter().rev().collect()
+        }
         None => {
             say("[*] no stop of this boot on record: Android's own start, the framework's services");
             FRAMEWORK.iter().rev().filter(|f| plan::state(f) == "stopped").map(|s| s.to_string()).collect()
