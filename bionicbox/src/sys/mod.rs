@@ -1,9 +1,11 @@
 //! bionic's functions and the kernel's calls, declared by hand from the NDK's
 //! headers: no crate. Each wrapper gives an io::Error with errno. sock.rs
 //! holds the unix socket's: its peer, its groups, open files and the
-//! sender's numbers sent beside a message.
+//! sender's numbers sent beside a message; props.rs Android's properties.
 #![allow(non_camel_case_types)]
+mod props;
 mod sock;
+pub use props::*;
 pub use sock::*;
 use std::ffi::{CStr, CString};
 use std::io;
@@ -35,6 +37,7 @@ extern "C" {
     fn _exit(code: c_int) -> !;
     fn execve(path: *const c_char, argv: *const *const c_char, envp: *const *const c_char) -> c_int;
     fn fchdir(fd: c_int) -> c_int;
+    fn dup2(old: c_int, new: c_int) -> c_int;
     fn signal(sig: c_int, handler: usize) -> usize;
 }
 
@@ -144,6 +147,8 @@ pub fn send_signal(pid: pid_t, sig: c_int) -> io::Result<()> { chk(unsafe { kill
 pub fn exit_now(code: i32) -> ! { unsafe { _exit(code) } }
 pub fn set_signal(sig: c_int, h: usize) { unsafe { signal(sig, h); } }
 pub fn change_dir_fd(fd: c_int) -> io::Result<()> { chk(unsafe { fchdir(fd) }) }
+/// fd `old` copied onto `new`, which is closed first.
+pub fn dup_onto(old: c_int, new: c_int) { unsafe { dup2(old, new); } }
 
 pub fn pt(req: c_int, pid: pid_t, addr: usize, data: usize) -> io::Result<c_long> {
     // PEEK requests return data in the result: errno tells an error

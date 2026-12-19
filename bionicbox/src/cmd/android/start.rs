@@ -1,0 +1,33 @@
+//! The start: every service the stop took, asked of init in the reverse
+//! order, the framework last; with no stop of this boot on record,
+//! Android's own start. The record goes first, which also ends the timer.
+use super::{plan, record, say, FRAMEWORK};
+use crate::sys;
+use std::time::{Duration, Instant};
+
+pub fn run() -> i32 {
+    let back: Vec<String> = match record::read() {
+        Some(r) => r.stopped.into_iter().rev().collect(),
+        None => {
+            say("[*] no stop of this boot on record: Android's own start, the framework's services");
+            FRAMEWORK.iter().rev().filter(|f| plan::state(f) == "stopped").map(|s| s.to_string()).collect()
+        }
+    };
+    record::remove();
+    say(&format!("[*] Android started again through init: {} services", back.len()));
+    say(&format!("    setprop ctl.start NAME, for each of: {}", back.join(" ")));
+    let mut refused = vec![];
+    for s in &back { if !sys::set_prop("ctl.start", s) { refused.push(s.clone()); } }
+    let t = Instant::now();
+    let mut left: Vec<String> = back.iter().filter(|s| !refused.contains(s)).cloned().collect();
+    while !left.is_empty() && t.elapsed() < Duration::from_secs(60) {
+        std::thread::sleep(Duration::from_millis(500));
+        left.retain(|s| plan::state(s) != "running");
+    }
+    let mut code = 0;
+    if !refused.is_empty() { say(&format!("[-] init refused to start {}", refused.join(" "))); code = 1; }
+    // a oneshot service ends by itself: stopped again is its way
+    if !left.is_empty() { say(&format!("[!] not running after 60 s: {}", left.join(" "))); }
+    say(&format!("[+] Android is starting: {} services back, the framework with them", back.len() - left.len() - refused.len()));
+    code
+}

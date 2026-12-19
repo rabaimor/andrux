@@ -15,7 +15,7 @@ mod sys;
 mod table;
 mod users;
 
-const COMMANDS: &[&str] = &["enter", "initrc", "sud", "su", "passwd", "doas", "login"];
+const COMMANDS: &[&str] = &["enter", "initrc", "sud", "su", "passwd", "doas", "login", "android"];
 
 fn base(p: &str) -> &str { p.rsplit('/').next().unwrap_or(p) }
 
@@ -51,6 +51,7 @@ fn main() {
         "su" => cmd::su::main(rest),
         "passwd" => cmd::passwd::main(rest),
         "doas" => cmd::doas::main(rest),
+        "android" => cmd::android::main(me, rest),
         _ => cmd::login::main(rest),
     };
     std::process::exit(code)

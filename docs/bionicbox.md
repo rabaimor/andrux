@@ -18,6 +18,7 @@ The design of andrux's own core, one static program; written 2026-12-16 08:1x, b
 | `initrc` | `usr/bin/initrc` | the boot entry: the same words and behaviour |
 | `sud` | nothing yet | setuid as a service, run by dinit as root |
 | `su`, `passwd`, `doas`, `login` | `usr/bin/su`, the ssh su | stand-ins: each asks sud to start the stock program of its name |
+| `android` | nothing | Android's userspace stopped through init and started again, a timed return by default; its name a placeholder |
 
 `base-layout` stays a shell script: it is the installer's tool, run once before any of this exists.
 
@@ -28,7 +29,8 @@ The design of andrux's own core, one static program; written 2026-12-16 08:1x, b
   - `cmd/initrc/`: `mod.rs` the checks and dinit's start; `ram.rs` the boot's RAM folders, `run/user`, `/dev/shm` and `machine-id`; `sshenv.rs` sshd's environment.
   - `cmd/sud/`: `mod.rs` the service; `ptrace.rs` its start, one part for each processor: aarch64 by `PTRACE_GETREGSET`, armv7 and x86_64 by `PTRACE_GETREGS`, as `ptstart.c` and `ptstart-x.c` do.
   - `cmd/su.rs`, `passwd.rs`, `doas.rs`, `login.rs`: each its own contract over the shared `standin.rs`.
-- Beside them, what they share: `conf` (`etc/enter.conf`), `environ` (`environ.sh`'s rules), `os/` (the compiled-in paths, the acts, the ids read back), `say` (lines to the error output, `--verbose`, `--guide`), `sys/` (bionic's functions and the kernel's calls declared by hand, the socket's in `sock.rs`), `table` (`usr/lib/base/layout`), `users` (`etc/passwd` and `etc/group`, a line it can't take passed over and said).
+  - `cmd/android/`: `mod.rs` the words, the kept roles and the work apart from its caller; `plan.rs` init's services and the phone's fatal marks; `stop.rs`, `start.rs`; `record.rs` what the stop took and its timer.
+- Beside them, what they share: `conf` (`etc/enter.conf`), `environ` (`environ.sh`'s rules), `os/` (the compiled-in paths, the acts, the ids read back, leaving Android's process group), `say` (lines to the error output, `--verbose`, `--guide`), `sys/` (bionic's functions and the kernel's calls declared by hand, the socket's in `sock.rs`, Android's properties in `props.rs`), `table` (`usr/lib/base/layout`), `users` (`etc/passwd` and `etc/group`, a line it can't take passed over and said).
 - `main.rs` picks the command and refuses an unknown name.
 
 ## 4. The door in one process
