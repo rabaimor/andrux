@@ -33,3 +33,4 @@ Read before touching anything of andrux's. The current direction, short; its rec
 - **The README says where the project stands:** until 1.0 it says the first real release is still ahead, and it is kept current on decisions, directions and how much is done.
 - **The install ends with root alone,** as Alpine's: a user is taken only when its owner asks, `sys` the one suggested.
 - **A strong core, not a friendly distribution:** a path is named as it is, with no link or shortcut of ours; friendlier systems can be built on top.
+- **One library and one program hold what Android forces:** the library linked ahead of bionic in every package, and bionicbox; a gap found later is fixed in them, never by a rebuild of the packages.
