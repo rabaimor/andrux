@@ -52,8 +52,16 @@ pub struct passwd {
 }
 
 pub const CLONE_NEWNS: c_int = 0x0002_0000;
+pub const MS_RDONLY: c_ulong = 1;
 pub const MS_NOSUID: c_ulong = 2;
 pub const MS_NODEV: c_ulong = 4;
+pub const MS_NOEXEC: c_ulong = 8;
+pub const MS_SYNCHRONOUS: c_ulong = 16;
+pub const MS_NOATIME: c_ulong = 1 << 10;
+pub const MS_NODIRATIME: c_ulong = 1 << 11;
+pub const MS_RELATIME: c_ulong = 1 << 21;
+pub const MS_STRICTATIME: c_ulong = 1 << 24;
+pub const MS_LAZYTIME: c_ulong = 1 << 25;
 pub const O_PATH: c_int = 0o10000000;
 pub const SIGKILL: c_int = 9;
 pub const SIGTRAP: c_int = 5;
@@ -75,9 +83,40 @@ pub fn uid() -> uid_t { unsafe { getuid() } }
 pub fn gid() -> gid_t { unsafe { getgid() } }
 pub fn pid() -> pid_t { unsafe { getpid() } }
 pub fn set_umask(m: u32) -> u32 { unsafe { umask(m as c_uint) as u32 } }
+/// A tmpfs mounted with mount(8)'s options: the words every filesystem
+/// shares become the call's flags, as mount(8) makes them, and only the
+/// rest, tmpfs's own as mode= and size=, go to tmpfs, which refuses any
+/// word it does not know (measured on the a53's 5.10, 12-19: nosuid among
+/// tmpfs's options, EINVAL).
 pub fn mount_tmpfs(tgt: &str, opts: &str) -> io::Result<()> {
-    let (s, t, d) = (cs("tmpfs"), cs(tgt), cs(opts));
-    chk(unsafe { mount(s.as_ptr(), t.as_ptr(), s.as_ptr(), MS_NOSUID | MS_NODEV, d.as_ptr() as *const c_void) })
+    let (flags, own) = mount_words(opts);
+    let (s, t, d) = (cs("tmpfs"), cs(tgt), cs(&own));
+    chk(unsafe { mount(s.as_ptr(), t.as_ptr(), s.as_ptr(), flags, d.as_ptr() as *const c_void) })
+}
+/// mount(8)'s words split: the flags of the words all filesystems share, a
+/// later word overriding an earlier one, and the filesystem's own words.
+pub fn mount_words(opts: &str) -> (c_ulong, String) {
+    let (mut f, mut own): (c_ulong, Vec<&str>) = (0, vec![]);
+    for w in opts.split(',').filter(|w| !w.is_empty()) {
+        match w {
+            "defaults" | "rw" | "async" => f &= !(MS_RDONLY | MS_SYNCHRONOUS),
+            "ro" => f |= MS_RDONLY,
+            "nosuid" => f |= MS_NOSUID,
+            "suid" => f &= !MS_NOSUID,
+            "nodev" => f |= MS_NODEV,
+            "dev" => f &= !MS_NODEV,
+            "noexec" => f |= MS_NOEXEC,
+            "exec" => f &= !MS_NOEXEC,
+            "sync" => f |= MS_SYNCHRONOUS,
+            "noatime" => f |= MS_NOATIME,
+            "nodiratime" => f |= MS_NODIRATIME,
+            "relatime" => f |= MS_RELATIME,
+            "strictatime" => f |= MS_STRICTATIME,
+            "lazytime" => f |= MS_LAZYTIME,
+            _ => own.push(w),
+        }
+    }
+    (f, own.join(","))
 }
 pub fn unmount(tgt: &str) -> io::Result<()> { let t = cs(tgt); chk(unsafe { umount2(t.as_ptr(), 0) }) }
 pub fn set_label(path: &str, label: &str) -> io::Result<()> {

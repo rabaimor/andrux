@@ -48,8 +48,8 @@ pub(super) fn ram_folders(lay: &str) -> bool {
         if *p == "tmp" && ft != "defaults" { o = format!("{o},{ft}"); }
         say(&format!("[*] {path}, a RAM folder, as Linux's /{p}:"));
         say(&format!("    mount -t tmpfs -o {o} tmpfs {path}"));
-        if os::mount_tmpfs(path, &o).is_err() {
-            die(&format!("{path} could not be mounted as a RAM folder, in SELinux context {}; nothing ran", ctx()));
+        if let Err(e) = os::mount_tmpfs(path, &o) {
+            die(&format!("{path} could not be mounted as a RAM folder: {e}, in SELinux context {}; nothing ran", ctx()));
         }
         // its owner and label from the table, as every folder of the tree gets them
         let (u, g) = (row.owner.parse().unwrap_or(0), row.group.parse().unwrap_or(0));

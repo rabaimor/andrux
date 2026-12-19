@@ -31,7 +31,9 @@
 //! (21); run and tmp as RAM folders by the table and fstab, left as they are
 //! when mounted, unmounted again when a label fails, /dev/shm and
 //! machine-id kept (18, 43, 44). No kernel rig yet: its mounts run for real
-//! only on a phone.
+//! only on a phone. On the a53, 12-19, from adb's root shell: its mounts,
+//! and dinit with a service, in their own session, outlived Android's own
+//! stop and start, adbd's restart among it.
 mod ram;
 mod sshenv;
 use crate::environ;
