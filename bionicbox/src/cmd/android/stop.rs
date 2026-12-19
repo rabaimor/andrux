@@ -19,7 +19,7 @@ pub fn guide() -> i32 {
     0
 }
 
-pub fn run(minutes: Option<u64>) -> i32 {
+pub fn run(minutes: Option<u64>, force: bool) -> i32 {
     if let Some(mut r) = record::read() {
         // stopped already: only the timer changes
         r.timer = minutes.and_then(record::timer);
@@ -61,7 +61,7 @@ pub fn run(minutes: Option<u64>) -> i32 {
     if !refused.is_empty() { say(&format!("[!] init refused ctl.stop for {}, still running by its property; the reason is init's line in the kernel's log below", refused.join(" "))); }
     if !left.is_empty() { say(&format!("[-] not stopped after 20 s: {}", left.join(" "))); code = 1; }
     say(&format!("[+] stopped: {} services; kept: {}", rec.stopped.len() - left.len(), running().join(" ")));
-    outside();
+    outside(force);
     std::thread::sleep(Duration::from_secs(5));
     let again: Vec<String> = plan::services().into_iter().filter(|(_, s)| s == "restarting").map(|(n, _)| n).collect();
     if !again.is_empty() { say(&format!("[!] restarting: {}", again.join(" "))); code = 1; }
@@ -77,20 +77,34 @@ pub fn run(minutes: Option<u64>) -> i32 {
 }
 
 /// What is left outside init's services: no kernel thread, its cgroup no
-/// process group of Android's. Named, never killed: on the a53 it was
-/// init's own helpers, the root solution's daemon and root shells.
-fn outside() {
-    // this command and its callers are no news
+/// process group of Android's. Named, never killed by default: on the a53
+/// it was init's own helpers, the root solution's daemon and root shells.
+/// With -f each is killed but this command's own callers, andrux's
+/// processes, its program under the tree or a descendant of its dinit, and
+/// init's own helpers, which belong to process 1.
+fn outside(force: bool) {
+    let parent = |p: &str| -> Option<String> {
+        let st = std::fs::read_to_string(format!("/proc/{p}/stat")).ok()?;
+        st.rsplit_once(')').and_then(|(_, r)| r.split_whitespace().nth(1)).map(|s| s.to_string())
+    };
+    let exe = |p: &str| std::fs::read_link(format!("/proc/{p}/exe")).map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
     let mut mine = vec![std::process::id().to_string()];
-    let mut p = std::process::id().to_string();
+    let mut p = mine[0].clone();
     for _ in 0..32 {
-        let st = std::fs::read_to_string(format!("/proc/{p}/stat")).unwrap_or_default();
-        let Some(pp) = st.rsplit_once(')').and_then(|(_, r)| r.split_whitespace().nth(1)).map(|s| s.to_string()) else { break };
-        if pp == "0" || pp == "1" { break; }
-        mine.push(pp.clone());
-        p = pp;
+        match parent(&p) { Some(pp) if pp != "0" && pp != "1" => { mine.push(pp.clone()); p = pp; } _ => break }
     }
-    let mut v = vec![];
+    let root = format!("{}/", crate::os::root());
+    let dinit = crate::os::bin("dinit");
+    let andrux = |p: &str| -> bool {
+        let mut q = p.to_string();
+        for _ in 0..32 {
+            let e = exe(&q);
+            if e.starts_with(&root) || e == dinit { return true; }
+            match parent(&q) { Some(pp) if pp != "0" && pp != "1" => q = pp, _ => return false }
+        }
+        false
+    };
+    let (mut named, mut killed, mut kept) = (vec![], vec![], vec![]);
     for e in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
         let n = e.file_name().to_string_lossy().into_owned();
         if !n.bytes().all(|b| b.is_ascii_digit()) || n == "1" || mine.contains(&n) { continue; }
@@ -99,9 +113,14 @@ fn outside() {
         let cg = std::fs::read_to_string(format!("/proc/{n}/cgroup")).unwrap_or_default();
         if cg.lines().any(|l| l.starts_with("0::/uid_")) { continue; }
         let comm = std::fs::read_to_string(format!("/proc/{n}/comm")).unwrap_or_default();
-        v.push(format!("{n} {}", comm.trim()));
+        let who = format!("{n} {}", comm.trim());
+        if !force { named.push(who); continue; }
+        if exe(&n) == "/system/bin/init" || andrux(&n) { kept.push(who); continue; }
+        if sys::send_signal(n.parse().unwrap_or(0), sys::SIGKILL).is_ok() { killed.push(who); } else { named.push(who); }
     }
-    if !v.is_empty() { say(&format!("[*] outside init's services, left as they are: {}", v.join(", "))); }
+    if !named.is_empty() { say(&format!("[*] outside init's services, left as they are: {}", named.join(", "))); }
+    if !kept.is_empty() { say(&format!("[*] outside init's services, kept: {}", kept.join(", "))); }
+    if !killed.is_empty() { say(&format!("[!] outside init's services, killed by -f: {}", killed.join(", "))); }
 }
 
 /// The kernel's log since the stop began: its errors, the last few shown.

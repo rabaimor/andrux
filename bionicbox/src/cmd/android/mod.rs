@@ -13,7 +13,10 @@
 //! own stop takes. A stop asked of init is a kill of the service's whole
 //! process group with a mark in init's memory that keeps it from starting
 //! it again: nothing is written, so a reboot starts stock Android. Then it
-//! names what is left outside init's services, kills nothing of it, and
+//! names what is left outside init's services and kills nothing of it, or
+//! with -f every one of them but its own callers, andrux's processes and
+//! init's own helpers, the root solution's daemons and other root shells
+//! among them; and it
 //! reads the kernel's log since the stop for errors, and init's states for
 //! a service restarting. By default Android comes back by itself after
 //! RETURN_MINUTES, since a stop takes Wi-Fi and every ssh session over it.
@@ -26,8 +29,8 @@
 //! root of its own, so a caller that ends with Android, an app's root shell,
 //! never leaves it half done; the caller shows its lines.
 //!
-//! Contract: android stop [--for MINUTES | --stay | --guide] | start | (no
-//! word: the state). As root only. 0 done, 1 refused or a service that did
+//! Contract: android stop [-f] [--for MINUTES | --stay] | stop --guide |
+//! start | (no word: the state). As root only. 0 done, 1 refused or a service that did
 //! not stop or come back, said in its line, 2 when its words are wrong.
 //! The record: run/android/stopped, its boot id, the timer's process and
 //! each service stopped, in RAM once andrux runs.
@@ -50,19 +53,29 @@ pub fn say(s: &str) { let _ = writeln!(std::io::stdout(), "{s}"); }
 
 pub fn main(me: String, args: Vec<String>) -> i32 {
     let w: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
-    let usage = || { eprintln!("usage: {me} stop [--for MINUTES | --stay | --guide] | start"); 2 };
+    let usage = || { eprintln!("usage: {me} stop [-f] [--for MINUTES | --stay] | stop --guide | start"); 2 };
     let (verb, rest) = match w.split_first() { Some((v, r)) => (*v, r), None => ("", &[][..]) };
     let mut minutes = Some(RETURN_MINUTES);
-    let mut guide = false;
-    match (verb, rest) {
-        ("stop", []) | ("start", []) | ("", []) => {}
-        ("stop", ["--stay"]) => minutes = None,
-        ("stop", ["--guide"]) => guide = true,
-        ("stop", ["--for", m]) => match m.parse::<u64>() {
-            Ok(n) if (1..=1440).contains(&n) => minutes = Some(n),
-            _ => { eprintln!("[-] {me}: --for takes minutes, 1 to 1440; nothing ran"); return 2; }
-        },
-        ("-h" | "--help", []) => { usage(); return 0; }
+    let (mut guide, mut force) = (false, false);
+    match verb {
+        "start" | "" if rest.is_empty() => {}
+        "-h" | "--help" if rest.is_empty() => { usage(); return 0; }
+        "stop" => {
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i] {
+                    "--stay" => minutes = None,
+                    "--guide" => guide = true,
+                    "-f" => force = true,
+                    "--for" => match rest.get(i + 1).and_then(|m| m.parse::<u64>().ok()) {
+                        Some(n) if (1..=1440).contains(&n) => { minutes = Some(n); i += 1; }
+                        _ => { eprintln!("[-] {me}: --for takes minutes, 1 to 1440; nothing ran"); return 2; }
+                    },
+                    _ => return usage(),
+                }
+                i += 1;
+            }
+        }
         _ => return usage(),
     }
     if guide { return stop::guide(); }
@@ -71,7 +84,7 @@ pub fn main(me: String, args: Vec<String>) -> i32 {
         return 1;
     }
     match verb {
-        "stop" => apart(|| stop::run(minutes)),
+        "stop" => apart(|| stop::run(minutes, force)),
         "start" => apart(start::run),
         _ => record::state(),
     }
