@@ -2,8 +2,8 @@
  * Bionic's own implementation, FreeBSD's glob.c at the bionic commit the
  * recipe pins, compiled here unchanged, as bionic builds its FreeBSD code:
  * the three lines of its freebsd-compat.h below, an empty collate.h beside
- * it. The sysroot's glob.h is bionic's from the same commit, its API 28 guard
- * lifted by the recipe, as the seed's ndk-patches lift stdlib.h's; Termux's
+ * it. glob.h is the NDK's own, its API 28 guard lifted in the builder's
+ * toolchain, as the seed's ndk-patches lift stdlib.h's; Termux's
  * libandroid-glob carries an older FreeBSD glob and a header of its own,
  * where this one is what a phone with API 28 or newer runs, so a program
  * globs the same on every level.
