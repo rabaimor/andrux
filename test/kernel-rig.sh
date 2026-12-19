@@ -5,7 +5,7 @@
 # by ptrace and its stand-ins. The sandbox is a phone in miniature in a user
 # namespace of its own, with a pid namespace whose process 1 stands for init
 # a mount namespace whose tmpfs, nosuid as Android's /data, is the root, and
-# a network namespace, where sud's abstract socket lives apart from the Dell's.
+# a network namespace, where sud's abstract socket lives apart from the machine's.
 # Inner numbers up to 65535 are real users there (/etc/subuid's block), so
 # uid 2000 with groups 3003 and 1015 is a caller as on a phone.
 #

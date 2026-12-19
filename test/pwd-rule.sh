@@ -40,7 +40,7 @@ phone)
 	adb -s "$S" push "$2/ask-static" "$2/ask-dyn" "$2/libbionic-compat.so" $P/ > /dev/null || exit 2
 	adb -s "$S" shell su -c "'cd $P && chmod 755 ask-static ask-dyn &&
 		echo ours:x:70000:70000::$P/home:/system/bin/sh > etc/passwd && echo ours:x:70000: > etc/group &&
-		L=\"ours 70000 bin 2 nobody 9999 u0_a123 10123 u0_a123_cache 20123 all_a123 50123 u0_i5 90005 u10_a5 1010005 u10_a5_cache 1020005 oem_2901 2901 oem_5440 5440 mmd 1095 1096 ap_firmware 1097 8000 65534 60000 89999\" &&
+		L=\"ours 70000 bin 2 nobody 9999 u0_a123 10123 u0_a123_cache 20123 all_a123 50123 u0_i5 90005 u10_a5 1010005 u10_a5_cache 1020005 oem_2901 2901 oem_5021 5021 mmd 1095 1096 ap_firmware 1097 8000 65534 60000 89999\" &&
 		./ask-static \$L > s.txt && ./ask-dyn \$L > d.txt && echo Android \$(getprop ro.build.version.release) && paste -d\"|\" s.txt d.txt'" < /dev/null > "$2/both.txt"
 	rc=$?
 	adb -s "$S" shell su -c "'rm -rf $P'" < /dev/null
