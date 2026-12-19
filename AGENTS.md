@@ -31,3 +31,5 @@ Read before touching anything of andrux's. The current direction, short; its rec
 - **A change updates its piece's `status.md` in the same go;** the map is `private/README.md`, and what is left before 1.0 is `private/release/to-1.0.md`.
 - **Committed and pushed as it lands:** every bit of progress, the day it is made, in every repository of the project; no pile waits before 1.0.
 - **The README says where the project stands:** until 1.0 it says the first real release is still ahead, and it is kept current on decisions, directions and how much is done.
+- **The install ends with root alone,** as Alpine's: a user is taken only when its owner asks, `sys` the one suggested.
+- **A strong core, not a friendly distribution:** a path is named as it is, with no link or shortcut of ours; friendlier systems can be built on top.
