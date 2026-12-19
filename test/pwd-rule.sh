@@ -1,5 +1,5 @@
 #!/bin/sh
-# pwd-rule.sh: whether the users' library, libbionic-passwd, answers every
+# pwd-rule.sh: whether the compat library, libbionic-compat, answers every
 # name and number the same in its static build, the one busybox and the door
 # link, as in its shared one, the one every dynamic program loads; on a phone,
 # since what it hands over is bionic's own: the static build's is the NDK's
@@ -26,18 +26,18 @@ build)
 	T=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin
 	here=$(cd "$(dirname "$0")" && pwd)
 	mkdir -p "$2" || exit 2
-	CC="$T/aarch64-linux-android29-clang -O2 -DBIONIC_PASSWD_SYSCONFDIR=\"$P/etc\" -DBIONIC_PASSWD_HOMEDIR=\"$P/home\" -DBIONIC_PASSWD_NOLOGIN=\"$P/usr/bin/nologin\""
-	$CC -c -DBIONIC_PASSWD_STATIC "$LIB/bionic-passwd.c" -o "$2/pw-static.o" &&
-	"$T/llvm-ar" rcs "$2/libbionic-passwd.a" "$2/pw-static.o" &&
-	$CC -shared -fPIC -fvisibility=hidden "$LIB/bionic-passwd.c" -o "$2/libbionic-passwd.so" &&
-	$CC -static "$here/pwd-ask.c" $(cat "$LIB/wrap.flags") "$2/libbionic-passwd.a" -o "$2/ask-static" &&
-	$CC "$here/pwd-ask.c" -L"$2" -lbionic-passwd -Wl,-rpath,$P -o "$2/ask-dyn" || exit 2
-	echo "built: $2/ask-static, $2/ask-dyn, $2/libbionic-passwd.so" ;;
+	CC="$T/aarch64-linux-android29-clang -O2 -DBIONIC_COMPAT_SYSCONFDIR=\"$P/etc\" -DBIONIC_COMPAT_HOMEDIR=\"$P/home\" -DBIONIC_COMPAT_NOLOGIN=\"$P/usr/bin/nologin\""
+	$CC -c -DBIONIC_COMPAT_STATIC "$LIB/bionic-passwd.c" -o "$2/pw-static.o" &&
+	"$T/llvm-ar" rcs "$2/libbionic-compat.a" "$2/pw-static.o" &&
+	$CC -shared -fPIC -fvisibility=hidden "$LIB/bionic-passwd.c" -o "$2/libbionic-compat.so" &&
+	$CC -static "$here/pwd-ask.c" $(cat "$LIB/wrap.flags") "$2/libbionic-compat.a" -o "$2/ask-static" &&
+	$CC "$here/pwd-ask.c" -L"$2" -lbionic-compat -Wl,-rpath,$P -o "$2/ask-dyn" || exit 2
+	echo "built: $2/ask-static, $2/ask-dyn, $2/libbionic-compat.so" ;;
 phone)
 	[ $# = 3 ] && [ -x "$2/ask-static" ] || { echo "usage: $0 phone OUT SERIAL" >&2; exit 2; }
 	S=$3
 	adb -s "$S" shell "rm -rf $P; mkdir -p $P/etc" < /dev/null || exit 2
-	adb -s "$S" push "$2/ask-static" "$2/ask-dyn" "$2/libbionic-passwd.so" $P/ > /dev/null || exit 2
+	adb -s "$S" push "$2/ask-static" "$2/ask-dyn" "$2/libbionic-compat.so" $P/ > /dev/null || exit 2
 	adb -s "$S" shell su -c "'cd $P && chmod 755 ask-static ask-dyn &&
 		echo ours:x:70000:70000::$P/home:/system/bin/sh > etc/passwd && echo ours:x:70000: > etc/group &&
 		L=\"ours 70000 bin 2 nobody 9999 u0_a123 10123 u0_a123_cache 20123 all_a123 50123 u0_i5 90005 u10_a5 1010005 u10_a5_cache 1020005 oem_2901 2901 oem_5440 5440 mmd 1095 1096 ap_firmware 1097 8000 65534 60000 89999\" &&

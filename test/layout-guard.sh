@@ -8,7 +8,7 @@
 # must not write it either: the build entry points by name, never the
 # packages line's one-off run scripts. The release ships only once this passes.
 #
-#   NDK=<ndk> PWDLIB_SRC=<users' library source> \
+#   NDK=<ndk> COMPAT_SRC=<compat library source> \
 #     bash test/layout-guard.sh <base build folder> <seed folder> [ARCH]
 #
 # The base build folder holds pack.sh, layout.sh and the base's recipes, as
@@ -20,9 +20,9 @@
 set -u
 here=$(cd "$(dirname "$0")/.." && pwd)
 [ $# -ge 2 ] && [ -x "$1/pack.sh" ] && [ -r "$1/layout.sh" ] && [ -d "$2/termux-packages" ] || {
-	echo "usage: NDK= PWDLIB_SRC= bash test/layout-guard.sh <base build folder> <seed folder> [ARCH]" >&2; exit 2; }
+	echo "usage: NDK= COMPAT_SRC= bash test/layout-guard.sh <base build folder> <seed folder> [ARCH]" >&2; exit 2; }
 B=$(cd "$1" && pwd); S=$(cd "$2" && pwd); A=${3:-aarch64}
-: "${NDK:?NDK, the NDK the base builds with}" "${PWDLIB_SRC:?PWDLIB_SRC, the users' library's source}"
+: "${NDK:?NDK, the NDK the base builds with}" "${COMPAT_SRC:?COMPAT_SRC, the compat library's source}"
 OLD=$(sed -n 's/^ROOT=//p' "$here/default.layout")
 NEW=/data/other
 [ -n "$OLD" ] && [ "$OLD" != "$NEW" ] || { echo "default.layout names no ROOT, or $NEW itself" >&2; exit 2; }
@@ -43,7 +43,7 @@ for d in "$B"/*/; do [ -f "$d/PKGBUILD" ] && recipes+=("$d"); done
 [ ${#recipes[@]} -gt 0 ] || { echo "no recipe in $B" >&2; exit 2; }
 scan "the base's build scripts" "$B/pack.sh" "$B/release.sh" "$B/repo.sh" "$B/layout.sh" "$B/makepkg"
 scan "the base's recipes" "${recipes[@]}"
-scan "the users' library" "$PWDLIB_SRC"
+scan "the compat library" "$COMPAT_SRC"
 scan "the seed's build scripts" "$S/seed.sh" "$S/each.sh" "$S/termux-packages/scripts" "$S/termux-packages/build-package.sh" "$S/termux-packages/ndk-patches"
 scan "the seed's recipes" "$S/termux-packages/packages"
 scan "the installer's sources" "$here/installer"
@@ -52,7 +52,7 @@ echo "   ${#recipes[@]} base recipes, the seed's $(ls -d "$S"/termux-packages/pa
 step "2. the base built for ROOT=$NEW"
 base=(filesystem andrux openssh pacman busybox)
 rm -rf "$B/pkgs/guard-$A" "$B/work/guard-$A"
-NDK=$NDK PROJECT=$here PWDLIB_SRC=$PWDLIB_SRC nice -n 19 "$B/pack.sh" "$G" "$A" "${base[@]}" > "$T/pack.log" 2>&1 || {
+NDK=$NDK PROJECT=$here COMPAT_SRC=$COMPAT_SRC nice -n 19 "$B/pack.sh" "$G" "$A" "${base[@]}" > "$T/pack.log" 2>&1 || {
 	tail -30 "$T/pack.log"; echo "the base did not build for $NEW: the guard can not pass"; exit 1; }
 P=$B/pkgs/guard-$A
 
