@@ -191,8 +191,8 @@ rs "root's stand-in starts the program itself" 13 standin.rs 'if sys::uid() == 0
 row "a users' file written only when missing" 0 's/put "\[ -e \$P \] || \[ -L \$P \] || /put "[ -L $P ] || /' usr/bin/base-layout layout-rig
 row "a users' file never written through a link" 0 's/ || \[ -L \$P \] || / || /' usr/bin/base-layout layout-rig
 row "an empty users' file never moved into place" 0 's/put "\[ ! -s \$P.new \] || mv -n/put "mv -n/' usr/bin/base-layout layout-rig
-row "a group already 65533: no nogroup beside it" 0 '/case \$ufgs in \*" \${ux#\*:} "\*) continue ;; esac/d' usr/bin/base-layout layout-rig
-row "a group of Android's named sshd: Alpine's sshd group left out" 0 '/case \$ufg in "\${ux%%:\*}":\*|/d' usr/bin/base-layout layout-rig
+row "a group already 65533: no nogroup beside it" 0 '/case \$ufgs in \*" \${ux#\*:} "\*) continue ;; esac/d' usr/lib/base/users layout-rig
+row "a group of Android's named sshd: Alpine's sshd group left out" 0 '/case \$ufg in "\${ux%%:\*}":\*|/d' usr/lib/base/users layout-rig
 /usr/bin/rm -rf "$M" "$M.out" "$M.build"
 [ "$bad" = 0 ] && echo "enter-mutants: every mutant caught" || echo "enter-mutants: a mutant went through"
 [ "$bad" = 0 ]

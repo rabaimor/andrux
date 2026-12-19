@@ -50,5 +50,6 @@ home/*                              d user user 0700 data
 root                                d 0    0    700  data
 usr/bin/base-layout                 f base base 755  prog
 usr/lib/base/layout               f base base 644  prog
+usr/lib/base/users                f base base 644  prog
 etc/passwd                          u base base 644  data
 etc/group                           u base base 644  data

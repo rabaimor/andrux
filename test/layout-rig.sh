@@ -114,6 +114,7 @@ want "then moved only when it holds something, never over a file" /usr/bin/grep 
 want "then its owner, as any file's" /usr/bin/grep -qxF "chown 0:0 /data/sysroot/etc/passwd" "$RIG/lines"
 want "etc/group's the same way" /usr/bin/grep -qxF "[ -e /data/sysroot/etc/group ] || [ -L /data/sysroot/etc/group ] || /data/sysroot/usr/bin/base-layout group > /data/sysroot/etc/group.new" "$RIG/lines"
 want "the tool copied in before a line runs it" /usr/bin/awk '/^cp .*\/usr\/bin\/base-layout /{c=NR} /base-layout passwd >/{if (!c || c > NR) bad=1} END{exit bad}' "$RIG/lines"
+want "its users' part copied in before it too" /usr/bin/awk '/^cp .*\/usr\/lib\/base\/users /{c=NR} /base-layout passwd >/{if (!c || c > NR) bad=1} END{exit bad}' "$RIG/lines"
 want "expect: a users' file as a file" /usr/bin/grep -qxF "644 0 0 u:object_r:media_rw_data_file:s0 regular file /data/sysroot/etc/passwd" "$RIG/expect"
 want "undo: a users' file by rm" /usr/bin/grep -qxF "rm /data/sysroot/etc/group" "$RIG/undo"
 L passwd > "$RIG/passwd" 2> "$RIG/err"; want "passwd: exit 0" [ $? = 0 ]
@@ -150,6 +151,7 @@ S=$RIG/s
 /usr/bin/mkdir -p "$S/usr/bin" "$S/usr/lib/base" "$S/etc"
 /usr/bin/cp "$T" "$S/usr/bin/base-layout"
 /usr/bin/cp "$TREE/usr/lib/base/layout" "$S/usr/lib/base/layout"
+/usr/bin/cp "$TREE/usr/lib/base/users" "$S/usr/lib/base/users"
 "$SH_FORM" "$S/usr/bin/base-layout" lines --root "$S" > "$RIG/slines"
 /usr/bin/grep -F "$S/etc/passwd" "$RIG/slines" | /usr/bin/grep -v '^ch' > "$RIG/sp"
 want "two lines make etc/passwd" [ "$(/usr/bin/wc -l < "$RIG/sp")" = 2 ]

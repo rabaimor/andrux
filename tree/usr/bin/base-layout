@@ -32,7 +32,8 @@
 #       nothing when Android can't give one of them. The two lines of
 #       `lines` for the file run it on the phone, so the ids are that
 #       phone's, and write the file only when it is missing: it is the
-#       system's from then on, and nothing here writes it again.
+#       system's from then on, and nothing here writes it again. Its code
+#       is usr/lib/base/users, beside the table, read for these two alone.
 #
 # --root names the tree the lines are for; without it, the tree this file is
 # in. The table is always this file's own, <its root>/usr/lib/base/layout.
@@ -232,46 +233,6 @@ row_check() {
 	fi
 }
 
-# A users' file as a new system starts it, from Android's own ids, read now.
-users_file() {
-	ufp=
-	ufg=
-	ufgs=" "
-	ufm=
-	for un in root system shell; do
-		case " $ufseen " in *" $un "*) continue ;; esac
-		ufseen="$ufseen $un"
-		uu=$(id -u "$un" 2>/dev/null) || uu=
-		ug=$(id -g "$un" 2>/dev/null) || ug=
-		ugn=$(id -gn "$un" 2>/dev/null) || ugn=
-		case $uu$ug in ''|*[!0-9]*) die "Android gives no number for '$un': nothing printed" ;; esac
-		[ -n "$uu" ] && [ -n "$ug" ] || die "Android gives no number for '$un': nothing printed"
-		case $ugn in ''|.*|-*|*[!A-Za-z0-9._-]*) die "Android gives no plain name for the group of '$un': nothing printed" ;; esac
-		if [ "$uu" = 0 ]; then uh=$ROOT/root; else uh=$ROOT/home/$un; fi
-		ufp="$ufp$un:x:$uu:$ug::$uh:$NL"
-		case $ufgs in *" $ug "*) ;; *) ufgs="$ufgs$ug "; ufg="$ufg$ugn:x:$ug:$NL" ;; esac
-		[ "$uu" = 0 ] || ufm="$ufm${ufm:+,}$un"
-	done
-	ui=$(id -g inet 2>/dev/null) || ui=
-	uin=$(id -gn inet 2>/dev/null) || uin=
-	case $ui in ''|*[!0-9]*) die "Android gives no number for the group inet: nothing printed" ;; esac
-	case $uin in ''|.*|-*|*[!A-Za-z0-9._-]*) die "Android gives no plain name for the group inet: nothing printed" ;; esac
-	case $ufgs in *" $ui "*) die "the group inet, $ui, is the own group of one of root, system and shell: nothing printed" ;; esac
-	ufg="$ufg$uin:x:$ui:$ufm$NL"
-	# Alpine's own fixed lines, from its baselayout's files: sshd, 22, the
-	# account of sshd's privilege separation, and nogroup, 65533, the group
-	# busybox's adduser -S gives an account named with no -G. bionic names
-	# neither number; a group name or number taken above is left as it is.
-	ufp="${ufp}sshd:x:22:22:sshd:/dev/null:$ROOT/usr/bin/nologin$NL"
-	for ux in sshd:22 nogroup:65533; do
-		case $ufgs in *" ${ux#*:} "*) continue ;; esac
-		case $ufg in "${ux%%:*}":*|*"$NL${ux%%:*}":*) continue ;; esac
-		ufgs="$ufgs${ux#*:} "
-		ufg="$ufg${ux%%:*}:x:${ux#*:}:$NL"
-	done
-	if [ "$1" = passwd ]; then put "${ufp%"$NL"}"; else put "${ufg%"$NL"}"; fi
-}
-
 case $word in
 lines) rows row_lines ;;
 undo)
@@ -301,6 +262,8 @@ expect)
 	rows row_targets
 	;;
 passwd|group)
+	[ -r "$OWN/usr/lib/base/users" ] || die "its users' part, $OWN/usr/lib/base/users, can't be read; nothing was done"
+	. "$OWN/usr/lib/base/users"
 	ufseen=
 	users_file "$word" ;;
 check)
