@@ -88,55 +88,23 @@ do    toybox --version
 capture TOYBOX
 do    getenforce
 capture SELINUX
-do    case $(uname -m) in aarch64) echo aarch64 ;; armv7l|armv8l) echo armv7h ;; x86_64) echo x86_64 ;; *) uname -m ;; esac
+do    case $(uname -m) in aarch64) echo aarch64 ;; armv7l|armv8l) echo armv7 ;; x86_64) echo x86_64 ;; *) uname -m ;; esac
 capture ARCH
-do    [ -f {SRC}/{ARCH}/pacman ] && echo there
+do    [ -f {SRC}/{ARCH}/apk ] && echo there
 show  there
 fails this release holds no programs for this phone's processor, {ARCH}: its base programs are built for one processor each
 @relsums
 
-== 2. The base, by pacman
+== 2. The base, by apk
 @root
-do    mkdir {ROOT}/var
-undo  [ ! -d {ROOT}/var ] || rmdir {ROOT}/var
-do    mkdir {ROOT}/var/lib
-undo  [ ! -d {ROOT}/var/lib ] || rmdir {ROOT}/var/lib
-do    mkdir {ROOT}/var/lib/pacman
-undo  [ ! -d {ROOT}/var/lib/pacman ] || rmdir {ROOT}/var/lib/pacman
-do    mkdir {ROOT}/var/cache
-undo  [ ! -d {ROOT}/var/cache ] || rmdir {ROOT}/var/cache
-do    mkdir {ROOT}/var/cache/pacman
-undo  [ ! -d {ROOT}/var/cache/pacman ] || rmdir {ROOT}/var/cache/pacman
-do    mkdir {ROOT}/var/cache/pacman/pkg
-undo  [ ! -d {ROOT}/var/cache/pacman/pkg ] || rmdir {ROOT}/var/cache/pacman/pkg
-do    mkdir {ROOT}/var/log
-undo  [ ! -d {ROOT}/var/log ] || rmdir {ROOT}/var/log
-do    cp {SRC}/{ARCH}/bootstrap.conf {ROOT}/var/lib/pacman/bootstrap.conf
-undo  rm -f {ROOT}/etc/passwd
-undo  rm -f {ROOT}/etc/group
-undo  [ ! -d {ROOT}/etc ] || rmdir {ROOT}/etc
-undo  rm -f {ROOT}/var/lib/pacman/local/ALPM_DB_VERSION
-undo  [ ! -d {ROOT}/var/lib/pacman/local ] || rmdir {ROOT}/var/lib/pacman/local
-undo  rm -f {ROOT}/var/log/pacman.log
-undo  rm -f {ROOT}/var/lib/pacman/bootstrap.conf
 @bootstrap
-do    {SRC}/{ARCH}/pacman --config {ROOT}/var/lib/pacman/bootstrap.conf -Qq
-show  andrux
-show  busybox
-show  filesystem
-show  openssh
-show  pacman
-fails the base's five packages are not all in pacman's database
-do    {SRC}/{ARCH}/pacman --config {ROOT}/var/lib/pacman/bootstrap.conf -Qkq
-fails a file of the base's packages is missing: the one it named
 @tablepass
 do    cat {ROOT}/etc/passwd
 show  root:x:0:0::{ROOT}/root:
 show  system:x:1000:1000::{ROOT}/home/system:
 show  shell:x:2000:2000::{ROOT}/home/shell:
 show  sshd:x:22:22:sshd:/dev/null:{ROOT}/usr/bin/nologin
-show  alpm:x:9990:3003::/:
-fails Android's own names and numbers for root, system and shell are not AOSP's on this phone, Alpine's sshd is not there, or pacman's user alpm is not as its package adds it
+fails Android's own names and numbers for root, system and shell are not AOSP's on this phone, or Alpine's sshd is not there
 do    cat {ROOT}/etc/group
 show  root:x:0:
 show  system:x:1000:
@@ -156,23 +124,6 @@ do    grep -e '^sys:' -e '^inet:' {ROOT}/etc/passwd {ROOT}/etc/group
 show  {ROOT}/etc/passwd:sys:x:3:3::{ROOT}/home/sys:
 show  {ROOT}/etc/group:inet:x:3003:system,shell,sys
 fails the main user, sys, is not taken as the two appends and inet's line have it
-do    {ROOT}/usr/bin/ssh-keygen -A > /dev/null
-undo  rm -f {ROOT}/etc/ssh/sshd_config.d/50-android-environ.conf
-undo  rm -f {ROOT}/etc/ssh/ssh_host_rsa_key
-undo  rm -f {ROOT}/etc/ssh/ssh_host_rsa_key.pub
-undo  rm -f {ROOT}/etc/ssh/ssh_host_ecdsa_key
-undo  rm -f {ROOT}/etc/ssh/ssh_host_ecdsa_key.pub
-undo  rm -f {ROOT}/etc/ssh/ssh_host_ed25519_key
-undo  rm -f {ROOT}/etc/ssh/ssh_host_ed25519_key.pub
-undo  rm -f {ROOT}/etc/ssh/ssh_host_mldsa44_ed25519_key
-undo  rm -f {ROOT}/etc/ssh/ssh_host_mldsa44_ed25519_key.pub
-fails sshd's host keys could not be made
-do    for k in {ROOT}/etc/ssh/ssh_host_*_key.pub; do read -r ty key rest < $k && echo "127.0.0.1 $ty $key"; done > {ROOT}/etc/ssh/ssh_known_hosts
-undo  rm -f {ROOT}/etc/ssh/ssh_known_hosts
-do    chmod 644 {ROOT}/etc/ssh/ssh_known_hosts
-do    wc -l < {ROOT}/etc/ssh/ssh_known_hosts
-show  4
-fails this phone's own host keys are not all in etc/ssh/ssh_known_hosts, so su would ask about them
 
 == 3. The door, from this root shell
 do    {ROOT}/usr/bin/enter --guide -c 'id -u'

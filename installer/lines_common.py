@@ -24,6 +24,15 @@ def layout_root():
 
 
 ROOT = layout_root()
+
+
+def layout_value(key):
+    # one folder of the layout file, under the root, as layout_root reads it
+    lp = pathlib.Path(os.environ.get('LAYOUT') or A / 'default.layout')
+    vals = [l[len(key) + 1:] for l in lp.read_text().splitlines() if l.startswith(key + '=')]
+    if len(vals) != 1 or not re.fullmatch(r'[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*', vals[0]):
+        die('%s: one line %s=, a plain path under the root, and it has %r' % (lp, key, vals))
+    return vals[0]
 # the folder the root is made in and renamed up from: the root's own name and
 # .new, in /data/local/tmp, so it keeps that folder's encryption policy
 STAGE = '/data/local/tmp/%s.new' % ROOT.rsplit('/', 1)[1]

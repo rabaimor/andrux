@@ -21,30 +21,24 @@ knownset() {
 		mv) known="$known$4 $5 " ;;
 		'[')
 			known="$known$4 "
-			# the packages' way back: every path pacman's database holds,
-			# under the root alone, its folders without their last /
+			# the packages' way back: every path apk's database holds, read
+			# from its file, under the root alone; and busybox's applet links,
+			# which its install script made and no database lists
 			if [ "${6-}" = '||' ]; then
-				case ${7-} in
-				*/usr/bin/pacman)
-					pr=${7%/usr/bin/pacman}
-					if [ -x "$7" ] && [ -f "$9" ]; then
-						runit "$7 --config $9 -Qlq"
-						[ "$RC" = 0 ] || { showout "$RO"; set +f; say "[-] pacman could not list what the base's packages hold: nothing was taken back"; exit 1; }
+				case $4 in
+				*/usr/bin/apk)
+					pr=${4%/usr/bin/apk}
+					if [ -f "$pr/@LIBDIR@/apk/db/installed" ]; then
 						# one awk pass: a list of thousands, cut a line at a
 						# time in sh, takes minutes
-						known="$known$(put "$RO" | /system/bin/awk -v pr="$pr/" '{ sub(/\/$/, ""); if (index($0 "/", pr) == 1 && $0 "/" != pr) printf "%s ", $0 }')"
-						# and the database's own entry of each package, which
-						# pacman takes away with it
-						runit "$7 --config $9 -Q"
-						[ "$RC" = 0 ] || { showout "$RO"; set +f; say "[-] pacman could not list the base's packages: nothing was taken back"; exit 1; }
-						pl=$RO
-						while [ -n "$pl" ]; do
-							q=${pl%%"$NL"*}
-							case $pl in *"$NL"*) pl=${pl#*"$NL"} ;; *) pl= ;; esac
-							[ -n "$q" ] || continue
-							d=$pr/var/lib/pacman/local/${q% *}-${q#* }
-							known="$known$d $d/desc $d/files $d/mtree $d/install "
-						done
+						known="$known$(/system/bin/awk -v pr="$pr" '/^F:/ { d = substr($0, 3); printf "%s/%s ", pr, d } /^R:/ { printf "%s/%s/%s ", pr, d, substr($0, 3) }' "$pr/@LIBDIR@/apk/db/installed")"
+					fi ;;
+				*/usr/bin/busybox)
+					pr=${4%/usr/bin/busybox}
+					if [ -x "$4" ]; then
+						runit "$4 --list"
+						[ "$RC" = 0 ] || { showout "$RO"; set +f; say "[-] busybox could not list its applets: nothing was taken back"; exit 1; }
+						for q in $RO; do known="$known$pr/usr/bin/$q "; done
 					fi ;;
 				esac
 			fi ;;
@@ -53,14 +47,14 @@ knownset() {
 	done
 	set +f
 }
-# CF: each config file of a package's that was changed by hand, as pacman
-# marks it, a line each; empty without pacman
+# CF: each config file of a package's that was changed by hand, as apk's
+# audit marks it, U, a line each; empty without apk
 cflist() {
 	CF=
-	[ -x "$R/usr/bin/pacman" ] || return 0
-	runit "$R/usr/bin/pacman -Qii"
-	[ "$RC" = 0 ] || { showout "$RO"; say "[-] pacman could not list the packages' config files: nothing was taken"; exit 1; }
-	CF=$(put "$RO" | /system/bin/awk -v r="$R/" '/ \[modified\]$/ { q = $(NF - 1); if (index(q, r) == 1) print q }')
+	[ -x "$R/usr/bin/apk" ] || return 0
+	runit "$R/usr/bin/apk --root $R --force-no-chroot audit"
+	[ "$RC" = 0 ] || { showout "$RO"; say "[-] apk could not list the packages' config files: nothing was taken"; exit 1; }
+	CF=$(put "$RO" | /system/bin/awk -v r="$R" '$1 == "U" { print r "/" $2 }')
 	[ -z "$CF" ] || CF=$CF$NL
 }
 # SETS: what the known paths and a find's paths make, by one pass of
@@ -203,23 +197,22 @@ keepout() {
 	[ -z "$SETS" ] || { tops=$SETS$NL; nt=$(put "$SETS" | /system/bin/wc -l); nt=${nt##* }; }
 	pk=
 	cf=
-	if [ -x "$R/usr/bin/pacman" ]; then
-		runit "$R/usr/bin/pacman -Qqe"
-		[ "$RC" = 0 ] || { showout "$RO"; say "[-] pacman could not list the packages installed by name: nothing was moved"; exit 1; }
-		for q in $RO; do case " $BASE " in *" $q "*) ;; *) pk="$pk $q" ;; esac; done
-		# a package's config file the user changed, as pacman marks it: a
+	if [ -x "$R/usr/bin/apk" ]; then
+		# installed by name: apk's world, less the base
+		for q in $(cat "$R/etc/apk/world"); do case " $BASE " in *" $q "*) ;; *) pk="$pk $q" ;; esac; done
+		# a package's config file the user changed, as apk's audit marks it: a
 		# copy kept, since the clean install brings the file again
 		cflist
 		cf=$CF
 	fi
-	say "[*] $nt paths of the users' data, none of them brought by this installer, pacman or a package; each moved by rename, its owner, mode and label with it:"
+	say "[*] $nt paths of the users' data, none of them brought by this installer or a package; each moved by rename, its owner, mode and label with it:"
 	showout "$tops" '      '
 	say "[*] carried over as copies: etc/passwd, etc/group and the ssh host keys"
 	if [ -n "$cf" ]; then
 		say "[!] packages' config files changed by hand, kept as copies in $KEEP, since the clean install brings each again; compare them afterwards:"
 		showout "$cf" '      '
 	fi
-	[ -z "$pk" ] || say "[!] installed by name beyond the base, not put back by the clean install:$pk; pacman's cache and lists stay with the users' data, and the line that installs them again is shown at the end"
+	[ -z "$pk" ] || say "[!] installed by name beyond the base, not put back by the clean install:$pk; the line that installs them again is shown at the end"
 	if [ "$mode" = guide ]; then say "[*] guide: nothing was moved"; exit 0; fi
 	[ ! -e "$KEEP" ] && [ ! -L "$KEEP" ] || { say "[-] $KEEP is there already: restore or remove what is in it first, or name another place; nothing was moved"; exit 1; }
 	ask "    Move them aside into $KEEP and take the rest away? y runs it, anything else leaves the phone as it is: "

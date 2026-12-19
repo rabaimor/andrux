@@ -57,8 +57,8 @@ restore() {
 	done
 	if [ -f "$I/packages" ]; then
 		read -r pk < "$I/packages"
-		say "[!] installed by name before the --keep, beyond the base; from pacman's cache and lists, kept, as root:"
-		say "      $R/usr/bin/pacman -S --needed $pk"
+		say "[!] installed by name before the --keep, beyond the base; from a repository the system names, as root:"
+		say "      $R/usr/bin/apk add $pk"
 		undoline "rm $I/packages" || exit 1
 	fi
 	runit "/system/bin/find $KEEP -depth -type d"
@@ -82,11 +82,11 @@ restore() {
 finish() {
 	say ""
 	say "[+] andrux is on this phone, at @ROOT@: every step that ran showed what it must${over:+; passed over, as not this phone's, steps$over}."
-	say "[*] Come in from any root shell, as its default user, bin:"
+	say "[*] Come in from any root shell, as its default user, sys:"
 	say "      @ROOT@/usr/bin/enter"
 	say "    or as root:"
 	say "      @ROOT@/usr/bin/enter root"
-	say "[*] OpenSSH is in, its sshd not started: services start under dinit, pacman -S dinit, then initrc and dinitctl enable sshd."
+	say "[*] Services start under dinit once initrc has started it: dinitctl enable <service>."
 	if [ "$renew" = restore ]; then say ""; say "[*] now the users' data moved back from $KEEP"; restore; fi
 	say "[*] The way back, whenever you want it: sh $self --undo"
 	say "    or these lines as root, in this order:"

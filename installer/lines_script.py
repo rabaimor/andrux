@@ -6,7 +6,8 @@ from lines_steps import PKGS
 
 UNDO_FORMS = (re.compile(r'rmdir (/\S+)'), re.compile(r'rm (/\S+)'), re.compile(r'rm -f (/\S+)'),
               re.compile(r'mv -n -T (/\S+) (/\S+)'), re.compile(r'\[ ! -d (/\S+) \] \|\| rmdir \1'),
-              re.compile(r'\[ ! -x (/\S+)/usr/bin/pacman \] \|\| \1/usr/bin/pacman --config (/\S+) -Rn --noconfirm \$\(\1/usr/bin/pacman --config \2 -Qq\) > /dev/null'))
+              re.compile(r'\[ ! -x (/\S+)/usr/bin/apk \] \|\| \1/usr/bin/apk --root \1 --force-no-chroot --repositories-file /dev/null --quiet del \$\(cat /\S+/apk/world\)'),
+              re.compile(r'\[ ! -x (/\S+)/usr/bin/busybox \] \|\| for a in \$\(\1/usr/bin/busybox --list\); do \[ "\$\(readlink \1/usr/bin/\$a\)" != \1/usr/bin/busybox \] \|\| rm \1/usr/bin/\$a; done'))
 
 
 def sq(s):
@@ -52,7 +53,7 @@ def script(out, tmpl, values_path, runner):
         die('a source file past 300 lines: no installer made')
     raw = runner_text(runner)
     # the root, the layout file's, wherever the runner names it
-    text = raw.replace('@ROOT@', ROOT)
+    text = raw.replace('@ROOT@', ROOT).replace('@LIBDIR@', layout_value('LIBDIR'))
     for mark in ('#@made', '#@list', '#@total', '#@base'):
         if text.count(mark) != 1:
             die('%s: the line %s once, and it has it %d times' % (runner, mark, text.count(mark)))

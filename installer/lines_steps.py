@@ -1,6 +1,6 @@
 # lines_steps.py: lines.py's generated steps, each a template's @word: the
 # tree's files' sums, the base's lines from base-layout, root's, the table's
-# pass, the release's sums, pacman's bootstrap, the owners' fixes and the
+# pass, the release's sums, apk's bootstrap, the owners' fixes and the
 # read back.
 from lines_common import *
 
@@ -128,42 +128,57 @@ def tablepass(part):
     return out
 
 
-# the base's packages, in the order pacman -U takes them and -R the other way
-PKGS = ('filesystem', 'andrux', 'openssh', 'pacman', 'busybox')
+# the base by name, as apk puts it in and the way back takes it out: the
+# release's packages, every dependency apk resolves for them beside them
+PKGS = ('baselayout', 'busybox', 'dinit', 'opentmpfiles', 'apk-tools', 'bionicbox')
+# the static apk in each processor's folder, and its signed index
+APK_FILES = ('apk', 'APKINDEX.tar.gz')
 
 def release():
-    # the release folder: one folder a processor, each pacman, bootstrap.conf
-    # and the base's packages, one file a name: RELEASE in the environment
+    # the release folder, installer/release.sh's: keys, the public key the
+    # index is signed with, and one folder a processor, each the static apk,
+    # APKINDEX.tar.gz and the packages, one file a name: RELEASE in the
+    # environment
     r = os.environ.get('RELEASE')
     if not r or not os.path.isdir(r):
         die('RELEASE, the release folder with a folder a processor, is not given or not there')
-    arches = sorted(d for d in os.listdir(r) if os.path.isdir(os.path.join(r, d)))
+    keys = sorted(os.listdir(os.path.join(r, 'keys'))) if os.path.isdir(os.path.join(r, 'keys')) else []
+    if len(keys) != 1 or not keys[0].endswith('.pub'):
+        die('%s/keys: one public key, NAME.pub, is wanted, and it holds %r' % (r, keys))
+    arches = sorted(d for d in os.listdir(r) if d != 'keys' and os.path.isdir(os.path.join(r, d)))
     if not arches:
         die('%s holds no folder a processor' % r)
     out = {}
     for a in arches:
-        files = ['pacman', 'bootstrap.conf']
+        files = sorted(os.listdir(os.path.join(r, a)))
+        for f in APK_FILES:
+            if f not in files:
+                die('%s/%s: no %s' % (r, a, f))
         vers = {}
+        for f in files:
+            m = re.fullmatch(r'(.+)-([0-9][^-]*-r[0-9]+)\.apk', f)
+            if m:
+                vers[m.group(1)] = m.group(2)
+            elif f not in APK_FILES:
+                die('%s/%s: %s is neither a package nor apk\'s' % (r, a, f))
         for p in PKGS:
-            m = [x for x in os.listdir(os.path.join(r, a))
-                 if re.fullmatch(re.escape(p) + r'-([0-9][^/]*)-' + re.escape(a) + r'\.pkg\.tar\.zst', x)]
-            if len(m) != 1:
-                die('%s/%s: %d files of the package %s, and one is wanted' % (r, a, len(m), p))
-            files.append(m[0])
-            vers[p] = m[0][len(p) + 1:-len('-%s.pkg.tar.zst' % a)]
+            if p not in vers:
+                die('%s/%s: no package %s' % (r, a, p))
         out[a] = (files, vers)
     v0 = list(out.values())[0][1]
     for a, (files, vers) in out.items():
         if vers != v0:
             die('the packages\' versions differ between processors: %s %r, %r' % (a, vers, v0))
-    return r, out, v0
+    return r, out, keys[0]
 
 
 def relsums(part):
-    # each processor's release files summed before anything is written, the
-    # phone's own alone run, by the capture ARCH
-    r, arches, _ = release()
-    out = []
+    # the release's files summed before anything is written: the key, then
+    # each processor's, the phone's own alone run, by the capture ARCH
+    r, arches, key = release()
+    out = [dict(entry(part, 'sha256sum {SRC}/keys/' + key,
+                      show=['%s  {SRC}/keys/%s' % (hashlib.sha256(pathlib.Path(r, 'keys', key).read_bytes()).hexdigest(), key)]),
+                fails='a file of the release is not the one this list was made from: push the release again, whole')]
     for a, (files, _) in arches.items():
         sums = ['%s  {SRC}/%s/%s' % (hashlib.sha256(pathlib.Path(r, a, f).read_bytes()).hexdigest(), a, f) for f in files]
         out.append(dict(entry(part, 'sha256sum ' + ' '.join('{SRC}/%s/%s' % (a, f) for f in files), show=sums),
@@ -173,22 +188,40 @@ def relsums(part):
 
 
 def bootstrap(part):
-    # the base's packages put in by the release's own pacman with its
-    # bootstrap.conf, copied into the tree first, so the way back's pacman, the
-    # installed one, finds it at an absolute path: pacman's own output is
-    # dropped, its warnings and errors are not; the way back removes all four
-    # and every package installed since, in one transaction, so none is left
-    # depending on another, while pacman itself is there, its -n taking a config
-    # file changed by hand with the rest, since the runner refuses a plain
-    # --undo while one is, and a --renew keeps a copy first
-    _, _, vers = release()
-    conf = ROOT + '/var/lib/pacman/bootstrap.conf'
-    pk = ' '.join('{SRC}/{ARCH}/%s-%s-{ARCH}.pkg.tar.zst' % (p, vers[p]) for p in PKGS)
-    undo = '[ ! -x %s/usr/bin/pacman ] || %s/usr/bin/pacman --config %s -Rn --noconfirm $(%s/usr/bin/pacman --config %s -Qq) > /dev/null' % (
-        ROOT, ROOT, conf, ROOT, conf)
-    return [dict(entry(part, '{SRC}/{ARCH}/pacman --config %s -U --noconfirm %s > /dev/null' % (conf, pk), [undo]),
-                 partial=True,
-                 fails='pacman did not put the base in: what it showed above says why')]
+    # the base put in by name by the release's own apk, from the release as
+    # its one repository, the index checked against the release's key, put in
+    # the root first; scripts with no chroot, as the installed apk's own
+    # config has it. The way back: busybox's applet links, which its install
+    # script made and apk's database never lists, then the installed apk
+    # takes out everything installed, the base and every package since, in
+    # one transaction, so none is left depending on another; then what apk
+    # and the base's install scripts leave, the key's step's undoing
+    _, _, key = release()
+    etc, lib, var = layout_value('SYSCONFDIR'), layout_value('LIBDIR'), layout_value('LOCALSTATEDIR')
+    E, L, V = ROOT + '/' + etc, ROOT + '/' + lib, ROOT + '/' + var
+    gone = lambda d: '[ ! -d %s ] || rmdir %s' % (d, d)
+    out = [entry(part, 'mkdir ' + d, [gone(d)]) for d in (E, E + '/apk', E + '/apk/keys')]
+    left = ['rm -f %s/dinit.d/boot.d/sud' % E, gone(E + '/dinit.d/boot.d'), gone(E + '/dinit.d'),
+            'rm -f %s/passwd' % E, 'rm -f %s/group' % E,
+            'rm -f %s/apk/world' % E, 'rm -f %s/apk/arch' % E, gone(E + '/apk/protected_paths.d'),
+            'rm -f %s/apk/keys/%s' % (E, key)]
+    for f in ('installed', 'lock', 'scripts.tar.gz', 'triggers'):
+        left.append('rm -f %s/apk/db/%s' % (L, f))
+    left += [gone(L + '/apk/db'), gone(L + '/apk/exec'), gone(L + '/apk'), gone(L), gone(ROOT + '/usr'),
+             'rm -f %s/log/apk.log' % V, gone(V + '/log'), gone(V + '/cache/apk'), gone(V + '/cache'), gone(V)]
+    out.append(entry(part, 'cp {SRC}/keys/%s %s/apk/keys/%s' % (key, E, key), left))
+    apk = '--root %s --force-no-chroot --repositories-file /dev/null' % ROOT
+    bb = ROOT + '/usr/bin/busybox'
+    links = '[ ! -x %s ] || for a in $(%s --list); do [ "$(readlink %s/usr/bin/$a)" != %s ] || rm %s/usr/bin/$a; done' % (
+        bb, bb, ROOT, bb, ROOT)
+    undo = '[ ! -x %s/usr/bin/apk ] || %s/usr/bin/apk %s --quiet del $(cat %s/apk/world)' % (ROOT, ROOT, apk, E)
+    out.append(dict(entry(part, '{SRC}/{ARCH}/apk %s --initdb --arch {ARCH} --keys-dir %s/apk/keys -X {SRC} --quiet add %s' % (
+                        apk, E, ' '.join(PKGS)), [links, undo]),
+                    partial=True,
+                    fails='apk did not put the base in: what it showed above says why'))
+    out.append(dict(entry(part, '%s/usr/bin/apk %s info -e %s' % (ROOT, apk, ' '.join(PKGS)), show=list(PKGS)),
+                    fails='the base is not all in apk\'s database: the one missing from what it showed'))
+    return out
 
 
 def table():

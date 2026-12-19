@@ -30,7 +30,7 @@
 #              makes taken away, the last made first; with --walk, Enter
 #              before each line; with --guide, the lines shown alone
 #   --keep     with --undo: every path that neither this installer nor
-#              pacman nor a package brought, the users' data, is first moved
+#              a package brought, the users' data, is first moved
 #              by rename into a mirror of the tree at PATH, without one the
 #              root's own path and .data, @ROOT@.data, with its owner, mode and label; the packages'
 #              config files changed by hand, etc/passwd, etc/group and the ssh
@@ -142,9 +142,10 @@ case $self in
 *[!A-Za-z0-9._/-]*) refuse "its path, $self, holds a character a line would have to quote: push the release to a plain folder, as /data/local/tmp/andrux-release" ;;
 esac
 # the release: this file's own folder, a folder a processor in it, each the
-# base's packages, pacman and its bootstrap.conf
+# base's packages, apk and its index, and keys, the key the index is
+# signed with
 SRC=${self%/*}
-[ -f "$SRC/aarch64/pacman" ] || [ -f "$SRC/armv7h/pacman" ] || [ -f "$SRC/x86_64/pacman" ] || refuse "no folder of packages beside it in $SRC: push the release whole, this file and its folders"
+[ -f "$SRC/aarch64/apk" ] || [ -f "$SRC/armv7/apk" ] || [ -f "$SRC/x86_64/apk" ] || refuse "no folder of packages beside it in $SRC: push the release whole, this file and its folders"
 
 # Who runs it: its number, its SELinux context, and whether it stands in
 # init's own view of the mounts, each read by the shell or one tool.
