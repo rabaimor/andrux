@@ -6,8 +6,10 @@
 //! This part: the system's folders, compiled in from its layout file, and
 //! Android's own paths; act.rs the acts, ids.rs the numbers read back.
 mod act;
+mod cgroup;
 mod ids;
 pub use act::*;
+pub use cgroup::*;
 pub use ids::*;
 
 // The system's folders, from its layout file, compiled in by build.sh as

@@ -10,7 +10,9 @@
 //! in init's view, given its owner, mode and label from the table, with
 //! run/user/<uid> for each user of etc/passwd; tmp stays on storage unless
 //! etc/fstab names it a tmpfs; dinit's OOM score is Linux's default, 0,
-//! never its caller's. When it mounted run itself, a new boot, it
+//! never its caller's; dinit starts at the root of the cgroups, out of any
+//! process group Android gave its caller (os/cgroup.rs). When it mounted
+//! run itself, a new boot, it
 //! runs tmpfiles' rules once. /dev/shm becomes a RAM folder when it is not
 //! there; etc/machine-id is written once. It writes Android's environment
 //! for sshd's logins into run/sshd/android-environ.conf. Then it starts
@@ -172,6 +174,14 @@ pub fn main(me: String, args: Vec<String>) -> i32 {
     ram::dev_shm();
     ram::machine_id();
 
+    // Out of the caller's process group, which Android kills whole when it
+    // ends that app or service: dinit starts at the cgroup's root.
+    for r in os::leave_process_group() {
+        match r {
+            Ok(m) => say(&format!("[*] out of Android's process group, {m}")),
+            Err(e) => say(&format!("[!] still in Android's process group, {e}: dinit ends when Android ends this caller")),
+        }
+    }
     // One umask for dinit and its services, Linux's own.
     crate::sys::set_umask(0o022);
     // One OOM score for dinit and every service, Linux's default, never the
