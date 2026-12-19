@@ -1,0 +1,106 @@
+# install-restore.sh.in: install.sh.in's part of --restore and the end: a
+# --keep's data moved back, the closing checks and the last line. lines.py
+# puts it in at its line #@part, this head left out.
+
+restore() {
+	[ -d "$KEEP/tree" ] && [ ! -L "$KEEP" ] || refuse "no $KEEP/tree, a --keep's, to move back"
+	[ -d "$R" ] && [ -x "$R/usr/bin/enter" ] || { say "[-] no installed andrux at $R to move the users' data back into: nothing was moved back"; exit 1; }
+	# a folder at a time, from the mirror's top: a path the tree lacks is
+	# moved back whole; into a folder both hold, the walk goes on; anything
+	# else stays, said. So a moved folder's thousands of files are never read.
+	sk=
+	nb=0
+	dirs=$KEEP/tree$NL
+	while [ -n "$dirs" ]; do
+		d=${dirs%%"$NL"*}
+		dirs=${dirs#*"$NL"}
+		for q in "$d"/* "$d"/.[!.]* "$d"/..?*; do
+			[ -e "$q" ] || [ -L "$q" ] || continue
+			t=$R/${q#"$KEEP"/tree/}
+			if [ -e "$t" ] || [ -L "$t" ]; then
+				if [ -d "$q" ] && [ ! -L "$q" ] && [ -d "$t" ] && [ ! -L "$t" ]; then dirs=$dirs$q$NL; else sk=$sk$q$NL; fi
+				continue
+			fi
+			if [ ! -d "${t%/*}" ]; then sk=$sk$q$NL; continue; fi
+			say "[*] mv -n -T $q $t"
+			[ "$mode" != guide ] || continue
+			rmove "$q" "$t" || { say "[-] it was not moved back by rename: nothing more runs; the rest waits in $KEEP/tree"; exit 1; }
+			nb=$((nb + 1))
+		done
+	done
+	if [ "$mode" = guide ]; then say "[*] guide: nothing was moved back"; exit 0; fi
+	I=$KEEP/identity
+	for q in "$I"/ssh_host_*; do
+		[ -e "$q" ] || continue
+		undoline "cp -p $q $R/etc/ssh/${q##*/}" || exit 1
+		undoline "rm $q" || exit 1
+	done
+	undoline "for k in $R/etc/ssh/ssh_host_*_key.pub; do read -r ty key rest < \$k && echo \"127.0.0.1 \$ty \$key\"; done > $R/etc/ssh/ssh_known_hosts" || exit 1
+	for f in passwd group; do
+		[ -f "$I/$f" ] || continue
+		add=
+		while IFS= read -r ln || [ -n "$ln" ]; do
+			nm=${ln%%:*}
+			[ -n "$nm" ] || continue
+			grep -q "^$nm:" "$R/etc/$f" || add=$add$ln$NL
+		done < "$I/$f"
+		if [ -n "$add" ]; then
+			say "[*] the users' lines of etc/$f put back:"
+			showout "$add" '      '
+			{ cat "$R/etc/$f" && putn "$add"; } > "$R/etc/$f.new" || exit 1
+			undoline "chmod $(stat -c %a $R/etc/$f) $R/etc/$f.new" || exit 1
+			undoline "chown $(stat -c %u:%g $R/etc/$f) $R/etc/$f.new" || exit 1
+			undoline "chcon $(stat -c %C $R/etc/$f) $R/etc/$f.new" || exit 1
+			undoline "mv -T $R/etc/$f.new $R/etc/$f" || exit 1
+		fi
+		undoline "rm $I/$f" || exit 1
+	done
+	if [ -f "$I/packages" ]; then
+		read -r pk < "$I/packages"
+		say "[!] installed by name before the --keep, beyond the base; from pacman's cache and lists, kept, as root:"
+		say "      $R/usr/bin/pacman -S --needed $pk"
+		undoline "rm $I/packages" || exit 1
+	fi
+	runit "/system/bin/find $KEEP -depth -type d"
+	dl=$RO
+	while [ -n "$dl" ]; do
+		q=${dl%%"$NL"*}
+		case $dl in *"$NL"*) dl=${dl#*"$NL"} ;; *) dl= ;; esac
+		/system/bin/rmdir "$q" 2>/dev/null
+	done
+	say "[*] $nb paths moved back"
+	if [ -e "$KEEP" ]; then
+		say "[!] $KEEP is still there: the new install already holds each of these at its place in $R, or has no folder for it, so each was left here:"
+		showout "$sk" '      '
+		say "    look at each, then move or delete it; a --keep to the same place refuses while $KEEP is there"
+		exit 1
+	fi
+	say "[+] restored: the users' data back in place, $KEEP gone"
+	exit 0
+}
+
+finish() {
+	say ""
+	say "[+] andrux is on this phone, at @ROOT@: every step that ran showed what it must${over:+; passed over, as not this phone's, steps$over}."
+	say "[*] Come in from any root shell, as its default user, bin:"
+	say "      @ROOT@/usr/bin/enter"
+	say "    or as root:"
+	say "      @ROOT@/usr/bin/enter root"
+	say "[*] OpenSSH is in, its sshd not started: services start under dinit, pacman -S dinit, then initrc and dinitctl enable sshd."
+	if [ "$renew" = restore ]; then say ""; say "[*] now the users' data moved back from $KEEP"; restore; fi
+	say "[*] The way back, whenever you want it: sh $self --undo"
+	say "    or these lines as root, in this order:"
+	showlines "$done_u"
+	exit 0
+}
+end() {
+	[ "$renew" != keep ] || keepout
+	[ "$restoreonly" = 0 ] || restore
+	[ "$undo" = 0 ] || undoall
+	if [ "$mode" = guide ]; then
+		say ""
+		say "[*] guide: $n steps shown, nothing run"
+		exit 0
+	fi
+	finish
+}

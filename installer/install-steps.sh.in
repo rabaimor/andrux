@@ -1,0 +1,248 @@
+# install-steps.sh.in: install.sh.in's part of the steps: each list call,
+# k, p and e, with what it fills, shows, asks and runs, and the way back
+# a failed step takes. lines.py puts it in at its line #@part, this head
+# left out.
+
+broken() { put "[-] andrux-install: its own list is broken at step $((n + 1)), at '$1'; nothing more runs" >&2; exit 2; }
+
+# RP: the text $1 with each $2 in it put as $3
+repl() {
+	RP=
+	rs=$1
+	while :; do
+		case $rs in
+		*"$2"*) RP=$RP${rs%%"$2"*}$3; rs=${rs#*"$2"} ;;
+		*) RP=$RP$rs; return 0 ;;
+		esac
+	done
+}
+# F: the text $1 with {SRC} and each capture's word put in
+fill() {
+	repl "$1" '{SRC}' "$SRC"
+	F=$RP
+	for cn in $caps; do
+		eval "cv=\${c_$cn}"
+		repl "$F" "{$cn}" "$cv"
+		F=$RP
+	done
+}
+# each line of $1 shown, indented by $2, four spaces without
+showout() {
+	so=$1
+	ind=${2:-    }
+	while [ -n "$so" ]; do
+		sl=${so%%"$NL"*}
+		case $so in *"$NL"*) so=${so#*"$NL"} ;; *) so= ;; esac
+		put "$ind$sl"
+	done
+}
+# the lines of a way back, each step's ended by a line -, shown without those
+showlines() {
+	so=$1
+	while [ -n "$so" ]; do
+		sl=${so%%"$NL"*}
+		case $so in *"$NL"*) so=${so#*"$NL"} ;; *) so= ;; esac
+		[ "$sl" = - ] || put "      $sl"
+	done
+}
+# the answer in ans; at the input's end eof is 1 and ans empty. An input
+# that is no terminal echoes nothing, so the answer is shown as typed.
+ask() {
+	putn "$1"
+	ans=
+	if IFS= read -r ans || [ -n "$ans" ]; then
+		[ -t 0 ] || put "$ans"
+	else
+		eof=1
+		put ""
+	fi
+}
+# a command as a step runs it: its own Android sh, no input; RO what it
+# printed, error output with it, RC its end
+runit() {
+	RO=$(/system/bin/sh -c "$1" < /dev/null 2>&1; echo ".$?")
+	RC=${RO##*.}
+	RO=${RO%.*}
+}
+
+# k: the way back's read, a command and what it must show; one in a list
+k() {
+	[ -z "$back_cmd" ] || broken "a second read of the way back"
+	fill "$1"
+	back_cmd=$F
+	shift
+	while [ $# -gt 0 ]; do
+		[ "$1" = s ] && [ $# -ge 2 ] || broken "$1"
+		fill "$2"
+		back_want=$back_want$F$NL
+		shift 2
+	done
+}
+backread() {
+	[ -n "$back_cmd" ] || return 0
+	say "[*] the way back's read: $back_cmd"
+	runit "$back_cmd"
+	showout "$RO"
+	[ "$RC" = 0 ] && [ "$RO" = "$back_want" ] && return 0
+	say "[-] it must show this, and ended with $RC:"
+	showout "$back_want"
+	return 1
+}
+
+# p: a part of the list
+p() { [ "$undo" = 1 ] || { say ""; say "== $1"; }; }
+
+# e: a step. Its command, then u an undo, s a line it must show, c the word
+# that keeps what it shows, f what it means when it shows anything else, x
+# that its undo runs on the way back even when it fails, w a word and a text:
+# the step runs only while that word holds that text, else is passed over.
+e() {
+	ed=$1
+	shift
+	eu=
+	es=
+	ec=
+	ef=
+	ex=0
+	ew=
+	et=
+	while [ $# -gt 0 ]; do
+		case $1 in
+		u|s|c|f)
+			[ $# -ge 2 ] || broken "$1"
+			case $1 in u) eu=$eu$2$NL ;; s) es=$es$2$NL ;; c) ec=$2 ;; f) ef=$2 ;; esac
+			shift 2 ;;
+		w) [ $# -ge 3 ] || broken w; ew=$2; et=$3; shift 3 ;;
+		x) ex=1; shift ;;
+		*) broken "$1" ;;
+		esac
+	done
+	n=$((n + 1))
+	if [ "$undo" = 1 ]; then
+		if [ -n "$eu" ]; then fill "$eu"; all_u=$F-$NL$all_u; fi
+		return 0
+	fi
+	fill "$ed"
+	cmd=$F
+	if [ -n "$ew" ] && [ "$mode" != guide ]; then
+		eval "wv=\${c_$ew-}"
+		if [ "$wv" != "$et" ]; then
+			say "[*] step $n of $TOTAL, passed over, since {$ew} is '$wv', not '$et': $cmd"
+			over="$over $n"
+			return 0
+		fi
+	fi
+	say "[*] step $n of $TOTAL: $cmd"
+	if [ "$mode" = guide ]; then
+		[ -z "$ew" ] || say "    it runs only when {$ew} is '$et'"
+		fill "$es"
+		[ -z "$F" ] || { say "    it must show:"; showout "$F" '      '; }
+		if [ -n "$ec" ]; then
+			say "    what it shows is kept as {$ec}"
+			eval "c_$ec=\"<\$ec>\""
+			caps="$caps $ec"
+		fi
+		[ -z "$eu" ] || { fill "$eu"; say "    its undo:"; showout "$F" '      '; }
+		if [ -t 0 ] && [ "$eof" = 0 ]; then ask "    Enter shows the next: "; fi
+		return 0
+	fi
+	if [ "$mode" = walk ]; then
+		ask "    Enter runs it, b takes back the steps done, q stops here: "
+		[ "$eof" = 0 ] || stop "the input ended before step $n ran"
+		case $ans in
+		'') ;;
+		b|B) say "[*] the way back, before step $n ran"; wayback ;;
+		*) stop "stopped before step $n ran, on your word" ;;
+		esac
+	fi
+	runit "$cmd"
+	showout "$RO"
+	good=0
+	if [ -n "$ec" ]; then
+		got=${RO%"$NL"}
+		[ "$RC" = 0 ] && [ -n "$got" ] && good=1
+		eval "c_$ec=\$got"
+		caps="$caps $ec"
+	else
+		fill "$es"
+		[ "$RC" = 0 ] && [ "$RO" = "$F" ] && good=1
+	fi
+	if [ "$good" = 1 ]; then
+		if [ -n "$eu" ]; then fill "$eu"; done_u=$F-$NL$done_u; fi
+		return 0
+	fi
+	if [ -n "$ec" ]; then
+		if [ -n "$got" ]; then
+			say "[-] step $n ended with $RC; it must end with 0"
+		else
+			say "[-] step $n ended with $RC and showed nothing; it must end with 0 and show something"
+		fi
+	else
+		say "[-] step $n ended with $RC; it must end with 0 and show $( [ -n "$F" ] && echo this: || echo nothing)"
+		showout "$F" '      '
+	fi
+	if [ "$ex" = 1 ] && [ -n "$eu" ]; then fill "$eu"; done_u=$F-$NL$done_u; fi
+	stop "${ef:-step $n showed something else than it must}"
+}
+
+# stop WHY: nothing more runs; the way back of the steps done offered
+stop() {
+	say "[-] $1"
+	if [ -z "$done_u" ]; then
+		say "[*] nothing was written: the phone is as it was before step 1"
+		exit 1
+	fi
+	say "[!] Nothing more runs. The way back takes back each step done, the last first:"
+	showlines "$done_u"
+	[ "$eof" = 0 ] || later
+	ask "    Take them back now? y runs them, anything else leaves the phone as it is: "
+	case $ans in y|Y|yes) wayback ;; esac
+	later
+}
+later() {
+	say "[*] left as it is: sh $self --undo takes back what this run left, whenever you want, or the lines above as root, in their order"
+	exit 1
+}
+# one line of a way back, shown and run: it must end with 0 and show nothing
+undoline() {
+	say "[*] $1"
+	if [ "$mode" = guide ]; then return 0; fi
+	if [ "$mode" = walk ]; then
+		ask "    Enter runs it, q stops the way back here: "
+		if [ "$eof" = 1 ] || [ -n "$ans" ]; then
+			say "[-] the way back stopped before this line: sh $self --undo takes back what is left"
+			return 1
+		fi
+	fi
+	runit "$1"
+	showout "$RO"
+	[ "$RC" = 0 ] && [ -z "$RO" ] && return 0
+	say "[-] it ended with $RC${RO:+ and showed what is above}: the way back stops here"
+	return 1
+}
+wayback() {
+	backread || { say "[-] its way back is not this list's while its read shows anything else: nothing was taken back"; exit 1; }
+	wl=$done_u
+	while [ -n "$wl" ]; do
+		ln=${wl%%"$NL"*}
+		wl=${wl#*"$NL"}
+		[ "$ln" != - ] || continue
+		undoline "$ln" || exit 1
+	done
+	say "[+] taken back: the phone is as it was before step 1"
+	exit 1
+}
+
+# --undo: whether the undo line $1 has something to take away now
+guard() {
+	set -f
+	set -- $1
+	set +f
+	case $1 in
+	rmdir) [ -d "$2" ] && [ ! -L "$2" ] ;;
+	rm) if [ "$2" = -f ]; then [ -e "$3" ] || [ -L "$3" ]; else [ -e "$2" ] || [ -L "$2" ]; fi ;;
+	mv) [ -d "$4" ] && [ ! -L "$4" ] && [ ! -e "$5" ] && [ ! -L "$5" ] ;;
+	'[') if [ "$3" = -x ]; then [ -x "$4" ]; else [ -d "$4" ] && [ ! -L "$4" ]; fi ;;
+	*) return 1 ;;
+	esac
+}

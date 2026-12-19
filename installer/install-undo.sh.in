@@ -1,0 +1,258 @@
+# install-undo.sh.in: install.sh.in's part of --undo and --keep: the known
+# paths, what else is there, the users' data set aside, each undo line run
+# the last made first. lines.py puts it in at its line #@part, this head
+# left out.
+
+# --undo: every path this installer makes, read from its undo lines; then
+# what is there, which must be none but those; then each line that has
+# something to take away, the last made first
+knownset() {
+	known=' '
+	ul=$all_u
+	set -f
+	while [ -n "$ul" ]; do
+		ln=${ul%%"$NL"*}
+		ul=${ul#*"$NL"}
+		[ "$ln" != - ] || continue
+		set -- $ln
+		case $1 in
+		rmdir) known="$known$2 " ;;
+		rm) if [ "$2" = -f ]; then known="$known$3 "; else known="$known$2 "; fi ;;
+		mv) known="$known$4 $5 " ;;
+		'[')
+			known="$known$4 "
+			# the packages' way back: every path pacman's database holds,
+			# under the root alone, its folders without their last /
+			if [ "${6-}" = '||' ]; then
+				case ${7-} in
+				*/usr/bin/pacman)
+					pr=${7%/usr/bin/pacman}
+					if [ -x "$7" ] && [ -f "$9" ]; then
+						runit "$7 --config $9 -Qlq"
+						[ "$RC" = 0 ] || { showout "$RO"; set +f; say "[-] pacman could not list what the base's packages hold: nothing was taken back"; exit 1; }
+						# one awk pass: a list of thousands, cut a line at a
+						# time in sh, takes minutes
+						known="$known$(put "$RO" | /system/bin/awk -v pr="$pr/" '{ sub(/\/$/, ""); if (index($0 "/", pr) == 1 && $0 "/" != pr) printf "%s ", $0 }')"
+						# and the database's own entry of each package, which
+						# pacman takes away with it
+						runit "$7 --config $9 -Q"
+						[ "$RC" = 0 ] || { showout "$RO"; set +f; say "[-] pacman could not list the base's packages: nothing was taken back"; exit 1; }
+						pl=$RO
+						while [ -n "$pl" ]; do
+							q=${pl%%"$NL"*}
+							case $pl in *"$NL"*) pl=${pl#*"$NL"} ;; *) pl= ;; esac
+							[ -n "$q" ] || continue
+							d=$pr/var/lib/pacman/local/${q% *}-${q#* }
+							known="$known$d $d/desc $d/files $d/mtree $d/install "
+						done
+					fi ;;
+				esac
+			fi ;;
+		*) set +f; broken "$ln" ;;
+		esac
+	done
+	set +f
+}
+# CF: each config file of a package's that was changed by hand, as pacman
+# marks it, a line each; empty without pacman
+cflist() {
+	CF=
+	[ -x "$R/usr/bin/pacman" ] || return 0
+	runit "$R/usr/bin/pacman -Qii"
+	[ "$RC" = 0 ] || { showout "$RO"; say "[-] pacman could not list the packages' config files: nothing was taken"; exit 1; }
+	CF=$(put "$RO" | /system/bin/awk -v r="$R/" '/ \[modified\]$/ { q = $(NF - 1); if (index(q, r) == 1) print q }')
+	[ -z "$CF" ] || CF=$CF$NL
+}
+# SETS: what the known paths and a find's paths make, by one pass of
+# Android's own awk, since a search through the list for each path, in sh,
+# takes minutes once packages are installed. Its input is every known path, a
+# line each, a line of a tab and --, then $2's lines. $1: tops, the known
+# paths whose folder is not known; unknown, the count of $2's paths and of
+# those not known, then the first 12 of them; keep, $2's paths not known
+# whose folder is known or is the tree.
+sets() {
+	SETS=$( { set -f; for q in $known; do put "$q"; done; set +f; put "	--"; putn "${2-}"; } | /system/bin/awk -v m="$1" -v r="$R" '
+		$0 == "\t--" { part = 1; next }
+		part != 1 { if (!($0 in k)) ks[++nk] = $0; k[$0] = 1; next }
+		{ f[++nf] = $0 }
+		END {
+			if (m == "tops") {
+				for (i = 1; i <= nk; i++) { p = ks[i]; sub(/\/[^\/]*$/, "", p); if (!(p in k)) print ks[i] }
+			} else if (m == "unknown") {
+				n = 0; u = ""
+				for (i = 1; i <= nf; i++) if (!(f[i] in k)) { n++; if (n <= 12) u = u f[i] "\n" }
+				print nf " " n; printf "%s", u
+			} else if (m == "keep") {
+				for (i = 1; i <= nf; i++) { q = f[i]; if (q in k) continue; p = q; sub(/\/[^\/]*$/, "", p); if ((p in k) || p == r) print q }
+			}
+		}')
+}
+undoall() {
+	knownset
+	if [ -z "$renew" ]; then
+		cflist
+		if [ -n "$CF" ]; then
+			say "[-] config files of the packages were changed by hand, so the tree is in use; --undo --keep keeps them, or put each package's own back first:"
+			showout "$CF" '      '
+			say "[*] nothing was taken back"
+			exit 1
+		fi
+	fi
+	sets tops
+	tops=$SETS
+	have=
+	for q in $tops; do
+		[ ! -L "$q" ] || { say "[-] $q is a link, which this installer never makes: nothing was taken back"; exit 1; }
+		[ ! -e "$q" ] || have="$have $q"
+	done
+	if [ -z "$have" ]; then
+		say "[+] nothing this installer makes is on this phone: nothing to take back"
+		exit 0
+	fi
+	say "[*] what is there, read whole:"
+	say "    /system/bin/find$have -xdev"
+	runit "/system/bin/find$have -xdev"
+	[ "$RC" = 0 ] || { showout "$RO"; say "[-] find ended with $RC: nothing was taken back"; exit 1; }
+	sets unknown "$RO"
+	set -- ${SETS%%"$NL"*}
+	np=$1
+	nu=$2
+	unk=
+	case $SETS in *"$NL"*) unk=${SETS#*"$NL"}$NL ;; esac
+	if [ "$nu" != 0 ]; then
+		say "[-] $nu of the $np paths there are none this installer makes, so the tree is in use, or not its own:"
+		showout "$unk" '      '
+		say "[*] nothing was taken back"
+		exit 1
+	fi
+	say "[*] $np paths there, each one this installer makes"
+	ramout
+	backread || { say "[-] its way back is not this list's while its read shows anything else: nothing was taken back"; exit 1; }
+	if [ "$mode" = run ] && [ -z "$renew" ]; then
+		ask "    Take them away now, the last made first? y runs it, anything else leaves the phone as it is: "
+		case $ans in y|Y|yes) ;; *) say "[*] left as it is"; exit 1 ;; esac
+	fi
+	ul=$all_u
+	while [ -n "$ul" ]; do
+		ln=${ul%%"$NL"*}
+		ul=${ul#*"$NL"}
+		[ "$ln" != - ] || continue
+		guard "$ln" || continue
+		undoline "$ln" || exit 1
+	done
+	if [ "$mode" = guide ]; then
+		say "[*] guide: nothing was run"
+		exit 0
+	fi
+	for q in $tops; do
+		if [ -e "$q" ] || [ -L "$q" ]; then say "[-] $q is still there"; exit 1; fi
+	done
+	say "[+] nothing this installer makes is left on this phone"
+	exit 0
+}
+
+# --undo --keep and --restore: the users' data, what no install brought,
+# moved aside by rename into a mirror of the tree, and moved back.
+# whether anything runs from the tree, by a program, a folder or a root in it
+busy() {
+	bz=
+	for pd in /proc/[0-9]*; do
+		for lk in exe cwd root; do
+			lt=$(/system/bin/readlink "$pd/$lk" 2>/dev/null) || continue
+			case $lt in "$R"|"$R"/*) bz="$bz ${pd#/proc/}"; break ;; esac
+		done
+	done
+	[ -n "$bz" ]
+}
+# run, and tmp when etc/fstab puts it in RAM, the RAM folders initrc mounts
+# at boot, unmounted before the tree is read for its way back, once nothing
+# runs from it: what they hold goes, as at a restart. With --guide, the lines shown alone.
+ramout() {
+	rm_m=
+	for rm_p in "$R/run" "$R/tmp"; do
+		while read -r rm_a rm_b rm_c rm_d rm_q rm_rest; do
+			[ "$rm_q" != "$rm_p" ] || { rm_m="$rm_m $rm_p"; break; }
+		done < /proc/self/mountinfo
+	done
+	[ -n "$rm_m" ] || return 0
+	busy && { say "[-] programs run from $R, pids$bz: end them first, as dinitctl shutdown and every session of the door; nothing was taken"; exit 1; }
+	for rm_p in $rm_m; do
+		say "[*] $rm_p is a RAM folder initrc mounted at boot: unmounted first, what it holds gone, as at a restart"
+		say "    /system/bin/umount $rm_p"
+		[ "$mode" != guide ] || continue
+		/system/bin/umount "$rm_p" || { say "[-] $rm_p could not be unmounted: nothing was taken"; exit 1; }
+	done
+}
+# a move by rename alone: mv, then the same inode at the target and nothing
+# at the source, else it stops
+rmove() {
+	mi=$(/system/bin/stat -c %i "$1") || return 1
+	/system/bin/mv -n -T "$1" "$2" || return 1
+	[ ! -e "$1" ] && [ ! -L "$1" ] && [ "$(/system/bin/stat -c %i "$2" 2>/dev/null)" = "$mi" ]
+}
+keepout() {
+	knownset
+	busy && { say "[-] programs run from $R, pids$bz: end them first, as dinitctl shutdown and every session of the door; nothing was moved"; exit 1; }
+	ramout
+	backread || { say "[-] nothing was moved"; exit 1; }
+	runit "/system/bin/find $R -xdev"
+	[ "$RC" = 0 ] || { showout "$RO"; say "[-] find ended with $RC: nothing was moved"; exit 1; }
+	sets keep "$RO"
+	tops=
+	nt=0
+	[ -z "$SETS" ] || { tops=$SETS$NL; nt=$(put "$SETS" | /system/bin/wc -l); nt=${nt##* }; }
+	pk=
+	cf=
+	if [ -x "$R/usr/bin/pacman" ]; then
+		runit "$R/usr/bin/pacman -Qqe"
+		[ "$RC" = 0 ] || { showout "$RO"; say "[-] pacman could not list the packages installed by name: nothing was moved"; exit 1; }
+		for q in $RO; do case " $BASE " in *" $q "*) ;; *) pk="$pk $q" ;; esac; done
+		# a package's config file the user changed, as pacman marks it: a
+		# copy kept, since the clean install brings the file again
+		cflist
+		cf=$CF
+	fi
+	say "[*] $nt paths of the users' data, none of them brought by this installer, pacman or a package; each moved by rename, its owner, mode and label with it:"
+	showout "$tops" '      '
+	say "[*] carried over as copies: etc/passwd, etc/group and the ssh host keys"
+	if [ -n "$cf" ]; then
+		say "[!] packages' config files changed by hand, kept as copies in $KEEP, since the clean install brings each again; compare them afterwards:"
+		showout "$cf" '      '
+	fi
+	[ -z "$pk" ] || say "[!] installed by name beyond the base, not put back by the clean install:$pk; pacman's cache and lists stay with the users' data, and the line that installs them again is shown at the end"
+	if [ "$mode" = guide ]; then say "[*] guide: nothing was moved"; exit 0; fi
+	[ ! -e "$KEEP" ] && [ ! -L "$KEEP" ] || { say "[-] $KEEP is there already: restore or remove what is in it first, or name another place; nothing was moved"; exit 1; }
+	ask "    Move them aside into $KEEP and take the rest away? y runs it, anything else leaves the phone as it is: "
+	case $ans in y|Y|yes) ;; *) say "[*] left as it is"; exit 1 ;; esac
+	# made in /data/local/tmp and renamed into place, so it keeps that
+	# folder's encryption policy, as the root does, and every move into it
+	# is a rename
+	kn=/data/local/tmp/${KEEP##*/}.new
+	undoline "mkdir $kn" || exit 1
+	undoline "chmod 700 $kn" || exit 1
+	undoline "mv -n -T $kn $KEEP" || exit 1
+	undoline "mkdir $KEEP/tree $KEEP/identity" || exit 1
+	for q in /etc/passwd /etc/group; do undoline "cp -p $R$q $KEEP/identity/" || exit 1; done
+	for q in "$R"/etc/ssh/ssh_host_*; do [ -e "$q" ] || continue; undoline "cp -p $q $KEEP/identity/" || exit 1; done
+	[ -z "$pk" ] || { put "${pk# }" > "$KEEP/identity/packages" || exit 1; }
+	ml=$tops
+	while [ -n "$ml" ]; do
+		q=${ml%%"$NL"*}
+		ml=${ml#*"$NL"}
+		rel=${q#"$R"/}
+		case $rel in */*) [ -d "$KEEP/tree/${rel%/*}" ] || undoline "mkdir -p $KEEP/tree/${rel%/*}" || exit 1 ;; esac
+		say "[*] mv -n -T $q $KEEP/tree/$rel"
+		rmove "$q" "$KEEP/tree/$rel" || { say "[-] it was not moved by rename: nothing more runs; what moved waits in $KEEP/tree, and sh $self --restore $KEEP moves it back"; exit 1; }
+	done
+	ml=$cf
+	while [ -n "$ml" ]; do
+		q=${ml%%"$NL"*}
+		ml=${ml#*"$NL"}
+		rel=${q#"$R"/}
+		[ -d "$KEEP/tree/${rel%/*}" ] || undoline "mkdir -p $KEEP/tree/${rel%/*}" || exit 1
+		undoline "cp -p $q $KEEP/tree/$rel" || exit 1
+	done
+	say "[+] the users' data is aside in $KEEP, restored by: sh $self --restore $KEEP"
+	say "[*] now the rest of the tree taken away"
+	undoall
+}
