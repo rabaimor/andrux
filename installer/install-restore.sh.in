@@ -68,17 +68,23 @@ restore() {
 	exit 0
 }
 
+# finish: the way back's lines first, so that what to type next is the last thing on the screen
 finish() {
 	say ""
+	if [ "$renew" != restore ]; then
+		say "[*] The way back, whenever you want it: sh $self --undo"
+		say "    or these lines as root, in this order:"
+		showlines "$done_u"
+		say ""
+	fi
 	say "[+] andrux is on this phone, at @ROOT@: every step that ran showed what it must${over:+; passed over, steps$over}."
+	say "[*] Start it, as root, now and after each restart of the phone; su and every service wait for it:"
+	say "      @ROOT@/usr/bin/initrc"
 	say "[*] Come in from any root shell, as root:"
 	say "      @ROOT@/usr/bin/enter root"
 	case ${c_USER-no} in no) ;; *) say "    or as the user taken:"; say "      @ROOT@/usr/bin/enter $c_USER" ;; esac
-	say "[*] Services start under dinit once initrc has started it: dinitctl enable <service>."
+	say "[*] Inside, a package's service is started, now and at each start: dinitctl enable <service>"
 	if [ "$renew" = restore ]; then say ""; say "[*] now the users' data moved back from $KEEP"; restore; fi
-	say "[*] The way back, whenever you want it: sh $self --undo"
-	say "    or these lines as root, in this order:"
-	showlines "$done_u"
 	exit 0
 }
 end() {

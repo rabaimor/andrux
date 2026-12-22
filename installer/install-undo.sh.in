@@ -123,7 +123,8 @@ undoall() {
 	if [ "$nu" != 0 ]; then
 		say "[-] $nu of the $np paths there are none this installer makes, so the tree is in use, or not its own:"
 		showout "$unk" '      '
-		say "[*] nothing was taken back"
+		say "[*] nothing was taken back. With --keep they are set aside first, in $KEEP, and the rest goes:"
+		say "    sh $self --undo --keep"
 		exit 1
 	fi
 	say "[*] $np paths there, each one this installer makes"
@@ -178,7 +179,7 @@ ramout() {
 		done < /proc/self/mountinfo
 	done
 	[ -n "$rm_m" ] || return 0
-	busy && { say "[-] programs run from $R, pids$bz: end them first, as dinitctl shutdown and every session of the door; nothing was taken"; exit 1; }
+	busy && { say "[-] programs run from $R, pids$bz: end them first, as by $R/usr/bin/dinitctl shutdown, and leave every session of the door; nothing was taken"; exit 1; }
 	for rm_p in $rm_m; do
 		say "[*] $rm_p is a RAM folder initrc mounted at boot: unmounted first, what it holds gone, as at a restart"
 		say "    /system/bin/umount $rm_p"
@@ -194,7 +195,7 @@ rmove() {
 	[ ! -e "$1" ] && [ ! -L "$1" ] && [ "$(/system/bin/stat -c %i "$2" 2>/dev/null)" = "$mi" ]
 }
 keepout() {
-	busy && { say "[-] programs run from $R, pids$bz: end them first, as dinitctl shutdown and every session of the door; nothing was moved"; exit 1; }
+	busy && { say "[-] programs run from $R, pids$bz: end them first, as by $R/usr/bin/dinitctl shutdown, and leave every session of the door; nothing was moved"; exit 1; }
 	ramout
 	knownset
 	# the system's own id, which initrc wrote once, stays this system's: moved
