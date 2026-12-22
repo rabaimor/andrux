@@ -1,5 +1,5 @@
 # enter-rig-boot.sh: enter-rig.sh's cases of the boot entry, initrc: 18,
-# 44, 19, 20, 21, 43, 27 and 72; sourced by it after the door's cases.
+# 44, 19, 20, 21, 43, 27, 72 and 74; sourced by it after the door's cases.
 
 # 18. The boot entry, initrc: dinit started from a caller that gives it
 # nothing, a payload's environment, another view, a umask of its own; dinit
@@ -31,6 +31,7 @@ if run_case 18; then
 	: > "$RIG/sys/fs/cgroup/cgroup.procs"
 	echo '0::/system/uid_0/pid_812' > "$RIG/proc/self/cgroup"
 	printf '# the name\n\nphone-1\n' > "$R/etc/hostname"
+	echo sys.boot_completed=1 >> "$RIG/props"
 	echo '24 21 0:7 / /sys/fs/cgroup rw shared:9 - cgroup2 none rw,nsdelegate' >> "$RIG/views/init.mountinfo"
 	PROG=initrc
 	CALLER_UMASK=027 door app 0
@@ -62,6 +63,7 @@ if run_case 18; then
 	want "0444" [ "$(/usr/bin/stat -c %a "$R/etc/machine-id")" = 444 ]
 	want "the hostname, etc/hostname's first line that is no comment" [ "$(/usr/bin/cat "$RIG/proc/sys/kernel/hostname")" = phone-1 ]
 	want "said" has "$RIG/out" "the machine's name, by $R/etc/hostname: phone-1"
+	want "Android up: nothing waits for its init" hasnt "$RIG/out" "will still name it"
 	want "tmpfiles before dinit" [ "$(/usr/bin/grep -n '^tmpfiles \|^setsid ' "$RIG/log" | /usr/bin/head -n 1 | /usr/bin/cut -d' ' -f1)" = "$(/usr/bin/grep -n '^tmpfiles ' "$RIG/log" | /usr/bin/cut -d' ' -f1)" ]
 	want "its first service boot" [ "$(/usr/bin/tr '\n' ' ' < "$RIG/dinit.args")" = "-s -o -q -l $R/var/log/dinit.log -t boot " ]
 	want "said" has "$RIG/out" "dinit runs; its services"
@@ -271,4 +273,27 @@ if run_case 72; then
 	want "a look that fails: dinit starts all the same, exit $rc" [ "$rc" = 0 ]
 	want "said" has "$RIG/out" "could not be looked at, and stay as they are: setfiles: the stand-in's look fails"
 	want "none set" [ "$(lines "$RIG/log" "$walk")" = 0 ]
+fi
+
+# 74. A new boot before Android's own, as by an early hook: init names the
+# phone localhost once initrc is done, and a process sets the name again,
+# once; a name typed meanwhile stays; with Android's boot the process ends.
+if run_case 74; then
+	dinitstand
+	PROG=initrc
+	k=$RIG/proc/sys/kernel/hostname
+	echo phone-1 > "$R/etc/hostname"
+	door init 0
+	want "exit 0, got $rc" [ "$rc" = 0 ]
+	want "said" has "$RIG/out" "sets phone-1 again and ends"
+	echo localhost > "$k"; /usr/bin/sleep 0.4
+	want "set again after init's word" [ "$(/usr/bin/cat "$k")" = phone-1 ]
+	echo localhost > "$k"; /usr/bin/sleep 0.4
+	want "once" [ "$(/usr/bin/cat "$k")" = localhost ]
+	/usr/bin/rm -f "$RIG/dinit-up"; door init 0
+	echo typed > "$k"; /usr/bin/sleep 0.4
+	want "a name typed meanwhile stays" [ "$(/usr/bin/cat "$k")" = typed ]
+	echo sys.boot_completed=1 >> "$RIG/props"; /usr/bin/sleep 0.4
+	echo localhost > "$k"; /usr/bin/sleep 0.4
+	want "nothing waits once Android is up" [ "$(/usr/bin/cat "$k")" = localhost ]
 fi

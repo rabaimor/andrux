@@ -271,3 +271,21 @@ if run_case 60; then
 	want "only that said" exact "$RIG/out" "[+] the kernel's network as Linux has it: Android's firewall lists off"
 	afend
 fi
+
+# 73. With no word: what Android does now, not only what the record holds:
+# running, stopped by another's hand, not started yet.
+if run_case 73; then
+	afstand
+	door init 0
+	want "exit 0, got $rc" [ "$rc" = 0 ]
+	want "running" exact "$RIG/out" "[*] Android runs: no stop of this boot on record"
+	/usr/bin/sed -i 's/^\(init\.svc\.\(zygote\|surfaceflinger\)\)=.*/\1=stopped/' "$RIG/props"
+	door init 0
+	want "stopped by another" exact "$RIG/out" "[!] Android is stopped, though by no stop on record: zygote surfaceflinger; start brings them back"
+	door init 0 start
+	want "start brings back those two alone: $(asked start)" [ "$(asked start)" = "surfaceflinger zygote " ]
+	/usr/bin/sed -i '/^init\.svc\./d' "$RIG/props"
+	door init 0
+	want "not started yet" exact "$RIG/out" "[*] Android has not started in this boot"
+	afend
+fi

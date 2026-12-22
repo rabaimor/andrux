@@ -137,6 +137,8 @@ rs "storage: never the stop itself" 71 cmd/android/storage.rs '!ours.contains(p)
 rs "storage: never one of init's" 71 cmd/android/storage.rs '!os::in_process_group(' 'true || os::in_process_group('
 rs "storage: the way in, for /sdcard alone" 71 cmd/android/storage.rs 'w.contains("/emulated/")' '!w.is_empty()'
 rs "storage: nobody, nothing said" 51 cmd/android/storage.rs 'if found.is_empty() { return; }' ''
+rs "state: a stop by another's hand" 73 cmd/android/record.rs 'if !off.is_empty() {' 'if false {'
+rs "state: Android not started yet" 73 cmd/android/record.rs 'else if plan::state("zygote").is_empty() {' 'else if false {'
 rs "network: netd's first rule" 58 cmd/android/network.rs '= 10000..=32000;' '= 10001..=32000;' kernel-rig net
 rs "network: nothing outside netd's" 59 cmd/android/network.rs '= 10000..=32000;' '= 9999..=32001;' kernel-rig net
 rs "network: a rule by its own bytes" 58 sys/netlink.rs 'ACK, &r.bytes,' 'ACK, &r.bytes[..RULE_HEAD],' kernel-rig net
@@ -209,8 +211,12 @@ rs "the tree's labels set only when they are wrong" 72 cmd/initrc/labels.rs 'Ok(
 rs "a relabel asked for until it ended well" 72 cmd/initrc/labels.rs 'let _ = std::fs::write(&asks, "");' ''
 rs "a relabel done is asked for no more" 72 cmd/initrc/labels.rs 'let _ = std::fs::remove_file(&asks);' ''
 rs "a relabel asked for by hand needs no look" 72 cmd/initrc/labels.rs 'if !std::path::Path::new(&asks).exists() {' 'if true {'
-rs "the hostname set at a new boot alone" 43 cmd/initrc/mod.rs 'if newboot { ram::hostname(); }' 'ram::hostname();'
-rs "a comment in etc/hostname is no name" 18 cmd/initrc/ram.rs " && !l.starts_with('#')" ''
+rs "the hostname set at a new boot alone" 43 cmd/initrc/mod.rs 'if newboot { hostname::set(); }' 'hostname::set();'
+rs "a comment in etc/hostname is no name" 18 cmd/initrc/hostname.rs " && !l.starts_with('#')" ''
+rs "the hostname set again after Android's init" 74 cmd/initrc/hostname.rs 'if now(kernel) == ANDROIDS {' 'if false {'
+rs "a hostname typed meanwhile stays" 74 cmd/initrc/hostname.rs 'if now(kernel) == ANDROIDS {' 'if now(kernel) != name {'
+rs "nothing waits for the hostname past Android's boot" 74 cmd/initrc/hostname.rs 'if last { return; }' ''
+rs "no process for the hostname with Android up" 18 cmd/initrc/hostname.rs ' || booted() { return; }' ' { return; }'
 rs "a new boot only when initrc mounted run" 18 cmd/initrc/ram.rs 'if *p == "run" { newboot = true; }' ''
 rs "a RAM folder already mounted left as it is" 43 cmd/initrc/ram.rs $'left as it is"));\n            continue;' $'left as it is"));'
 rs "a RAM folder's label from the table" 18 cmd/initrc/ram.rs 'if os::chown(path, u, g).is_err() || os::set_label(path, &row.label).is_err() {' 'if os::chown(path, u, g).is_err() {'

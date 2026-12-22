@@ -4,7 +4,7 @@
 //! another boot is stale: that boot's stop ended with it. And the timer: a
 //! process of its own that starts Android again once its minutes are up,
 //! unless the record is gone or names another timer by then.
-use super::{name, say};
+use super::{name, plan, say};
 use crate::sys::lock::Lock;
 use crate::{os, sys};
 
@@ -63,7 +63,14 @@ pub fn alone() -> Option<Lock> {
 pub fn state() -> i32 {
     if let Ok(l) = std::fs::read_to_string(os::run("android/last")) { say(&format!("[*] last: {}", l.trim())); }
     match read() {
-        None => say("[*] Android runs as it booted: no stop of this boot on record"),
+        // no record says nothing of Android itself: its own stop, typed as
+        // such, leaves none, and neither does another tree's
+        None => {
+            let off: Vec<&str> = super::FRAMEWORK.iter().copied().filter(|f| plan::state(f) == "stopped").collect();
+            if !off.is_empty() { say(&format!("[!] Android is stopped, though by no stop on record: {}; start brings them back", off.join(" "))); }
+            else if plan::state("zygote").is_empty() { say("[*] Android has not started in this boot"); }
+            else { say("[*] Android runs: no stop of this boot on record"); }
+        }
         Some(r) => {
             say(&format!("[*] Android stopped {} minutes ago: {} services, {}", (now().saturating_sub(r.since)) / 60, r.stopped.len(), path()));
             match r.timer {

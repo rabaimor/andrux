@@ -34,7 +34,7 @@ Built whole by root at each entry, by the door, `enter` (`bionicbox/src/environ.
 | `etc/profile.d/20locale.sh` | Alpine's: `CHARSET`, `LANG` and `LC_COLLATE`, each kept when already set | the door's `LANG` |
 | `~/.profile` | a user's own login variables, read by the shell after `etc/profile` | none |
 | `etc/fstab`, a line for the tree's `tmp` of type `tmpfs` | `tmp` in RAM, mounted by `initrc` at boot with the line's options after the table's mode, Linux's own way to opt in | `tmp` on storage, as Alpine's `/tmp`, emptied once a boot by its tmpfiles rule |
-| `etc/hostname` | the machine's name, given to the kernel by `initrc` at each new boot | `localhost`, Android's own |
+| `etc/hostname` | the machine's name, given to the kernel by `initrc` at each new boot, and again once Android's init has written its own over it | `localhost`, Android's own |
 | `etc/selinux/targeted/contexts/files/file_contexts` | the SELinux label of every path, set by `setfiles`, whose line its head shows; `touch .autorelabel` in the root has the next start of `initrc` set them all again | a new file takes its folder's label |
 | `etc/enter.conf`, `user` | the user `enter` enters when it is given none | root |
 | `etc/enter.conf`, `shell` | the shell of a user whose `etc/passwd` line names none, as Android's own users have no lines | busybox's `sh`, `usr/bin/sh` |

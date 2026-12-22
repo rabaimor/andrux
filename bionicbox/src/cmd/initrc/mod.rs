@@ -14,8 +14,8 @@
 //! never its caller's; dinit starts at the root of the cgroups, out of any
 //! process group Android gave its caller (os/cgroup.rs), or in the memory
 //! group of an owner's limit (os/memory.rs). When it mounted run itself, a
-//! new boot, it gives the kernel etc/hostname's name and runs tmpfiles' rules
-//! once. /dev/shm becomes a RAM folder when it is not there; etc/machine-id
+//! new boot, it gives the kernel etc/hostname's name, for good (hostname.rs),
+//! and runs tmpfiles' rules once. /dev/shm becomes a RAM folder when it is not there; etc/machine-id
 //! is written once. It writes Android's environment for sshd's logins into
 //! run/sshd/android-environ.conf. Then it starts dinit as root in its own
 //! session, in its container mode, -o, with SERVICE as its first service,
@@ -25,8 +25,8 @@
 //! when it could not start it, said in one line, 2 when its words are wrong;
 //! --guide shows dinit's line as any user and runs nothing. Its parts: this
 //! file the checks and dinit's start; labels.rs the tree's SELinux labels;
-//! ram.rs the boot's RAM folders, run/user, /dev/shm, machine-id and the
-//! hostname; sshenv.rs sshd's environment.
+//! ram.rs the boot's RAM folders, run/user, /dev/shm and machine-id;
+//! hostname.rs the machine's name; sshenv.rs sshd's environment.
 //!
 //! What its rig proves, test/enter-rig.sh against a stand-in kernel: dinit
 //! started with one environment, in its own session, from another view of
@@ -35,12 +35,14 @@
 //! context that may not run it (19); its own path proven in init's view
 //! (21); run and tmp as RAM folders by the table and fstab, left as they are
 //! when mounted, unmounted again when a label fails, /dev/shm and
-//! machine-id kept, the hostname set at a new boot alone (18, 43, 44); dinit under the memory limit (69); the
+//! machine-id kept, the hostname set at a new boot alone (18, 43, 44) and
+//! again after Android's init (74); dinit under the memory limit (69); the
 //! labels looked at, put back and asked for, a run cut off made again (72). No
 //! kernel rig yet: its mounts run for real only on a phone. On the a53,
 //! 12-19, from adb's root shell: its mounts, and dinit with a service, in
 //! their own session, outlived Android's own stop and start, adbd's restart
 //! among it.
+mod hostname;
 mod labels;
 mod ram;
 mod sshenv;
@@ -179,7 +181,6 @@ pub fn main(me: String, args: Vec<String>) -> i32 {
     ram::run_user(newboot);
     ram::dev_shm();
     ram::machine_id();
-    if newboot { ram::hostname(); }
 
     // Out of the caller's process group, which Android kills whole when it
     // ends that app or service: dinit starts at the cgroup's root.
@@ -202,6 +203,9 @@ pub fn main(me: String, args: Vec<String>) -> i32 {
     if std::fs::write(os::sysp("/proc/self/oom_score_adj"), OOM_SCORE_ADJ).is_err() {
         say(&format!("[!] the OOM score could not be set to {OOM_SCORE_ADJ}: dinit and its services keep this caller's, {}", std::fs::read_to_string(os::sysp("/proc/self/oom_score_adj")).unwrap_or_default().trim()));
     }
+
+    // here, so its waiting process has left the caller's group too
+    if newboot { hostname::set(); }
 
     // dinit's one environment, as the door builds a session's.
     let e = environ::build(Some(0));

@@ -35,7 +35,7 @@ Every decision, with what is still open: [direction](docs/direction.md).
 
 ### The way to 1.0: stages 0 to 5, now in stage 0
 
-As of 2026-12-22, of 48 steps: 22 done, 3 under way, 2 built and not yet run, 13 decided, 1 being looked into, 7 open.
+As of 2026-12-22, of 48 steps: 22 done, 3 under way, 3 built and not yet run, 12 decided, 1 being looked into, 7 open.
 A check means it runs on a real phone; what is still missing is a step of its own.
 
 #### Stage 0: the base and its tools, 22 of 30 done
@@ -46,8 +46,8 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [x] `enter` alone enters root, whom an install ends with, until a line in `etc/enter.conf` names someone else. Runs on a phone since 2026-12-22.
 - [x] **The environment** of every session, built whole: Linux's variables by its standards, Android's own by the list in its source. Runs on a phone since 2026-12-16.
 - [ ] The time zone, set once at install. Decided 2026-12-15, still to do.
-- [x] **`initrc`**: what starts everything, called by hand so far. Runs on a phone since 2026-12-19.
-- [ ] **The boot**: the file by which each root solution calls `initrc`. Decided 2026-12-16, still to do.
+- [x] **`initrc`**: what starts everything, by hand or at each boot. Runs on a phone since 2026-12-19.
+- [ ] **The boot**: the file by which each root solution calls `initrc`. Built 2026-12-22, not yet run on a phone; left: a phone's own boot.
 - [x] **`su` and `passwd`**, busybox's own, started by **`sud`**: Android's `/data` lets no program be setuid, so a small root service starts them as the kernel would. Runs on a phone since 2026-12-16.
 - [x] A shell from `su` with a terminal of its own, so Ctrl+Z, `fg` and ssh's password prompt work in it. Runs on a phone since 2026-12-22.
 - [x] **`login`**, busybox's own, for a terminal with no app behind it. Runs on a phone since 2026-12-22.
@@ -59,10 +59,10 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [ ] **SELinux**: sessions and services in domains of their own, as on Fedora, in place of the root solution's. Decided 2026-12-15, still to do.
 - [x] **`af stop` and `af start`**: Android's own side, its apps and its screen, stopped and brought back without a reboot, nothing written. Runs on a phone since 2026-12-19.
 - [x] What keeps the phone cool stays while Android is stopped: every service named for heat. Runs on a phone since 2026-12-22.
-- [x] **A network of its own** while Android is stopped, a service its owner turns on once: Wi-Fi with an address, names and IPv6 13 seconds after `af stop`, gone before Android returns. Runs on a phone since 2026-12-22.
-- [x] **Android's killers**: all that can reach andrux are known and were tried on a phone. A service with a user number under 10000 is safe from them, unless it has a file open in `/sdcard`: Android ends whoever is there as it starts, and `af stop` names them. Works since 2026-12-22.
+- [x] **A network of its own** while Android is stopped, a service its owner turns on once: Wi-Fi with names and IPv6 13 seconds after `af stop`, gone before Android returns. Runs on a phone since 2026-12-22.
+- [x] **Android's killers**: all that can reach andrux, each tried on a phone. A service with a user number under 10000 is safe from them, unless it has a file open in `/sdcard`: Android ends whoever is there as it starts, and `af stop` names them. Works since 2026-12-22.
 - [x] **A limit on andrux's memory**, one value its owner sets, off as shipped: a job past it is ended by the kernel, where Android would close the apps instead. Runs on a phone since 2026-12-22.
-- [ ] **Services asked to stop in order** when the phone restarts or goes off, as on Linux, from Android 8 on. Built 2026-12-22, not yet run on a phone; left: a real restart with it.
+- [ ] **Services asked to stop in order** when the phone restarts or goes off, as on Linux, from Android 8 on. Built 2026-12-22, not yet run on a phone; left: the same.
 - [x] **apk and abuild**: Alpine's package manager and builder, against Android's C library. Runs on a phone since 2026-12-19.
 - [ ] **The recipes**, how each package is built: converted once from Termux's, our own from then on; 273 of 381 by script. Works since 2026-12-19; left: the rest, by hand.
 - [x] **The base as packages**, `base` naming them all, so `apk upgrade` brings it up to date. Runs on a phone since 2026-12-22.
