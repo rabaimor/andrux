@@ -8,21 +8,8 @@
 //! checked to be just past the injected instruction: a stop elsewhere is an
 //! error, and start.rs kills the program. On 32-bit ARM a Thumb pc carries
 //! bit 0.
-use crate::sys::{self, pid_t};
+use crate::sys::{self, c, pid_t};
 use std::io;
-
-const PTRACE_PEEKTEXT: i32 = 1;
-const PTRACE_POKETEXT: i32 = 4;
-const PTRACE_POKEDATA: i32 = 5;
-const PTRACE_CONT: i32 = 7;
-const PTRACE_KILL: i32 = 8;
-const PTRACE_DETACH: i32 = 17;
-const PTRACE_SETOPTIONS: i32 = 0x4200;
-const PTRACE_O_EXITKILL: usize = 0x10_0000;
-#[allow(dead_code)]
-const PTRACE_SINGLESTEP: i32 = 9;
-#[allow(dead_code)]
-const PTRACE_SYSCALL: i32 = 24;
 
 fn err(s: &str) -> io::Error { io::Error::new(io::ErrorKind::Other, s.to_string()) }
 
@@ -42,13 +29,13 @@ fn stopped_trap(pid: pid_t) -> io::Result<()> { stopped(pid, sys::SIGTRAP) }
 /// From here the kernel kills the process when its tracer ends; then it goes
 /// on, without the signal it stopped by.
 pub fn guard(p: pid_t) -> io::Result<()> {
-    sys::pt(PTRACE_SETOPTIONS, p, 0, PTRACE_O_EXITKILL)?;
-    sys::pt(PTRACE_CONT, p, 0, 0).map(|_| ())
+    sys::pt(c::PTRACE_SETOPTIONS, p, 0, c::PTRACE_O_EXITKILL)?;
+    sys::pt(c::PTRACE_CONT, p, 0, 0).map(|_| ())
 }
 /// Traced no more, and so killed no more with this process.
-pub fn let_go(p: pid_t) -> io::Result<()> { sys::pt(PTRACE_DETACH, p, 0, 0).map(|_| ()) }
+pub fn let_go(p: pid_t) -> io::Result<()> { sys::pt(c::PTRACE_DETACH, p, 0, 0).map(|_| ()) }
 pub fn kill(p: pid_t) {
-    let _ = sys::pt(PTRACE_KILL, p, 0, 0);
+    let _ = sys::pt(c::PTRACE_KILL, p, 0, 0);
     let _ = sys::send_signal(p, sys::SIGKILL);
 }
 
@@ -59,19 +46,18 @@ mod arch {
     #[repr(C)]
     #[derive(Clone, Copy)]
     pub struct R { pub regs: [u64; 31], pub sp: u64, pub pc: u64, pub pstate: u64 }
-    pub const NR_GROUPS: u64 = 159;
-    pub const NR_RESGID: u64 = 149;
-    pub const NR_RESUID: u64 = 147;
+    sys::as_c!(R, size_user_pt_regs, regs user_pt_regs_regs, sp user_pt_regs_sp, pc user_pt_regs_pc, pstate user_pt_regs_pstate);
+    pub use c::{__NR_setgroups as NR_GROUPS, __NR_setresgid as NR_RESGID, __NR_setresuid as NR_RESUID};
     pub fn get(p: pid_t) -> io::Result<R> {
         let mut r = R { regs: [0; 31], sp: 0, pc: 0, pstate: 0 };
         let mut v = sys::iovec { base: &mut r as *mut R as *mut _, len: std::mem::size_of::<R>() };
-        sys::pt(0x4204, p, 1, &mut v as *mut _ as usize)?;
+        sys::pt(c::PTRACE_GETREGSET, p, c::NT_PRSTATUS, &mut v as *mut _ as usize)?;
         Ok(r)
     }
     pub fn set(p: pid_t, r: &R) -> io::Result<()> {
-        let mut c = *r;
-        let mut v = sys::iovec { base: &mut c as *mut R as *mut _, len: std::mem::size_of::<R>() };
-        sys::pt(0x4205, p, 1, &mut v as *mut _ as usize).map(|_| ())
+        let mut new = *r;
+        let mut v = sys::iovec { base: &mut new as *mut R as *mut _, len: std::mem::size_of::<R>() };
+        sys::pt(c::PTRACE_SETREGSET, p, c::NT_PRSTATUS, &mut v as *mut _ as usize).map(|_| ())
     }
     pub fn pc(r: &R) -> u64 { r.pc }
     pub fn sp(r: &R) -> u64 { r.sp }
@@ -85,7 +71,7 @@ mod arch {
         r.regs[8] = nr;
         r.regs[0] = a[0]; r.regs[1] = a[1]; r.regs[2] = a[2];
         set(p, &r)?;
-        sys::pt(PTRACE_SINGLESTEP, p, 0, 0)?;
+        sys::pt(c::PTRACE_SINGLESTEP, p, 0, 0)?;
         stopped_trap(p)?;
         let r = get(p)?;
         if r.pc != iaddr(saved) + ilen(saved) { return Err(err(&format!("a stop at {:#x}, not after the call at {:#x}", r.pc, iaddr(saved)))); }
@@ -99,39 +85,43 @@ mod arch {
     use super::*;
     #[repr(C)]
     #[derive(Clone, Copy)]
-    pub struct R { pub u: [u32; 18] }
-    pub const NR_GROUPS: u64 = 206; // setgroups32
-    pub const NR_RESGID: u64 = 210; // setresgid32
-    pub const NR_RESUID: u64 = 208; // setresuid32
+    pub struct R { pub u: [u32; c::size_pt_regs / 4] }
+    // r0 first, the call's words in it and the next two, its number in r7
+    const _: () = assert!(c::pt_regs_ARM_r0 == 0);
+    const R7: usize = c::pt_regs_ARM_r7 / 4;
+    const SP: usize = c::pt_regs_ARM_sp / 4;
+    const PC: usize = c::pt_regs_ARM_pc / 4;
+    const CPSR: usize = c::pt_regs_ARM_cpsr / 4;
+    pub use c::{__NR_setgroups32 as NR_GROUPS, __NR_setresgid32 as NR_RESGID, __NR_setresuid32 as NR_RESUID};
     pub fn get(p: pid_t) -> io::Result<R> {
-        let mut r = R { u: [0; 18] };
-        sys::pt(12, p, 0, &mut r as *mut R as usize)?;
+        let mut r = R { u: [0; c::size_pt_regs / 4] };
+        sys::pt(c::PTRACE_GETREGS, p, 0, &mut r as *mut R as usize)?;
         Ok(r)
     }
     pub fn set(p: pid_t, r: &R) -> io::Result<()> {
-        let mut c = *r;
-        sys::pt(13, p, 0, &mut c as *mut R as usize).map(|_| ())
+        let mut new = *r;
+        sys::pt(c::PTRACE_SETREGS, p, 0, &mut new as *mut R as usize).map(|_| ())
     }
-    fn thumb(r: &R) -> bool { r.u[16] & 0x20 != 0 }
-    pub fn pc(r: &R) -> u64 { r.u[15] as u64 }
-    pub fn sp(r: &R) -> u64 { r.u[13] as u64 }
+    fn thumb(r: &R) -> bool { r.u[CPSR] & c::PSR_T_BIT != 0 }
+    pub fn pc(r: &R) -> u64 { r.u[PC] as u64 }
+    pub fn sp(r: &R) -> u64 { r.u[SP] as u64 }
     /// a Thumb pc carries bit 0; the instruction is at the even address
-    pub fn iaddr(r: &R) -> u64 { (r.u[15] & !1) as u64 }
+    pub fn iaddr(r: &R) -> u64 { (r.u[PC] & !1) as u64 }
     pub fn ilen(r: &R) -> u64 { if thumb(r) { 2 } else { 4 } }
     pub fn trap(r: &R, w: u64) -> u64 { if thumb(r) { (w & !0xffff) | 0xdf00 } else { 0xef00_0000 } }
     pub fn mode(r: &R) -> &'static str { if thumb(r) { "thumb" } else { "arm" } }
     fn step(p: pid_t) -> io::Result<()> {
-        sys::pt(PTRACE_SYSCALL, p, 0, 0)?;
+        sys::pt(c::PTRACE_SYSCALL, p, 0, 0)?;
         stopped_trap(p)
     }
     pub fn call(p: pid_t, saved: &R, nr: u64, a: [u64; 3]) -> io::Result<i64> {
         let mut r = *saved;
-        r.u[7] = nr as u32;
+        r.u[R7] = nr as u32;
         r.u[0] = a[0] as u32; r.u[1] = a[1] as u32; r.u[2] = a[2] as u32;
         set(p, &r)?;
         step(p)?; // entry
         let e = get(p)?;
-        if (e.u[15] & !1) as u64 != iaddr(saved) + ilen(saved) { return Err(err(&format!("an entry stop at {:#x}, not after the call at {:#x}", e.u[15], iaddr(saved)))); }
+        if (e.u[PC] & !1) as u64 != iaddr(saved) + ilen(saved) { return Err(err(&format!("an entry stop at {:#x}, not after the call at {:#x}", e.u[PC], iaddr(saved)))); }
         step(p)?; // exit
         let x = get(p)?;
         Ok(x.u[0] as i32 as i64)
@@ -144,22 +134,23 @@ mod arch {
     use super::*;
     #[repr(C)]
     #[derive(Clone, Copy)]
-    pub struct R { pub r: [u64; 27] }
-    // user_regs_struct: r15 r14 r13 r12 rbp rbx r11 r10 r9 r8 rax rcx rdx rsi
-    // rdi orig_rax rip cs eflags rsp ss fs_base gs_base ds es fs gs
-    const RAX: usize = 10; const RDX: usize = 12; const RSI: usize = 13; const RDI: usize = 14;
-    const ORIG: usize = 15; const RIP: usize = 16; const RSP: usize = 19;
-    pub const NR_GROUPS: u64 = 116;
-    pub const NR_RESGID: u64 = 119;
-    pub const NR_RESUID: u64 = 117;
+    pub struct R { pub r: [u64; c::size_user_regs_struct / 8] }
+    const RAX: usize = c::user_regs_struct_rax / 8;
+    const RDX: usize = c::user_regs_struct_rdx / 8;
+    const RSI: usize = c::user_regs_struct_rsi / 8;
+    const RDI: usize = c::user_regs_struct_rdi / 8;
+    const ORIG: usize = c::user_regs_struct_orig_rax / 8;
+    const RIP: usize = c::user_regs_struct_rip / 8;
+    const RSP: usize = c::user_regs_struct_rsp / 8;
+    pub use c::{__NR_setgroups as NR_GROUPS, __NR_setresgid as NR_RESGID, __NR_setresuid as NR_RESUID};
     pub fn get(p: pid_t) -> io::Result<R> {
-        let mut r = R { r: [0; 27] };
-        sys::pt(12, p, 0, &mut r as *mut R as usize)?;
+        let mut r = R { r: [0; c::size_user_regs_struct / 8] };
+        sys::pt(c::PTRACE_GETREGS, p, 0, &mut r as *mut R as usize)?;
         Ok(r)
     }
     pub fn set(p: pid_t, r: &R) -> io::Result<()> {
-        let mut c = *r;
-        sys::pt(13, p, 0, &mut c as *mut R as usize).map(|_| ())
+        let mut new = *r;
+        sys::pt(c::PTRACE_SETREGS, p, 0, &mut new as *mut R as usize).map(|_| ())
     }
     pub fn pc(r: &R) -> u64 { r.r[RIP] }
     pub fn sp(r: &R) -> u64 { r.r[RSP] }
@@ -168,7 +159,7 @@ mod arch {
     pub fn trap(_r: &R, w: u64) -> u64 { (w & !0xffff) | 0x050f }
     pub fn mode(_r: &R) -> &'static str { "x86_64" }
     fn step(p: pid_t) -> io::Result<()> {
-        sys::pt(PTRACE_SYSCALL, p, 0, 0)?;
+        sys::pt(c::PTRACE_SYSCALL, p, 0, 0)?;
         stopped_trap(p)
     }
     pub fn call(p: pid_t, saved: &R, nr: u64, a: [u64; 3]) -> io::Result<i64> {
@@ -197,7 +188,7 @@ fn nr(_k: u32, n: u64) -> u64 {
 
 pub struct Ids { pub ruid: u32, pub euid: u32, pub rgid: u32, pub egid: u32, pub groups: Vec<u32> }
 
-fn peek(p: pid_t, a: u64) -> io::Result<u64> { sys::pt(PTRACE_PEEKTEXT, p, a as usize, 0).map(|w| w as usize as u64) }
+fn peek(p: pid_t, a: u64) -> io::Result<u64> { sys::pt(c::PTRACE_PEEKTEXT, p, a as usize, 0).map(|w| w as usize as u64) }
 fn poke(p: pid_t, req: i32, a: u64, w: u64) -> io::Result<()> { sys::pt(req, p, a as usize, w as usize).map(|_| ()) }
 
 /// The three calls inside a process held at its exec stop, still held after.
@@ -206,7 +197,7 @@ pub fn set_ids(p: pid_t, ids: &Ids) -> io::Result<String> {
     let saved = arch::get(p)?;
     let at = arch::iaddr(&saved);
     let word = peek(p, at)?;
-    poke(p, PTRACE_POKETEXT, at, arch::trap(&saved, word))?;
+    poke(p, c::PTRACE_POKETEXT, at, arch::trap(&saved, word))?;
     // the group list, written below the stack pointer, the words there
     // saved and put back
     let ws = std::mem::size_of::<usize>() as u64;
@@ -223,13 +214,13 @@ pub fn set_ids(p: pid_t, ids: &Ids) -> io::Result<String> {
     for (k, g) in ids.groups.iter().enumerate() { buf[k * 4..k * 4 + 4].copy_from_slice(&g.to_ne_bytes()); }
     for (k, ch) in buf.chunks(ws as usize).enumerate() {
         let w = if ws == 8 { u64::from_ne_bytes(ch.try_into().unwrap()) } else { u32::from_ne_bytes(ch.try_into().unwrap()) as u64 };
-        poke(p, PTRACE_POKEDATA, gp + k as u64 * ws, w)?;
+        poke(p, c::PTRACE_POKEDATA, gp + k as u64 * ws, w)?;
     }
     let r1 = arch::call(p, &saved, nr(1, arch::NR_GROUPS), [n, gp, 0])?;
-    for (k, w) in old.iter().enumerate() { poke(p, PTRACE_POKEDATA, gp + k as u64 * ws, *w)?; }
+    for (k, w) in old.iter().enumerate() { poke(p, c::PTRACE_POKEDATA, gp + k as u64 * ws, *w)?; }
     let r2 = arch::call(p, &saved, nr(2, arch::NR_RESGID), [ids.rgid as u64, ids.egid as u64, ids.egid as u64])?;
     let r3 = arch::call(p, &saved, nr(3, arch::NR_RESUID), [ids.ruid as u64, ids.euid as u64, ids.euid as u64])?;
-    poke(p, PTRACE_POKETEXT, at, word)?;
+    poke(p, c::PTRACE_POKETEXT, at, word)?;
     arch::set(p, &saved)?;
     let line = format!("{}, at pc {:#x}: setgroups {r1}, setresgid {r2}, setresuid {r3}", arch::mode(&saved), arch::pc(&saved));
     if r1 != 0 || r2 != 0 || r3 != 0 { return Err(err(&line)); }
@@ -237,4 +228,4 @@ pub fn set_ids(p: pid_t, ids: &Ids) -> io::Result<String> {
 }
 
 /// For the child, before its exec: be traced by the parent.
-pub fn traceme() -> io::Result<()> { sys::pt(0, 0, 0, 0).map(|_| ()) }
+pub fn traceme() -> io::Result<()> { sys::pt(c::PTRACE_TRACEME, 0, 0, 0).map(|_| ()) }

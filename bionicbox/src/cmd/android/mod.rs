@@ -135,7 +135,7 @@ fn apart(work: impl Fn() -> i32) -> i32 {
             // the timer and a watchdog's feeder come of it: in the caller's
             // folder, /sdcard say, Android's return would end them (storage.rs)
             let _ = std::env::set_current_dir("/");
-            sys::set_signal(1, sys::SIG_IGN);
+            sys::set_signal(sys::c::SIGHUP, sys::SIG_IGN);
             use std::os::fd::AsRawFd;
             sys::dup_onto(theirs.as_raw_fd(), 1);
             sys::dup_onto(theirs.as_raw_fd(), 2);

@@ -30,7 +30,7 @@ mod stand_in {
     fn file(v6: bool) -> String { format!("{}/rules{}", rig(), if v6 { 6 } else { 4 }) }
     fn ip(v6: bool) -> &'static str { if v6 { "ip -6 rule" } else { "ip rule" } }
     fn refused(what: &str) -> io::Result<()> {
-        if fs::metadata(format!("{}/{what}", rig())).is_ok() { Err(io::Error::from_raw_os_error(1)) } else { Ok(()) }
+        if fs::metadata(format!("{}/{what}", rig())).is_ok() { Err(io::Error::from_raw_os_error(crate::sys::c::EPERM)) } else { Ok(()) }
     }
     pub fn rules(v6: bool) -> io::Result<Vec<Rule>> {
         Ok(fs::read_to_string(file(v6))?.lines().map(|l| Rule { pref: l.split(':').next().and_then(|p| p.parse().ok()).unwrap_or(0), v6, line: l.to_string() }).collect())

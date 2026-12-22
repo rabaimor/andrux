@@ -1,6 +1,7 @@
 //! One holder at a time: fcntl(2)'s record lock on a whole file. It is the
 //! process's that took it and ends with it; a child forked meanwhile holds
 //! nothing of it, so what outlives the holder never keeps the next one out.
+use super::c::{EACCES, EAGAIN, F_GETLK, F_SETLK, F_SETLKW, F_WRLCK};
 use super::{chk, pid_t};
 use std::fs::{File, OpenOptions};
 use std::io;
@@ -12,11 +13,6 @@ extern "C" {
     fn fcntl(fd: c_int, cmd: c_int, ...) -> c_int;
 }
 
-const F_GETLK: c_int = 5;
-const F_SETLK: c_int = 6;
-const F_SETLKW: c_int = 7;
-const F_WRLCK: c_short = 1;
-
 /// The kernel's struct flock, its offsets a long, so 32 bits on armv7.
 #[repr(C)]
 struct flock {
@@ -26,6 +22,7 @@ struct flock {
     len: c_long,
     pid: pid_t,
 }
+as_c!(flock, size_flock, kind flock_l_type, whence flock_l_whence, start flock_l_start, len flock_l_len, pid flock_l_pid);
 
 pub struct Lock(File);
 
@@ -43,8 +40,7 @@ impl Lock {
     pub fn take(&self) -> io::Result<bool> {
         match self.ask(F_SETLK) {
             Ok(_) => Ok(true),
-            // EAGAIN, EACCES
-            Err(e) if matches!(e.raw_os_error(), Some(11 | 13)) => Ok(false),
+            Err(e) if matches!(e.raw_os_error(), Some(EAGAIN | EACCES)) => Ok(false),
             Err(e) => Err(e),
         }
     }

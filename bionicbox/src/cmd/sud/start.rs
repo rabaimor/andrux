@@ -43,7 +43,7 @@ fn child(me: pid_t, r: &Request, path: &CString, argv: &[*const c_char], envp: &
         hold("fork");
         sys::at_parents_end(sys::SIGKILL)?;
         // a parent gone before that line sends nothing
-        if sys::parent() != me { return Err(io::Error::from_raw_os_error(3)); }
+        if sys::parent() != me { return Err(io::Error::from_raw_os_error(sys::c::ESRCH)); }
         for (k, f) in r.files[..3].iter().enumerate() { sys::dup_onto(f.as_raw_fd(), k as i32); }
         sys::set_umask(r.umask);
         sys::change_dir_fd(r.files[3].as_raw_fd())?;
@@ -72,7 +72,7 @@ pub fn start(r: &Request) -> io::Result<(pid_t, String)> {
     let p = sys::do_fork()?;
     if p == 0 {
         let e = child(me, r, &path, &ap, &ep);
-        sys::exit_now(e.raw_os_error().unwrap_or(22));
+        sys::exit_now(e.raw_os_error().unwrap_or(sys::c::EINVAL));
     }
     let done = (|| {
         ptrace::stopped(p, event::SIGSTOP)?;

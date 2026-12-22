@@ -180,7 +180,7 @@ fn errors(k: &mut std::fs::File) {
                 let pri = head.split(',').next().and_then(|p| p.parse::<u32>().ok()).unwrap_or(7);
                 if pri & 7 <= 3 { n += 1; last.push(msg.lines().next().unwrap_or("").to_string()); if last.len() > 6 { last.remove(0); } }
             }
-            Err(e) if e.raw_os_error() == Some(32) => continue, // EPIPE: records overwritten, read on
+            Err(e) if e.raw_os_error() == Some(sys::c::EPIPE) => continue, // records overwritten: read on
             Err(_) => break,
         }
     }
@@ -190,5 +190,5 @@ fn errors(k: &mut std::fs::File) {
 
 trait NonBlock { fn custom_flags_nonblock(&mut self) -> &mut Self; }
 impl NonBlock for std::fs::OpenOptions {
-    fn custom_flags_nonblock(&mut self) -> &mut Self { use std::os::unix::fs::OpenOptionsExt; self.custom_flags(0o4000) }
+    fn custom_flags_nonblock(&mut self) -> &mut Self { use std::os::unix::fs::OpenOptionsExt; self.custom_flags(sys::c::O_NONBLOCK) }
 }

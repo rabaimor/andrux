@@ -1,10 +1,33 @@
 //! bionic's functions and the kernel's calls, declared by hand from the NDK's
-//! headers: no crate. Each wrapper gives an io::Error with errno. sock.rs
+//! headers: no crate; each number and each struct's form is those headers'
+//! own, c below. Each wrapper gives an io::Error with errno. sock.rs
 //! holds the unix socket's: its peer, its groups, open files and the
 //! sender's numbers sent beside a message; tty.rs the terminal's; event.rs
 //! the waiting, poll and held signals; lock.rs one holder at a time; props.rs
 //! Android's properties; netlink.rs the routing rules; bpf.rs a map's entry.
 #![allow(non_camel_case_types)]
+
+/// The kernel's and bionic's numbers by their C names, and C's structs' sizes
+/// and fields' places, out of the NDK's headers for the processor this is
+/// built for: numbers.c names them, build.sh reads them.
+#[allow(dead_code, non_upper_case_globals)]
+pub mod c {
+    use std::os::raw::{c_int, c_long, c_short, c_uint, c_ulong};
+    include!(env!("BBX_NUMBERS"));
+}
+/// A struct written here held against C's as it is compiled: its size, then
+/// each field, where it stands and how wide it is, beside its name in c.
+macro_rules! as_c {
+    ($s:ty, $size:ident $(, $field:ident $at:ident)*) => {
+        const _: () = assert!(std::mem::size_of::<$s>() == crate::sys::c::$size $(&& std::mem::offset_of!($s, $field) == crate::sys::c::$at.0
+            && crate::sys::width(|s: &$s| &s.$field) == crate::sys::c::$at.1)*, "a struct not as C has it");
+    };
+}
+/// How wide a struct's field is, for as_c.
+pub(crate) const fn width<S, F>(_: fn(&S) -> &F) -> usize { std::mem::size_of::<F>() }
+#[cfg(target_arch = "aarch64")]
+pub(crate) use as_c;
+
 #[cfg_attr(feature = "rig", allow(dead_code))]
 pub mod bpf;
 pub mod event;
@@ -17,6 +40,7 @@ pub mod tty;
 #[cfg_attr(feature = "rig", allow(unused_imports))]
 pub use props::*;
 pub use sock::*;
+pub use c::{O_PATH, SIGKILL, SIGTRAP, SIG_DFL, SIG_IGN};
 use std::ffi::{CStr, CString, OsStr, OsString};
 use std::io;
 use std::os::unix::ffi::OsStrExt;
@@ -38,7 +62,7 @@ extern "C" {
     fn getpgrp() -> pid_t;
     fn setpgid(pid: pid_t, group: pid_t) -> c_int;
     fn prctl(option: c_int, ...) -> c_int;
-    fn umask(mask: c_uint) -> c_uint;
+    fn umask(mask: c::mode_t) -> c::mode_t;
     fn mount(src: *const c_char, tgt: *const c_char, fs: *const c_char, flags: c_ulong, data: *const c_void) -> c_int;
     fn umount2(tgt: *const c_char, flags: c_int) -> c_int;
     fn setxattr(path: *const c_char, name: *const c_char, value: *const c_void, size: usize, flags: c_int) -> c_int;
@@ -46,7 +70,7 @@ extern "C" {
     fn fork() -> pid_t;
     fn waitpid(pid: pid_t, status: *mut c_int, options: c_int) -> pid_t;
     fn kill(pid: pid_t, sig: c_int) -> c_int;
-    fn ptrace(req: c_int, pid: pid_t, addr: *mut c_void, data: *mut c_void) -> c_long;
+    fn ptrace(req: c_int, ...) -> c_long;
     fn getpwnam(name: *const c_char) -> *const passwd;
     fn getpwuid(uid: uid_t) -> *const passwd;
     fn _exit(code: c_int) -> !;
@@ -68,23 +92,7 @@ pub struct passwd {
     pub pw_dir: *const c_char,
     pub pw_shell: *const c_char,
 }
-
-pub const CLONE_NEWNS: c_int = 0x0002_0000;
-pub const MS_RDONLY: c_ulong = 1;
-pub const MS_NOSUID: c_ulong = 2;
-pub const MS_NODEV: c_ulong = 4;
-pub const MS_NOEXEC: c_ulong = 8;
-pub const MS_SYNCHRONOUS: c_ulong = 16;
-pub const MS_NOATIME: c_ulong = 1 << 10;
-pub const MS_NODIRATIME: c_ulong = 1 << 11;
-pub const MS_RELATIME: c_ulong = 1 << 21;
-pub const MS_STRICTATIME: c_ulong = 1 << 24;
-pub const MS_LAZYTIME: c_ulong = 1 << 25;
-pub const O_PATH: c_int = 0o10000000;
-pub const SIGKILL: c_int = 9;
-pub const SIGTRAP: c_int = 5;
-pub const SIG_DFL: usize = 0;
-pub const SIG_IGN: usize = 1;
+as_c!(passwd, size_passwd, pw_name passwd_pw_name, pw_passwd passwd_pw_passwd, pw_uid passwd_pw_uid, pw_gid passwd_pw_gid, pw_dir passwd_pw_dir, pw_shell passwd_pw_shell);
 
 pub(crate) fn chk(r: c_int) -> io::Result<()> {
     if r == -1 { Err(io::Error::last_os_error()) } else { Ok(()) }
@@ -93,14 +101,14 @@ pub fn cs(s: &str) -> CString {
     CString::new(s).unwrap_or_else(|_| CString::new("?").unwrap())
 }
 
-pub fn setns_mnt(fd: c_int) -> io::Result<()> { chk(unsafe { setns(fd, CLONE_NEWNS) }) }
+pub fn setns_mnt(fd: c_int) -> io::Result<()> { chk(unsafe { setns(fd, c::CLONE_NEWNS) }) }
 pub fn set_groups(g: &[gid_t]) -> io::Result<()> { chk(unsafe { setgroups(g.len(), g.as_ptr()) }) }
 pub fn set_resuid(r: uid_t, e: uid_t, s: uid_t) -> io::Result<()> { chk(unsafe { setresuid(r, e, s) }) }
 pub fn set_resgid(r: gid_t, e: gid_t, s: gid_t) -> io::Result<()> { chk(unsafe { setresgid(r, e, s) }) }
 pub fn uid() -> uid_t { unsafe { getuid() } }
 pub fn gid() -> gid_t { unsafe { getgid() } }
 pub fn pid() -> pid_t { unsafe { getpid() } }
-pub fn set_umask(m: u32) -> u32 { unsafe { umask(m as c_uint) as u32 } }
+pub fn set_umask(m: u32) -> u32 { unsafe { umask(m as c::mode_t) as u32 } }
 /// A tmpfs mounted with mount(8)'s options: the words every filesystem
 /// shares become the call's flags, as mount(8) makes them, and only the
 /// rest, tmpfs's own as mode= and size=, go to tmpfs, which refuses any
@@ -117,20 +125,20 @@ pub fn mount_words(opts: &str) -> (c_ulong, String) {
     let (mut f, mut own): (c_ulong, Vec<&str>) = (0, vec![]);
     for w in opts.split(',').filter(|w| !w.is_empty()) {
         match w {
-            "defaults" | "rw" | "async" => f &= !(MS_RDONLY | MS_SYNCHRONOUS),
-            "ro" => f |= MS_RDONLY,
-            "nosuid" => f |= MS_NOSUID,
-            "suid" => f &= !MS_NOSUID,
-            "nodev" => f |= MS_NODEV,
-            "dev" => f &= !MS_NODEV,
-            "noexec" => f |= MS_NOEXEC,
-            "exec" => f &= !MS_NOEXEC,
-            "sync" => f |= MS_SYNCHRONOUS,
-            "noatime" => f |= MS_NOATIME,
-            "nodiratime" => f |= MS_NODIRATIME,
-            "relatime" => f |= MS_RELATIME,
-            "strictatime" => f |= MS_STRICTATIME,
-            "lazytime" => f |= MS_LAZYTIME,
+            "defaults" | "rw" | "async" => f &= !(c::MS_RDONLY | c::MS_SYNCHRONOUS),
+            "ro" => f |= c::MS_RDONLY,
+            "nosuid" => f |= c::MS_NOSUID,
+            "suid" => f &= !c::MS_NOSUID,
+            "nodev" => f |= c::MS_NODEV,
+            "dev" => f &= !c::MS_NODEV,
+            "noexec" => f |= c::MS_NOEXEC,
+            "exec" => f &= !c::MS_NOEXEC,
+            "sync" => f |= c::MS_SYNCHRONOUS,
+            "noatime" => f |= c::MS_NOATIME,
+            "nodiratime" => f |= c::MS_NODIRATIME,
+            "relatime" => f |= c::MS_RELATIME,
+            "strictatime" => f |= c::MS_STRICTATIME,
+            "lazytime" => f |= c::MS_LAZYTIME,
             _ => own.push(w),
         }
     }
@@ -147,9 +155,9 @@ pub fn group() -> pid_t { unsafe { getpgrp() } }
 /// A group of its own for this process.
 pub fn new_group() -> io::Result<()> { chk(unsafe { setpgid(0, 0) }) }
 /// The signal the kernel sends this process when its parent ends, 0 for none.
-pub fn at_parents_end(sig: c_int) -> io::Result<()> { chk(unsafe { prctl(1 /* PR_SET_PDEATHSIG */, sig as c_ulong, 0 as c_ulong, 0 as c_ulong, 0 as c_ulong) }) }
+pub fn at_parents_end(sig: c_int) -> io::Result<()> { chk(unsafe { prctl(c::PR_SET_PDEATHSIG, sig as c_ulong, 0 as c_ulong, 0 as c_ulong, 0 as c_ulong) }) }
 /// No core of this process, whatever ends it.
-pub fn no_core() { unsafe { prctl(4 /* PR_SET_DUMPABLE */, 0 as c_ulong, 0 as c_ulong, 0 as c_ulong, 0 as c_ulong); } }
+pub fn no_core() { unsafe { prctl(c::PR_SET_DUMPABLE, 0 as c_ulong, 0 as c_ulong, 0 as c_ulong, 0 as c_ulong); } }
 pub fn do_fork() -> io::Result<pid_t> {
     let p = unsafe { fork() };
     if p < 0 { Err(io::Error::last_os_error()) } else { Ok(p) }
@@ -160,7 +168,7 @@ pub fn wait(pid: pid_t, opts: c_int) -> io::Result<(pid_t, c_int)> {
         let r = unsafe { waitpid(pid, &mut st, opts) };
         if r < 0 {
             let e = io::Error::last_os_error();
-            if e.raw_os_error() == Some(4) { continue; }
+            if e.raw_os_error() == Some(c::EINTR) { continue; }
             return Err(e);
         }
         return Ok((r, st));
@@ -211,7 +219,7 @@ pub fn exec_ptrs(path: &CStr, argv: &[*const c_char], envp: &[*const c_char]) ->
 }
 /// Words as the kernel takes them, their own bytes; one with a zero byte in it is no word.
 pub fn c_words<'a>(v: impl Iterator<Item = &'a OsStr>) -> io::Result<Vec<CString>> {
-    v.map(|w| CString::new(w.as_bytes()).map_err(|_| io::Error::from_raw_os_error(22))).collect()
+    v.map(|w| CString::new(w.as_bytes()).map_err(|_| io::Error::from_raw_os_error(c::EINVAL))).collect()
 }
 /// Their addresses, the list ended as execve wants it.
 pub fn pointers(v: &[CString]) -> Vec<*const c_char> { v.iter().map(|s| s.as_ptr()).chain([std::ptr::null()]).collect() }

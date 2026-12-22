@@ -1,6 +1,7 @@
 //! The unix socket's calls: the peer's numbers and groups as the kernel took
 //! them at its connect, open files sent beside a message (SCM_RIGHTS), and
 //! the sender's own numbers, checked by the kernel (SCM_CREDENTIALS).
+use super::c::{self, SCM_CREDENTIALS, SCM_RIGHTS, SOL_SOCKET};
 use super::{chk, gid_t, pid_t, uid_t};
 use std::io;
 use std::os::raw::{c_int, c_void};
@@ -17,6 +18,7 @@ pub struct iovec {
     pub base: *mut c_void,
     pub len: usize,
 }
+as_c!(iovec, size_iovec, base iovec_iov_base, len iovec_iov_len);
 #[repr(C)]
 pub struct msghdr {
     pub name: *mut c_void,
@@ -27,47 +29,47 @@ pub struct msghdr {
     pub controllen: usize,
     pub flags: c_int,
 }
+as_c!(msghdr, size_msghdr, name msghdr_msg_name, namelen msghdr_msg_namelen, iov msghdr_msg_iov, iovlen msghdr_msg_iovlen,
+    control msghdr_msg_control, controllen msghdr_msg_controllen, flags msghdr_msg_flags);
 
-pub const SOL_SOCKET: c_int = 1;
-pub const SO_PEERCRED: c_int = 17;
-pub const SCM_RIGHTS: c_int = 1;
-pub const SO_PASSCRED: c_int = 16;
-pub const SCM_CREDENTIALS: c_int = 2;
-/// A sender's numbers as unix(7)'s ucred: pid, uid, gid.
+/// A sender's numbers as unix(7)'s ucred: pid, uid, gid, a word each.
 pub type Cred = (pid_t, uid_t, gid_t);
+const _: () = assert!(c::size_ucred == 12 && c::ucred_pid == 0 && c::ucred_uid == 4 && c::ucred_gid == 8, "a sender's numbers not as C has them");
 
 /// The kernel hands on each sender's numbers with its messages from now
 /// on: those it stated, or else its real uid and gid. A socket accepted
 /// from a listener so set has it too.
 pub fn pass_creds(fd: c_int) -> io::Result<()> {
     let on: c_int = 1;
-    chk(unsafe { setsockopt(fd, SOL_SOCKET, SO_PASSCRED, &on as *const c_int as *const c_void, 4) })
+    chk(unsafe { setsockopt(fd, SOL_SOCKET, c::SO_PASSCRED, &on as *const c_int as *const c_void, 4) })
 }
 
 /// The peer of a unix socket: pid, uid, gid.
 pub fn peer(fd: c_int) -> io::Result<(pid_t, uid_t, gid_t)> {
     let mut v = [0u32; 3];
-    let mut len: u32 = 12;
-    chk(unsafe { getsockopt(fd, SOL_SOCKET, SO_PEERCRED, v.as_mut_ptr() as *mut c_void, &mut len) })?;
+    let mut len = c::size_ucred as u32;
+    chk(unsafe { getsockopt(fd, SOL_SOCKET, c::SO_PEERCRED, v.as_mut_ptr() as *mut c_void, &mut len) })?;
     Ok((v[0] as pid_t, v[1], v[2]))
 }
-pub const SO_PEERGROUPS: c_int = 59;
 /// The peer's groups as the kernel took them at its connect, Linux 4.13 on.
 pub fn peer_groups(fd: c_int) -> io::Result<Vec<gid_t>> {
     let mut v = vec![0 as gid_t; 256];
     loop {
         let mut len = (v.len() * 4) as u32;
-        let r = unsafe { getsockopt(fd, SOL_SOCKET, SO_PEERGROUPS, v.as_mut_ptr() as *mut c_void, &mut len) };
+        let r = unsafe { getsockopt(fd, SOL_SOCKET, c::SO_PEERGROUPS, v.as_mut_ptr() as *mut c_void, &mut len) };
         if r == 0 { v.truncate(len as usize / 4); return Ok(v); }
         let e = io::Error::last_os_error();
         // ERANGE: len now says how much the list needs
-        if e.raw_os_error() == Some(34) && (len as usize / 4) > v.len() { v.resize(len as usize / 4, 0); continue; }
+        if e.raw_os_error() == Some(c::ERANGE) && (len as usize / 4) > v.len() { v.resize(len as usize / 4, 0); continue; }
         return Err(e);
     }
 }
 
-const CMSG_HDR: usize = std::mem::size_of::<usize>() + 2 * std::mem::size_of::<c_int>();
-fn cmsg_align(n: usize) -> usize { let a = std::mem::size_of::<usize>(); (n + a - 1) & !(a - 1) }
+// a control message's head: its length, a usize, then its level and its type
+const _: () = assert!(c::cmsghdr_cmsg_len == 0 && c::cmsghdr_cmsg_level == std::mem::size_of::<usize>() && c::cmsghdr_cmsg_type == c::cmsghdr_cmsg_level + 4
+    && c::size_cmsghdr == c::cmsghdr_cmsg_type + 4, "a control message's head not as C has it");
+const CMSG_HDR: usize = c::size_cmsghdr;
+fn cmsg_align(n: usize) -> usize { (n + c::cmsg_alignto - 1) & !(c::cmsg_alignto - 1) }
 fn space(n: usize) -> usize { cmsg_align(CMSG_HDR) + cmsg_align(n) }
 
 /// One control message of the socket level appended to ctl.
@@ -104,10 +106,10 @@ pub fn send_with_fds(sock: c_int, data: &[u8], fds: &[c_int], cred: Option<Cred>
 /// One message, the open files beside it, and its sender's numbers when the
 /// receiving socket asked for them by pass_creds.
 pub fn recv_with_fds(sock: c_int, buf: &mut [u8], maxfds: usize) -> io::Result<(usize, Vec<c_int>, Option<Cred>)> {
-    let mut ctl = vec![0u8; space(maxfds * 4) + space(12)];
+    let mut ctl = vec![0u8; space(maxfds * 4) + space(c::size_ucred)];
     let mut iov = iovec { base: buf.as_mut_ptr() as *mut c_void, len: buf.len() };
     let mut m = msghdr { name: std::ptr::null_mut(), namelen: 0, iov: &mut iov, iovlen: 1, control: ctl.as_mut_ptr() as *mut c_void, controllen: ctl.len(), flags: 0 };
-    let r = unsafe { recvmsg(sock, &mut m, 0x4000_0000 /* MSG_CMSG_CLOEXEC */) };
+    let r = unsafe { recvmsg(sock, &mut m, c::MSG_CMSG_CLOEXEC) };
     if r < 0 { return Err(io::Error::last_os_error()); }
     let (mut fds, mut cred) = (Vec::new(), None);
     let (got, o, hl) = (m.controllen.min(ctl.len()), std::mem::size_of::<usize>(), cmsg_align(CMSG_HDR));
@@ -119,7 +121,7 @@ pub fn recv_with_fds(sock: c_int, buf: &mut [u8], maxfds: usize) -> io::Result<(
         let (lvl, typ, n) = (word(at + o) as c_int, word(at + o + 4) as c_int, clen - hl);
         if lvl == SOL_SOCKET && typ == SCM_RIGHTS {
             fds.extend((0..n / 4).map(|i| word(at + hl + 4 * i) as c_int));
-        } else if lvl == SOL_SOCKET && typ == SCM_CREDENTIALS && n >= 12 {
+        } else if lvl == SOL_SOCKET && typ == SCM_CREDENTIALS && n >= c::size_ucred {
             cred = Some((word(at + hl) as pid_t, word(at + hl + 4), word(at + hl + 8)));
         }
         at += cmsg_align(clen);

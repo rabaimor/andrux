@@ -98,13 +98,13 @@ pub fn main(args: Vec<String>) -> i32 {
     // states none, its real ones as the kernel adds them
     if let Err(e) = sys::pass_creds(l.as_raw_fd()) { eprintln!("sud: the socket @{sock} can't take its callers' numbers: {e}"); return 1; }
     // each start's handler is reaped by the kernel
-    sys::set_signal(17, sys::SIG_IGN);
+    sys::set_signal(event::SIGCHLD, sys::SIG_IGN);
     log(&format!("listening on @{sock}"));
     for c in l.incoming() {
         let Ok(c) = c else { continue };
         match sys::do_fork() {
             Ok(0) => {
-                sys::set_signal(17, sys::SIG_DFL);
+                sys::set_signal(event::SIGCHLD, sys::SIG_DFL);
                 drop(l);
                 let code = handle(c);
                 sys::exit_now(code);

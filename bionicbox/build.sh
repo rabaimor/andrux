@@ -5,7 +5,9 @@
 # compiler-rt's builtins added. Targets: aarch64-linux-android,
 # armv7-linux-androideabi, x86_64-linux-android; all three without one.
 # --rig builds the rigs' build, feature rig; --kfault the kernel rig's,
-# feature kfault. LAYOUT names another layout file. From the environment,
+# feature kfault. LAYOUT names another layout file. The kernel's and bionic's
+# numbers come from the NDK's headers for each target: numbers.c, numbers.rs
+# beside the target's libc.a. From the environment,
 # with no default: NDK, the NDK r30's folder, and RUST_TOOLS, the folder that
 # holds rustup-home and cargo-home, the pinned Rust in them.
 # Out: $OUT/<target>/bionicbox, OUT=/tmp/bionicbox-out without it, and beside
@@ -49,6 +51,11 @@ for t in "$@"; do
 	loc=$CARGO_TARGET_DIR/libc-loc/$t
 	mkdir -p "$loc"
 	[ -f "$loc/libc.a" ] || "$N/bin/llvm-objcopy" --localize-symbol=rust_eh_personality "$N/sysroot/usr/lib/$lt/libc.a" "$loc/libc.a"
+	"$N/bin/clang" --no-default-config "--target=$ct$API" -S -o "$loc/numbers.s" "$here/numbers.c"
+	sed -n 's/^[[:space:]]*\.ascii[[:space:]]*"->\(.*\)"$/\1/p' "$loc/numbers.s" > "$loc/numbers.new"
+	# the same list keeps its file, so cargo builds nothing anew for it
+	cmp -s "$loc/numbers.new" "$loc/numbers.rs" || cp "$loc/numbers.new" "$loc/numbers.rs"
+	export "BBX_NUMBERS=$loc/numbers.rs"
 	TU=$(echo "$t" | tr 'a-z-' 'A-Z_')
 	eval "export CARGO_TARGET_${TU}_LINKER=$N/bin/clang"
 	# no config of the clang's own: a package builder's, read by the target's

@@ -90,7 +90,7 @@ pub fn release(pids: &[i32]) -> Vec<i32> {
     let mut left = vec![];
     for &p in pids {
         if !ours(p) { continue; }
-        let _ = os::signal(p, 15);
+        let _ = os::signal(p, crate::sys::c::SIGTERM);
         let t = Instant::now();
         while ours(p) && t.elapsed() < os::millis(5_000) { os::nap(100); }
         if ours(p) { left.push(p); }
