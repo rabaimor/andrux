@@ -62,7 +62,7 @@ pub fn written() -> Vec<Service> {
 }
 
 /// Whether a service is one of those that keep the phone cool.
-pub fn cools(name: &str) -> bool { name.to_ascii_lowercase().contains(HEAT) }
+pub fn cools(name: &str) -> bool { let n = name.to_ascii_lowercase(); HEAT.iter().any(|w| n.contains(w)) }
 
 /// Why a running service stays, or None when the stop takes it.
 pub fn why_kept(name: &str, written: &[Service]) -> Option<&'static str> {

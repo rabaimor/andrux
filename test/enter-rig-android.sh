@@ -24,7 +24,7 @@ afstand() {
 	printf '%s\n' 'service bpfd /apex/com.android.net/bin/bpfd' '    reboot_on_failure reboot,bpfd-failed' > "$RIG/apex/com.android.net/etc/bpfd.rc"
 	# a versioned folder is the same package mounted a second time: init reads the plain one
 	printf '%s\n' 'service logd /system/bin/logd' '    critical' > "$RIG/apex/com.android.net@34/etc/old.rc"
-	for s in adbd audioserver bpfd hwservicemanager lmkd logd netd sec-thermal-1-0 servicemanager surfaceflinger ueventd \
+	for s in adbd audioserver bpfd horae hwservicemanager lmkd logd netd sec-thermal-1-0 servicemanager surfaceflinger ueventd \
 		vendor.ThermalGuard vendor.wifi_hal vold watchdogd zygote zygote_secondary; do echo "init.svc.$s=running"; done > "$RIG/props"
 	printf '%s\n' 'init.svc.bootanim=stopped' 'init.svc.apexd=stopped' 'ro.product.model=rig' >> "$RIG/props"
 	proc 300 /system/bin/watchdogd /dev/watchdog0 '0::/uid_0/pid_300'
@@ -70,13 +70,14 @@ if run_case 50; then
 	door init 2000 stop --guide
 	want "exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
 	want "Android's own stop's services first, then the rest: $(/usr/bin/grep NAME "$RIG/out")" has "$RIG/out" "for each of: ${STOPPED% }"
-	want "the count" has "$RIG/out" "init runs 17 services; a stop asks init for 7 of them"
+	want "the count" has "$RIG/out" "init runs 18 services; a stop asks init for 7 of them"
 	want "the maker's thermal service kept" exact "$RIG/out" "[*] kept: sec-thermal-1-0, the phone's heat"
 	want "whatever its letters' case" exact "$RIG/out" "[*] kept: vendor.ThermalGuard, the phone's heat"
+	want "Oppo's, which has another name" exact "$RIG/out" "[*] kept: horae, the phone's heat"
 	want "storage by its role" exact "$RIG/out" "[*] kept: vold, its role"
 	want "a critical one" exact "$RIG/out" "[*] kept: lmkd, marked critical or reboot_on_failure"
 	want "an APEX's reboot_on_failure" exact "$RIG/out" "[*] kept: bpfd, marked critical or reboot_on_failure"
-	want "no line on heat where a service holds it" hasnt "$RIG/out" "thermal in its name"
+	want "no line on heat where a service holds it" hasnt "$RIG/out" "horae in its name"
 	want "what init hides from others is said" has "$RIG/out" "[!] not run as root: init shows some of its services to root alone"
 	want "nothing asked of init" hasnt "$RIG/log" "setprop"
 	door init 2000 stop
@@ -155,11 +156,11 @@ fi
 # 55. A phone with no thermal service: said, by the guide and by the stop.
 if run_case 55; then
 	afstand
-	/usr/bin/sed -i '/hermal/d' "$RIG/props"
+	/usr/bin/sed -i '/hermal/d; /horae/d' "$RIG/props"
 	door init 2000 stop --guide
-	want "the guide says it" has "$RIG/out" "[!] no running service has thermal in its name"
+	want "the guide says it" has "$RIG/out" "[!] no running service has thermal or horae in its name"
 	door init 0 stop --stay
-	want "the stop too" has "$RIG/out" "[!] no running service has thermal in its name"
+	want "the stop too" has "$RIG/out" "[!] no running service has thermal or horae in its name"
 	want "and still stops, got $rc" [ "$rc" = 0 ]
 	afend
 fi

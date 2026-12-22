@@ -52,12 +52,15 @@ use std::io::{Read, Write};
 
 /// Kept by role, whatever the phone's files say.
 pub const KEEP: &[&str] = &["ueventd", "watchdogd", "vold", "adbd", "servicemanager", "hwservicemanager", "vndservicemanager"];
-/// Kept for the phone's heat: a service with this in its name. The heat is
-/// held by the maker's own thermal service on some phones and by a daemon
-/// beside it on others, thermal-engine or thermal_core, which Android's
-/// registries do not name; every one of over a thousand service lines read
-/// in public device trees, 12-22, carries the word.
-pub const HEAT: &str = "thermal";
+/// Kept for the phone's heat: a service with one of these in its name. The
+/// heat is held by the maker's own thermal service on some phones and by a
+/// daemon beside it on others, thermal-engine or thermal_core, which
+/// Android's registries do not name. horae is Oppo's, OnePlus's and
+/// realme's: its service line stands in their phones' files, its driver
+/// among their kernels' thermal ones (read 12-22). A maker's daemon under a
+/// name not listed here is stopped with the rest, and nothing says so when
+/// a service of these runs beside it.
+pub const HEAT: &[&str] = &["thermal", "horae"];
 /// Android's own stop's services, in its order; started again in reverse.
 pub const FRAMEWORK: &[&str] = &["zygote", "zygote_secondary", "audioserver", "surfaceflinger", "netd"];
 /// Minutes until Android comes back by itself after a stop, by default.

@@ -11,7 +11,7 @@ fn running() -> Vec<String> { plan::services().into_iter().filter(|(_, s)| s == 
 
 /// Said when no service that keeps the phone cool is known to stay.
 fn heat(run: &[String]) {
-    if !run.iter().any(|r| plan::cools(r)) { say(&format!("[!] no running service has {HEAT} in its name: with Android stopped, nothing but the kernel's own limits is known to hold the phone's heat")); }
+    if !run.iter().any(|r| plan::cools(r)) { say(&format!("[!] no running service has {} in its name: with Android stopped, nothing but the kernel's own limits is known to hold the phone's heat", HEAT.join(" or "))); }
 }
 
 /// What a stop would take and keep, run by anyone; nothing asked of init.
