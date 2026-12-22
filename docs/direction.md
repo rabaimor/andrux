@@ -1,6 +1,6 @@
 # Direction
 
-Every decision so far, and what is still open; started 2026-11-26, rewritten 2026-12-15 for the decisions of 2026-12-14 and 12-15, every stale line replaced; the decisions of 12-15 01:21 to 01:5x added the same night; rewritten again 2026-12-16 for that night's, 03:15 to 06:33, each with the time of the owner's words; seven more of 07:34 added the same morning; brought to 2026-12-19 that evening, the day's decisions each with its time.
+Every decision so far, and what is still open; started 2026-11-26, brought to 2026-12-22. A date and a time beside a decision are its own; it stands until a later one replaces it, and the old line then goes.
 
 ## 1. Decided
 
@@ -24,7 +24,7 @@ Every decision so far, and what is still open; started 2026-11-26, rewritten 202
 - One library and one program hold what Android forces: `libbionic-compat`, linked ahead of bionic in every package, and bionicbox; a gap found later is fixed in them, never by a rebuild of the packages (12-19 18:10:02).
 - Small files, in code as in docs: one module per command, each opening with its own summary; a source file past 300 lines splits by topic, and `test/size-check.sh` fails the build that keeps one (12-19 12:48:00).
 - Built for everyone, tested on a few phones: no default rests on one owner's priorities or one maker's firmware.
-- No license yet, on purpose, until the project has found its people.
+- No license until its owner picks one, on purpose: none is added, and having none holds nothing back (12-22 06:31).
 
 ### The tree
 
@@ -88,13 +88,14 @@ Every decision so far, and what is still open; started 2026-11-26, rewritten 202
 
 ### Packages
 
-- Every program is built against Android's own C library, bionic; musl only for a program that exists for nothing else. One library, `libbionic-compat`, linked ahead of bionic in every package, holds everything bionic lacks that a Linux program expects, and a gap found later is fixed in it, never by a rebuild of the packages; today it answers user and group lookups from `etc/passwd`, `etc/group` and Android's own data, and shadow's own functions, `getspnam` and the rest, from `etc/shadow`, and hands every other name and number to bionic, so a stock program finds andrux's users as on Linux.
+- Every program is built against Android's own C library, bionic; musl only for a program that exists for nothing else. One library, `libbionic-compat`, linked ahead of bionic in every package, holds everything bionic lacks that a Linux program expects, and a gap found later is fixed in it, never by a rebuild of the packages; today it answers user and group lookups from `etc/passwd`, `etc/group` and Android's own data, and shadow's own functions, `getspnam` and the rest, from `etc/shadow`, and hands every other name and number to bionic, so a stock program finds andrux's users as on Linux; it carries bionic's own newer calls down to Android 7, and musl's where bionic has none; and a name lookup goes to Android's resolver while that runs, else to the servers of `etc/resolv.conf` (12-19): [libbionic-compat](../libbionic-compat/README.md).
 - Password hashing in the recommended preset is libxcrypt's, yescrypt by default, ported as Arch builds it; the minimal preset's is busybox's own.
-- The packages are PKGBUILDs we host, converted from Termux's recipes and checked, since a conversion on each phone would pay only if it never failed. The manager is apk and the builder abuild, Alpine's, in place of pacman and makepkg (12-16 06:33:10, "this is now the most obvious yes, this isn't arch, it doesn't has to be arch"); apk 3.0.12 links fully static against bionic with no patch (measured 12-16); pacman ships until the switch is built. A Termux patch is kept only where Android forces it: the six `TERMUX_USB_FD` patches of libusb, adb and fastboot, which hand a USB device over from the Termux:API app, are gone.
+- The packages are APKBUILDs we host, converted once from Termux's recipes and checked, since a conversion on each phone would pay only if it never failed; they run in busybox's `ash`, Alpine's way, and what a script can't carry over is done by hand, properly, never kept near Termux's text (12-19 19:37:32). The manager is apk and the builder abuild, Alpine's, in place of pacman and makepkg (12-16 06:33:10); apk 3.0.12 links fully static against bionic with no patch (measured 12-16). A Termux patch is kept only where Android forces it: the six `TERMUX_USB_FD` patches of libusb, adb and fastboot, which hand a USB device over from the Termux:API app, are gone.
 - Two repositories, one of sources and one of built packages, with the same package names, so anyone can switch between fast and flexible, as the AUR beside Chaotic-AUR.
-- Alpine's names (12-16 07:34): the repository of the base packages is `main`, the package of the base's own files is `baselayout`, and no package is named `andrux`.
+- Alpine's names (12-16 07:34): the repository of the base packages is `main`, the package of the base's own files is `baselayout`, its own program's `bionicbox`, and no package is named `andrux`; `base` names them all and holds nothing, so a change of the base reaches a phone by `apk upgrade` (12-20 00:04).
 - The oldest Android supported is API 24, Android 7.0: every program and package is built for it (12-16 07:34).
 - The repository's index is signed by a project key, its owner's, and the installer carries the key's public half, so a phone trusts the repository from its first install, as Alpine's `alpine-keys` does (12-16 07:34).
+- Every library carries its version in its name, as on Linux, meson's and cmake's among them, which name an Android library without one (12-20 00:04).
 - Static libraries are dropped from packages, as Arch's `!staticlibs`; a package opts in to ship its own.
 - The package manager runs as root, and the whole tree has Linux's permissions: no unprivileged app may install anything.
 - Every package is built from source; a local update rebuilds what is compiled in.
@@ -103,14 +104,17 @@ Every decision so far, and what is still open; started 2026-11-26, rewritten 202
 
 - What any user benefits from ships in the installer and the release, never set up by hand on one phone. The installer is generated from its list, never edited by hand, and proven by its rig before it ships.
 - The installer's reference is `setup-alpine`: small scripts, each one step and each runnable alone, which the whole install calls in order (12-16 07:34).
-- An update of a phone goes through `--undo --keep` and `--restore`; a release that moves a values file moves the owner's values across in one installer step, proven in the same chain.
-- The project's own phones take no intermediate release: one update with everything decided here.
-- Every bit of progress is committed and pushed the day it is made, in every repository of the project, so nothing waits in a pile before 1.0; until then the README says the first real release is still ahead and where the project stands (12-19 12:48:00).
+- A phone is brought up to date by `apk upgrade`, as Alpine's own base is (12-19); the installer's `--undo --keep` and `--restore` take the system away and put it back with its users' data.
+- Everything is built once in its final form, behind a gate: about a dozen packages run first on a phone with Android stopped, so nothing found late asks for a second build of all (12-19 17:13). From the base on, the project's own phones carry the latest state as it lands.
+- Every bit of progress is committed and pushed the day it is made, in every repository of the project, so nothing waits in a pile before 1.0 (12-19 12:48:00).
+- The repository is public from 2026-12-22, ahead of the first release, so anyone can follow it: until 1.0 the README says that the first real release is still ahead, and its part "Where it stands" shows what is decided, how far each piece is and what is left, changed with the work itself (12-22 06:31).
+- A commit keeps its `Co-Authored-By` line and never a link to a session, which opens for one person alone (12-22).
 
 ## 2. Open
 
-- **apk's switch:** from its measurement, one layout patch for apk's config path, its `force-no-chroot`, and how install scripts run with no chroot; the preset's form under apk, a meta package, a `world` file or the installer's list; the one rebuild waits on the switch.
+- **The recommended preset's form under apk:** a meta package, a `world` file or the installer's list.
+- **The release itself:** where the packages and the releases are hosted, version numbers, and how the first download is trusted.
 - **The boot hook's file:** whether the installer writes it, an opt-in since it lies outside the root, or the owner places it by the documentation alone; and which early hook a phone with no root solution's boot folder uses.
 - Where Android's own variables are read on a phone: init's own environment holds few of them, and which process's holds them all is to be measured.
-- **The network with Android stopped:** Wi-Fi's own daemon, an address, routes and name lookups of andrux's own once the framework is gone; whether `netd` still answers bionic's lookups, or a resolver goes into `libbionic-compat`, is the one answer that can still touch what every package carries.
+- **The network with Android stopped:** Wi-Fi's own daemon, an address and routes of andrux's own once the framework is gone. Name lookups are ready for it: with Android stopped, `libbionic-compat` answered from the tree's own `etc/hosts` on a phone; a question to a server waits on that network.
 - **Thermal limits with Android stopped:** `af stop` takes the thermal HAL with the maker's other services; whether the kernel's own trip points still cap the clocks is measured before the stop is offered.
