@@ -25,7 +25,9 @@ pub(super) fn resolve(d: &Door, c: &str) -> Who {
     let found = if numeric { users::pw_find(&passwd, By::Uid(&user)) } else { users::pw_find(&passwd, By::Name(&user)) };
     let r = os::root();
     let (n, u, g, ph, ps, pw) = match found {
-        Some(p) => (p.name, p.uid, p.gid, p.home, p.shell, true),
+        // nologin says a user no one has taken: root enters it all the same,
+        // by the default shell, as one with no line; su refuses it
+        Some(p) => (p.name, p.uid, p.gid, p.home, if p.shell == os::bin("nologin") { String::new() } else { p.shell }, true),
         None => {
             let (n, u) = if !numeric {
                 match os::android_uid(&user) {

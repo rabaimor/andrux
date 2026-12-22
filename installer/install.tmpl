@@ -21,8 +21,8 @@
 #                  TEXT; else it is passed over in silence
 #   ask NAME KIND DEFAULT QUESTION  a question; its answer becomes {NAME}.
 #                  KIND says what an answer is: user, a user's name or no;
-#                  shell, a program's full path; groups, names with commas
-#                  or none. DEFAULT stands with no terminal to ask on.
+#                  groups, names with commas or none. DEFAULT stands with
+#                  no terminal to ask on.
 #   option --WORD  after an ask: the installer's option that answers it
 #                  beforehand
 #   tty CMD        an entry on the terminal itself, offered again until it
@@ -117,8 +117,8 @@ fails the release's apk and busybox could not be made programs: push the release
 @labels
 do    cat {ROOT}/etc/passwd
 show  root:x:0:0::{ROOT}/root:
-show  system:x:1000:1000::{ROOT}/home/system:
-show  shell:x:2000:2000::{ROOT}/home/shell:
+show  system:x:1000:1000::{ROOT}/home/system:{ROOT}/usr/bin/nologin
+show  shell:x:2000:2000::{ROOT}/home/shell:{ROOT}/usr/bin/nologin
 show  sshd:x:22:22:sshd:/dev/null:{ROOT}/usr/bin/nologin
 fails Android's own names and numbers for root, system and shell are not AOSP's on this phone, or Alpine's sshd is not there
 do    cat {ROOT}/etc/group
@@ -149,21 +149,18 @@ tty   {ROOT}/usr/bin/enter root -c passwd
 == 5. A user, if you want one; the install ends with root alone without
 ask   USER user no Take a user? Its name, sys, Android's uid 3 that nothing runs as, the one suggested, a new name, or no
 option --user
-ask   SHELL shell {ROOT}/usr/bin/sh Its login shell, by its full path?
-option --shell
-unless USER no
 ask   GROUPS groups none Groups it joins beside inet, as media_rw for the phone's shared storage at /data/media/0: names with a comma between them, or none
 option --group
 unless USER no
 do    id -u {USER} 2>/dev/null || { [ {USER} = sys ] && echo 3; } || echo new
 unless USER no
 capture UID
-do    {ROOT}/usr/bin/enter root -c 'adduser -D -H -s {SHELL} {USER}'
+do    {ROOT}/usr/bin/enter root -c 'adduser -D -H -s {ROOT}/usr/bin/sh {USER}'
 when  UID new
 fails busybox's adduser did not make {USER}
 do    sed -i '/^{USER}:/d' {ROOT}/etc/passwd {ROOT}/etc/shadow
 unless UID new
-do    printf '%s\n' '{USER}:x:{UID}:{UID}::{ROOT}/home/{USER}:{SHELL}' >> {ROOT}/etc/passwd
+do    printf '%s\n' '{USER}:x:{UID}:{UID}::{ROOT}/home/{USER}:{ROOT}/usr/bin/sh' >> {ROOT}/etc/passwd
 unless UID new
 fails {USER} could not be taken: its line of etc/passwd
 do    printf '%s\n' '{USER}:*::0:::::' >> {ROOT}/etc/shadow

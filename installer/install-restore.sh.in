@@ -84,6 +84,7 @@ finish() {
 	say "      @ROOT@/usr/bin/enter root"
 	case ${c_USER-no} in no) ;; *) say "    or as the user taken:"; say "      @ROOT@/usr/bin/enter $c_USER" ;; esac
 	say "[*] Inside, a package's service is started, now and at each start: dinitctl enable <service>"
+	case ${c_USER-no} in no) ;; *) say "[*] $c_USER's shell is sh; another, as dash, inside as root: apk add dash, then"; say "      sed -i '/^$c_USER:/s|[^:]*\$|@ROOT@/usr/bin/dash|' @ROOT@/etc/passwd" ;; esac
 	if [ "$renew" = restore ]; then say ""; say "[*] now the users' data moved back from $KEEP"; restore; fi
 	exit 0
 }

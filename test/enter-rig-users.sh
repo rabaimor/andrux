@@ -64,6 +64,8 @@ exit 0'
 	want "by its number, its line" [ "$(/usr/bin/cat "$RIG/out")" = radio ]
 	door init 0 sys -c true
 	want "sys's groups from etc/group, in its order" has "$RIG/log" "drop :3:3:3003:1023:1005"
+	door init 0 system -c 'echo "$USER $SHELL"'
+	want "a line whose shell is nologin, no one's yet: root enters it by the default shell" [ "$(/usr/bin/cat "$RIG/out")" = "system $RIG/bin/fakeshell" ]
 	door init 0 4321 -c true
 	want "a number no line lists: its own group and inet" has "$RIG/log" "drop :4321:4321:3003"
 	door init 0 zed -c true

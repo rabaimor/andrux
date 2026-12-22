@@ -16,7 +16,7 @@
 # own view of the mounts, which it enters itself, so every way in gives the
 # same result; a shell that can't is refused whole, before any step.
 #
-# usage: sh install [--walk | --guide] [--user NAME [--shell PATH] [--group NAME]...]
+# usage: sh install [--walk | --guide] [--user NAME [--group NAME]...]
 #        sh install [--walk | --guide] --undo [--keep [PATH]] | --restore [PATH]
 #   (nothing)  each step shown, then run; it stops only at a step that shows
 #              anything else than it must, or ends with another code, and
@@ -25,7 +25,6 @@
 #              and with none it ends with root alone
 #   --user     the user to take, answered beforehand: a name of Android's
 #              own, sys the one suggested, or a new one; no for none
-#   --shell    that user's login shell, the tree's sh without it
 #   --group    a group it joins beside inet, once a group
 #   --walk     each step shown; Enter runs it, b takes back the steps done,
 #              q stops there
@@ -91,14 +90,13 @@ refuse() { put "[-] andrux-install: $*; nothing was done" >&2; exit 2; }
 usage() {
 	say "install: andrux put on this phone at @ROOT@, from scratch, as root."
 	say ""
-	say "usage: sh $0 [--walk | --guide] [--user NAME [--shell PATH] [--group NAME]...]"
+	say "usage: sh $0 [--walk | --guide] [--user NAME [--group NAME]...]"
 	say "       sh $0 [--walk | --guide] --undo [--keep [PATH]] | --restore [PATH]"
 	say "  (nothing)  each step shown, then run; it stops only at a step that"
 	say "             shows anything else than it must, and offers its way back;"
 	say "             on a terminal it asks root's password and for a user"
 	say "  --user     the user to take: Android's own, sys the one suggested, or a"
 	say "             new name; no for none, as with no terminal to ask on"
-	say "  --shell    that user's login shell, the tree's sh without it"
 	say "  --group    a group it joins beside inet, once a group"
 	say "  --walk     each step shown; Enter runs it, b takes back the steps done,"
 	say "             q stops there"
@@ -121,7 +119,6 @@ KEEP=$R.data
 ininit=0
 # the answers given beforehand, by the word that keeps each
 a_USER=
-a_SHELL=
 a_GROUPS=
 while [ $# -gt 0 ]; do
 	case $1 in
@@ -131,23 +128,22 @@ while [ $# -gt 0 ]; do
 		[ -z "$renew" ] || refuse "one of --keep and --restore at a time"
 		renew=${1#--}
 		case ${2-} in /*) KEEP=$2; shift ;; esac ;;
-	--user|--shell|--group)
+	--user|--group)
 		[ $# -ge 2 ] || refuse "$1 needs its word after it"
 		case $2 in ''|-*|*[!A-Za-z0-9._/,-]*) refuse "$1 takes a plain word, and '$2' is none" ;; esac
 		case $1 in
 		--user) a_USER=$2 ;;
-		--shell) a_SHELL=$2 ;;
 		--group) a_GROUPS=${a_GROUPS:+$a_GROUPS,}$2 ;;
 		esac
 		shift ;;
 	--in-init) ininit=1 ;;
 	-h|--help) usage; exit 0 ;;
-	*) refuse "no word '$1' here: --walk, --guide, --user, --shell, --group, --undo, --keep and --restore are, and -h shows them" ;;
+	*) refuse "no word '$1' here: --walk, --guide, --user, --group, --undo, --keep and --restore are, and -h shows them" ;;
 	esac
 	shift
 done
-[ -z "$a_USER$a_SHELL$a_GROUPS" ] || { [ "$undo" = 0 ] && [ -z "$renew" ]; } || refuse "--user, --shell and --group go with an install, not with --undo or --restore"
-[ -z "$a_SHELL$a_GROUPS" ] || [ "${a_USER:-no}" != no ] || refuse "--shell and --group say how --user's user is taken: name it with them"
+[ -z "$a_USER$a_GROUPS" ] || { [ "$undo" = 0 ] && [ -z "$renew" ]; } || refuse "--user and --group go with an install, not with --undo or --restore"
+[ -z "$a_GROUPS" ] || [ "${a_USER:-no}" != no ] || refuse "--group says what --user's user joins: name it with it"
 
 if [ -n "$renew" ]; then
 	[ "$renew" = restore ] || [ "$undo" = 1 ] || refuse "--keep goes with --undo"
@@ -210,7 +206,6 @@ if [ "$mode" != guide ]; then
 		[ "$undo" = 0 ] || words="$words --undo"
 		[ -z "$renew" ] || words="$words --$renew $KEEP"
 		[ -z "$a_USER" ] || words="$words --user $a_USER"
-		[ -z "$a_SHELL" ] || words="$words --shell $a_SHELL"
 		[ -z "$a_GROUPS" ] || words="$words --group $a_GROUPS"
 		say "[*] on in init's own view, so every way in gives the same result:"
 		say "    $BB nsenter --mount=/proc/1/ns/mnt -- /system/bin/sh $self $words"

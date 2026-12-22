@@ -18,8 +18,9 @@ users_file() {
 		case $uu$ug in ''|*[!0-9]*) die "Android gives no number for '$un': nothing printed" ;; esac
 		[ -n "$uu" ] && [ -n "$ug" ] || die "Android gives no number for '$un': nothing printed"
 		case $ugn in ''|.*|-*|*[!A-Za-z0-9._-]*) die "Android gives no plain name for the group of '$un': nothing printed" ;; esac
-		if [ "$uu" = 0 ]; then uh=$ROOT/root; else uh=$ROOT/home/$un; fi
-		ufp="$ufp$un:x:$uu:$ug::$uh:$NL"
+		# nologin until its owner takes it, as every user but root
+		if [ "$uu" = 0 ]; then uh=$ROOT/root us=; else uh=$ROOT/home/$un us=$ROOT/usr/bin/nologin; fi
+		ufp="$ufp$un:x:$uu:$ug::$uh:$us$NL"
 		case $ufgs in *" $ug "*) ;; *) ufgs="$ufgs$ug "; ufg="$ufg$ugn:x:$ug:$NL" ;; esac
 		[ "$uu" = 0 ] || ufm="$ufm${ufm:+,}$un"
 	done

@@ -19,12 +19,12 @@ part() { sed '1,/^$/d' "$here/installer/$1" | sed 's|/system/bin/sh|/usr/bin/mks
 {
 	printf '%s\n' "NL='" "'" 'put() { print -r -- "$1"; }' 'putn() { print -rn -- "$1"; }' 'say() { put "$*"; }' \
 		'backread() { return 0; }' "SRC=$RIG self=$RIG/list n=0 TOTAL=9 over= caps= ans= eof=0 done_u= all_u= back_cmd= back_want=" \
-		'mode=${MODE:-run} undo=${UNDO:-0} renew=${RENEW-} a_USER=${A_USER-} a_SHELL=${A_SHELL-} a_GROUPS=${A_GROUPS-}'
+		'mode=${MODE:-run} undo=${UNDO:-0} renew=${RENEW-} a_USER=${A_USER-} a_GROUPS=${A_GROUPS-}'
 	part install-asks.sh.in; part install-steps.sh.in
 	printf '%s\n' "p '1. the list'" "t 'echo terminal >> $RIG/log; [ -e $RIG/ok ] || { : > $RIG/ok; exit 1; }'" \
-		"q USER user 'no' 'A user?' o --user" "q SHELL shell '/bin/sh' 'Its shell?' o --shell n USER 'no'" "q GROUPS groups 'none' 'Groups?' o --group n USER 'no'" \
+		"q USER user 'no' 'A user?' o --user" "q GROUPS groups 'none' 'Groups?' o --group n USER 'no'" \
 		"e 'case {USER} in sys) echo 3 ;; *) echo new ;; esac' c UID n USER 'no'" "e 'echo adduser {USER} >> $RIG/log' w UID 'new'" \
-		"e 'echo take {USER} {UID} {SHELL} >> $RIG/log' u 'rm -f $RIG/taken' n UID 'new'" "e 'echo groups {GROUPS} >> $RIG/log' n GROUPS 'none'" \
+		"e 'echo take {USER} {UID} >> $RIG/log' u 'rm -f $RIG/taken' n UID 'new'" "e 'echo groups {GROUPS} >> $RIG/log' n GROUPS 'none'" \
 		"t 'echo passwd {USER} >> $RIG/log' n USER 'no'" 'say "ended, passed over:$over; undo:$(print -rn -- "$all_u" | tr "\n" "|")"'
 } > "$RIG/list"
 go() { rm -f "$RIG/log" "$RIG/ok"; : > "$RIG/log"; env "$@" /usr/bin/mksh "$RIG/list" > "$RIG/o" 2>&1; rc=$?; }
@@ -32,15 +32,15 @@ go() { rm -f "$RIG/log" "$RIG/ok"; : > "$RIG/log"; env "$@" /usr/bin/mksh "$RIG/
 go MODE=run < /dev/null
 want "no input: root alone, no step of a user's run or named" eval 'ran "" && has "{USER} is no" && hasnt "take " && has "ended"'
 want "no input: the terminal's step passed over, said with its line" eval 'has "no terminal to ask on; run it when you want: echo terminal" && has "passed over: 1;"'
-printf 'sys\n\n\n' > "$RIG/in"; go MODE=run < "$RIG/in"
-want "sys, then two defaults: taken by its number, no adduser, no groups" eval 'ran "take sys 3 /bin/sh|"'
+printf 'sys\n\n' > "$RIG/in"; go MODE=run < "$RIG/in"
+want "sys, then the default: taken by its number, no adduser, no groups, no shell asked" eval 'ran "take sys 3|" && hasnt shell'
 want "the step for a new name said as passed over" has "passed over, since {UID} is '3', not 'new'"
-printf 'bob\n/bin/sh\nmedia_rw,audio\n' > "$RIG/in"; go MODE=run < "$RIG/in"
+printf 'bob\nmedia_rw,audio\n' > "$RIG/in"; go MODE=run < "$RIG/in"
 want "a new name: adduser, no take; two groups" ran "adduser bob|groups media_rw,audio|"
-printf 'Bad\nroot\na b\nx:y\nsys\nsh\n/no/such\n/bin/sh\na,,b\nnone\n' > "$RIG/in"; go MODE=run < "$RIG/in"
-want "answers of no use asked again, each said why" eval 'ran "take sys 3 /bin/sh|" && has "a letter first" && has "root is on the phone already" && has "a shell goes by its full path" && has "no program at /no/such" && has "one comma between them"'
-go MODE=run A_USER=sys A_SHELL=/bin/sh A_GROUPS=media_rw < /dev/null
-want "answered beforehand: nothing asked" eval 'ran "take sys 3 /bin/sh|groups media_rw|" && hasnt "[?]"'
+printf 'Bad\nroot\na b\nx:y\nsys\na,,b\nnone\n' > "$RIG/in"; go MODE=run < "$RIG/in"
+want "answers of no use asked again, each said why" eval 'ran "take sys 3|" && has "a letter first" && has "root is on the phone already" && has "one comma between them"'
+go MODE=run A_USER=sys A_GROUPS=media_rw < /dev/null
+want "answered beforehand: nothing asked" eval 'ran "take sys 3|groups media_rw|" && hasnt "[?]"'
 go MODE=run A_USER=Bad < /dev/null
 want "a wrong answer beforehand stops it before any step of a user's" eval '[ $rc = 1 ] && ran "" && has "--user Bad is no answer to: A user?"'
 go MODE=run RENEW=restore A_USER= < "$RIG/in"
@@ -79,8 +79,8 @@ sys.stdout.buffer.write(out.replace(b'\r', b''))
 PY
 tty() { rm -f "$RIG/log" "$RIG/ok"; : > "$RIG/log"; timeout 20 python3 -I "$RIG/pty.py" "$RIG" "$@" > "$RIG/o" 2>&1; }
 P='passes it over: '
-tty "$P=>" "$P=>" 'A user? [no]: =>sys' 'shell? [/bin/sh]: =>' 'Groups? [none]: =>' "$P=>"
-want "a terminal: a step ended by 1 offered again, then gone on; the user's password last" eval 'ran "terminal|terminal|take sys 3 /bin/sh|passwd sys|" && has "it ended with 1" && has "passed over: 6;"'
+tty "$P=>" "$P=>" 'A user? [no]: =>sys' 'Groups? [none]: =>' "$P=>"
+want "a terminal: a step ended by 1 offered again, then gone on; the user's password last" eval 'ran "terminal|terminal|take sys 3|passwd sys|" && has "it ended with 1" && has "passed over: 5;"'
 tty "$P=>s" 'A user? [no]: =>'
 want "a terminal: s passes the password over, Enter takes no user" eval 'ran "" && has "passed over; run it when you want" && has "{USER} is no"'
 echo "installer-asks: $pass passed, $fail failed, $(date '+%F %T')"

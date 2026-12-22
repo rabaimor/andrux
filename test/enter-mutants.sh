@@ -103,6 +103,7 @@ rs "the refusal of any caller but root" 10 cmd/enter/mod.rs 'if !d.guide && me !
 rs "the session's environment the built one alone" 5 cmd/enter/landed.rs 'let e = crate::sys::exec(&sh, &argv, &words);' 'words.extend(d.caller.iter().map(|(k, v)| { let mut w = OsString::from(format!("{k}=")); w.push(v); w })); let e = crate::sys::exec(&sh, &argv, &words);'
 rs "the door's proof of its own path in init's view" 20 cmd/enter/mod.rs 'if devino(&there).is_none() || devino(&there) != devino(&d.me_path) {' 'if false {'
 rs "enter.conf's user line" 5 cmd/enter/user.rs 'let mut dflt = conf.last("user").map(|s| s.to_string()).unwrap_or_else(|| "root".into());' 'let mut dflt: String = "root".into();'
+rs "a user no one has taken entered by the default shell" 33 cmd/enter/user.rs 'if p.shell == os::bin("nologin")' 'if false'
 rs "enter alone is root" 15 cmd/enter/user.rs '.unwrap_or_else(|| "root".into());' '.unwrap_or_else(|| "sys".into());'
 rs "a command's own bytes" 7 cmd/enter/mod.rs 'd.cmd = args[i + 1..].join(OsStr::new(" "));' 'd.cmd = args[i + 1..].join(OsStr::new(" ")).to_string_lossy().into_owned().into();'
 rs "a handed on value's own bytes" 7 cmd/enter/inside.rs 'wd.push(v);' 'wd.push(v.to_string_lossy().as_ref());'

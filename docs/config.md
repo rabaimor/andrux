@@ -51,7 +51,7 @@ Built whole by root at each entry, by the door, `enter` (`bionicbox/src/environ.
 The door takes the first of these that names one, as Linux takes a user's shell from its line of `/etc/passwd`:
 
 1. `--shell SHELL`, this entry alone.
-2. The last field of the user's line in `etc/passwd`.
+2. The last field of the user's line in `etc/passwd`, unless it is `nologin`: that is a user no one has taken, whom root enters all the same, by the next of these, and `su` refuses.
 3. `etc/enter.conf`'s `shell`: the system's default, for every user whose line names none.
 4. busybox's `sh`, `usr/bin/sh`, Alpine's `/bin/sh`.
 

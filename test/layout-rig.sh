@@ -130,8 +130,8 @@ want "etc/shadow's the same way" /usr/bin/grep -qxF "[ -e /data/sysroot/etc/shad
 want "expect: etc/shadow root's, 600" /usr/bin/grep -qxF "600 0 0 regular file /data/sysroot/etc/shadow" "$RIG/expect"
 L passwd > "$RIG/passwd" 2> "$RIG/err"; want "passwd: exit 0" [ $? = 0 ]
 want "passwd: root, system and shell, from the ids, then Alpine's sshd, homes under the tool's root; no line for the main user, which the take writes" [ "$(/usr/bin/cat "$RIG/passwd")" = "root:x:0:0::$RIG/root/root:
-system:x:1000:1000::$RIG/root/home/system:
-shell:x:2000:2000::$RIG/root/home/shell:
+system:x:1000:1000::$RIG/root/home/system:$RIG/root/usr/bin/nologin
+shell:x:2000:2000::$RIG/root/home/shell:$RIG/root/usr/bin/nologin
 sshd:x:22:22:sshd:/dev/null:$RIG/root/usr/bin/nologin" ]
 L group > "$RIG/group"; want "group: each its own, inet naming all but root, then Alpine's sshd and nogroup; no line for 3" [ "$(/usr/bin/cat "$RIG/group")" = "root:x:0:
 system:x:1000:
@@ -145,7 +145,7 @@ system:!::0:::::
 shell:!::0:::::
 sshd:!::0:::::" ]
 want "shadow: the users of passwd and no other" [ "$(/usr/bin/cut -d: -f1 "$RIG/shadow")" = "$(/usr/bin/cut -d: -f1 "$RIG/passwd")" ]
-L passwd --root /data/sysroot > "$RIG/passwd2"; want "homes under the root named" /usr/bin/grep -qxF "system:x:1000:1000::/data/sysroot/home/system:" "$RIG/passwd2"
+L passwd --root /data/sysroot > "$RIG/passwd2"; want "homes under the root named" /usr/bin/grep -qxF "system:x:1000:1000::/data/sysroot/home/system:/data/sysroot/usr/bin/nologin" "$RIG/passwd2"
 printf '%s\n' 'user alice' > "$RIG/root/etc/enter.conf"
 L passwd > "$RIG/passwd"; want "enter.conf's main user names no line" [ "$(/usr/bin/grep -c '^alice:' "$RIG/passwd")" = 0 ]
 /usr/bin/rm "$RIG/root/etc/enter.conf"

@@ -38,8 +38,8 @@ def template(path):
             cur[key] = w
         elif key == 'ask':
             w = rest.split(None, 3)
-            if len(w) != 4 or not re.fullmatch(r'[A-Z][A-Z0-9_]*', w[0]) or w[1] not in ('user', 'shell', 'groups'):
-                die('%s, line %d: ask NAME user|shell|groups DEFAULT QUESTION' % (path, n))
+            if len(w) != 4 or not re.fullmatch(r'[A-Z][A-Z0-9_]*', w[0]) or w[1] not in ('user', 'groups'):
+                die('%s, line %d: ask NAME user|groups DEFAULT QUESTION' % (path, n))
             cur = dict(entry(part, ''), ask={'name': w[0], 'kind': w[1], 'default': w[2], 'text': w[3], 'option': None})
             out.append(cur)
         elif key == 'option':

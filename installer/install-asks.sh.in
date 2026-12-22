@@ -24,12 +24,6 @@ taken() {
 	user:no|groups:none) return 0 ;;
 	user:root) say "    root is on the phone already, and is taken by its password alone"; return 1 ;;
 	user:[a-z_]*|groups:[a-z_]*) ;;
-	shell:/*)
-		case $2 in *[!A-Za-z0-9._/-]*) say "    '$2' holds a character a line of etc/passwd would take apart"; return 1 ;; esac
-		[ -f "$2" ] && [ -x "$2" ] && return 0
-		say "    no program at $2"
-		return 1 ;;
-	shell:*) say "    a shell goes by its full path"; return 1 ;;
 	*) say "    a name is small letters, digits, - and _, a letter first"; return 1 ;;
 	esac
 	case $1:$2 in
