@@ -35,10 +35,10 @@ Every decision, with what is still open: [direction](docs/direction.md).
 
 ### The way to 1.0: stages 0 to 5, now in stage 0
 
-As of 2026-12-22, of 44 steps: 16 done, 1 under way, 2 built and not yet run, 13 decided, 3 being looked into, 9 open.
+As of 2026-12-22, of 45 steps: 18 done, 1 under way, 1 built and not yet run, 13 decided, 2 being looked into, 10 open.
 A check means it runs on a real phone; what is still missing is a step of its own.
 
-#### Stage 0: the base and its tools, 16 of 28 done
+#### Stage 0: the base and its tools, 18 of 29 done
 
 - [x] **The tree**: one folder, `/data/sysroot`, laid out as Linux's own, every path compiled in. Runs on a phone since 2026-12-16.
 - [x] **`bionicbox`**: the base's own program, one static file in Rust; `enter`, `initrc`, `sud` and `af` are its commands. Runs on a phone since 2026-12-16.
@@ -58,12 +58,13 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [x] **dinit**, static: the service manager. Runs on a phone since 2026-12-16.
 - [ ] **SELinux**: sessions and services in domains of their own, as on Fedora, in place of the root solution's. Decided 2026-12-15, still to do.
 - [x] **`af stop` and `af start`**: Android's own side, its apps and its screen, stopped and brought back without a reboot, nothing written. Runs on a phone since 2026-12-19.
-- [x] The phone keeps itself cool while Android is stopped: every thermal service stays. Runs on a phone since 2026-12-22.
-- [ ] **A network of its own** while Android is stopped: Wi-Fi, an address, name lookups. Being looked into since 2026-12-19.
+- [x] What keeps the phone cool stays while Android is stopped: every service named for heat. Runs on a phone since 2026-12-22.
+- [x] **A network of its own** while Android is stopped, set up by hand: Wi-Fi by `wpa_supplicant`, an address, name lookups, IPv6. Runs on a phone since 2026-12-22.
+- [ ] That network as a service its owner turns on: up once Android has stopped, down before Android returns. Not decided yet.
 - [ ] **Android's killers**: all that can reach andrux are known and were tried on a phone. A service with a user number under 10000 is safe from them, unless it has a file open in `/sdcard`: Android ends whoever is there each time it starts. A job that takes too much memory makes Android close the apps; a limit on andrux's own memory turns that round. Being looked into since 2026-12-22; left: the limit as a setting, off as shipped.
 - [x] **apk and abuild**: Alpine's package manager and builder, against Android's C library. Runs on a phone since 2026-12-19.
 - [ ] **The recipes**, how each package is built: converted once from Termux's, our own from then on; 273 of 381 by script. Works since 2026-12-19; left: the rest, by hand.
-- [ ] **The base as packages**, `base` naming them all, so `apk upgrade` brings it up to date. Built 2026-12-22, not yet run on a phone.
+- [x] **The base as packages**, `base` naming them all, so `apk upgrade` brings it up to date. Runs on a phone since 2026-12-22.
 - [x] **The installer**: each step one command, shown with what it must print and how it is undone. Runs on a phone since 2026-12-22.
 - [x] **The release**: one folder, made by one script from the package repository. Runs on a phone since 2026-12-22.
 - [ ] The key that signs the packages. Decided 2026-12-16, still to do.
