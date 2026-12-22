@@ -122,6 +122,8 @@ rs "solo: a dinit that never answers" 64 cmd/android/solo.rs 'if Instant::now() 
 rs "solo: the last answer counts" 63 cmd/android/solo.rs 'while let Ok(now) = list(end) {' 'loop { let now = list(end).unwrap_or_default();'
 rs "solo: one started by hand" 63 cmd/android/solo.rs 'dinitctl(end, &["release", "--no-wait", "--ignore-unstarted", n])' 'n'
 rs "solo: a release waits for nothing" 63 cmd/android/solo.rs '"release", "--no-wait", ' '"release", '
+rs "solo: what still starts is said" 70 cmd/android/solo.rs 'if !starting.is_empty() {' 'if false {'
+rs "solo: what still starts is no failure" 70 cmd/android/solo.rs '!up.split('"' '"').chain(starting.split('"' '"'))' '!up.split('"' '"')'
 rs "solo: on with nothing in it" 62 cmd/android/solo.rs 'let asked = dinitctl(end, &["start"' 'if names.is_empty() { return; } let asked = dinitctl(end, &["start"'
 rs "network: netd's first rule" 58 cmd/android/network.rs '= 10000..=32000;' '= 10001..=32000;' kernel-rig net
 rs "network: nothing outside netd's" 59 cmd/android/network.rs '= 10000..=32000;' '= 9999..=32001;' kernel-rig net

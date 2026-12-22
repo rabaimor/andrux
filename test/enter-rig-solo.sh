@@ -1,11 +1,11 @@
 # enter-rig-solo.sh: enter-rig.sh's cases of solo, dinit's service for the time
-# Android is stopped, which af starts last and ends first: 61 to 65; sourced
+# Android is stopped, which af starts last and ends first: 61 to 65 and 70; sourced
 # after enter-rig-android.sh, whose stand-ins it uses.
 #
 # dinit is a folder, dinit, a file a service, in it its sign as dinitctl list
 # prints it; what is on its way gets there after the next look. solo's services
 # are the links in its folder, as dinitctl enable makes them. By a file in the
-# rig's folder: fails-NAME does not start, hangs-NAME never ends, needed-NAME
+# rig's folder: fails-NAME does not start, hangs-NAME stays where it is on its way up or down, needed-NAME
 # is another service's too, pulls-NAME names one that ends once NAME has.
 solostand() { # solostand SERVICE...: these enabled in solo
 	local s
@@ -28,7 +28,7 @@ list)
 	for f in *; do echo "$(<"$f") $f (pid: 7)"; done
 	busy=
 	for f in *; do
-		[ ! -e "$RIG/hangs-$f" ] || continue
+		if [ -e "$RIG/hangs-$f" ]; then ! is "$f" "$COMING" || busy=1; continue; fi
 		if is "$f" "$COMING"; then now "$f" "$UP"; busy=1; fi
 		if is "$f" "$GOING"; then now "$f" "$DOWN"; [ ! -e "$RIG/pulls-$f" ] || now "$(<"$RIG/pulls-$f")" "$GOING"; fi
 	done
@@ -38,7 +38,7 @@ start)
 	for f in $solo; do if [ -e "$RIG/fails-$f" ]; then now "$f" "[     {X}]"; elif is "$f" "$DOWN"; then now "$f" "$COMING"; fi; done ;;
 stop)
 	now solo "$DOWN"
-	for f in $solo; do if [ ! -e "$RIG/needed-$f" ] && is "$f" "$UP"; then now "$f" "$GOING"; fi; done ;;
+	for f in $solo; do if [ ! -e "$RIG/needed-$f" ] && { is "$f" "$UP" || is "$f" "$COMING"; }; then now "$f" "$GOING"; fi; done ;;
 release)
 	n=${!#}
 	if is "$n" "$OWN"; then if [ -e "$RIG/needed-$n" ]; then now "$n" "$UP"; else now "$n" "$GOING"; fi; fi
@@ -163,5 +163,22 @@ if run_case 65; then
 	want "nothing of Android's started" [ -z "$(asked start)" ]
 	want "the service up again: $(sign networking)" [ "$(sign networking)" = "[{+}     ]" ]
 	want "said" [ "$(/usr/bin/tail -n 1 "$RIG/out")" = "[+] started with Android stopped, by dinit's solo: networking" ]
+	afend
+fi
+
+# 70. One that is not up by the end of the wait, beside one that is: the stop
+# ends all the same and names each for what it is; the start ends both.
+if run_case 70; then
+	solostand networking slow
+	: > "$RIG/hangs-slow"
+	door init 0 stop --stay
+	want "exit 0, got $rc" [ "$rc" = 0 ]
+	want "what is up, alone: $(/usr/bin/tail -2 "$RIG/out")" exact "$RIG/out" "[+] started with Android stopped, by dinit's solo: networking"
+	want "what still starts" exact "$RIG/out" "[*] still starting after 20 s: slow"
+	want "which is no failure" hasnt "$RIG/out" "not started"
+	/usr/bin/rm "$RIG/hangs-slow"
+	door init 0 start
+	want "start: exit 0, got $rc" [ "$rc" = 0 ]
+	want "both gone: $(/usr/bin/grep ended "$RIG/out")" exact "$RIG/out" "[+] ended before Android comes back: networking slow"
 	afend
 fi
