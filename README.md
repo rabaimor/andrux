@@ -35,10 +35,10 @@ Every decision, with what is still open: [direction](docs/direction.md).
 
 ### The way to 1.0: stages 0 to 5, now in stage 0
 
-As of 2026-12-22, of 49 steps: 22 done, 3 under way, 4 built and not yet run, 12 decided, 1 being looked into, 7 open.
+As of 2026-12-22, of 49 steps: 23 done, 3 under way, 4 built and not yet run, 11 decided, 1 being looked into, 7 open.
 A check means it runs on a real phone; what is still missing is a step of its own.
 
-#### Stage 0: the base and its tools, 22 of 30 done
+#### Stage 0: the base and its tools, 23 of 30 done
 
 - [x] **The tree**: one folder, `/data/sysroot`, laid out as Linux's own, every path compiled in. Runs on a phone since 2026-12-16.
 - [x] **`bionicbox`**: the base's own program, one static file in Rust; `enter`, `initrc`, `sud` and `af` are its commands. Runs on a phone since 2026-12-16.
@@ -52,7 +52,7 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [x] A shell from `su` with a terminal of its own, so Ctrl+Z, `fg` and ssh's password prompt work in it. Runs on a phone since 2026-12-22.
 - [x] **`login`**, busybox's own, for a terminal with no app behind it. Runs on a phone since 2026-12-22.
 - [x] **Users**: every Android user, apps included, is a locked system account until its owner takes it, by giving it a shell and a password. Runs on a phone since 2026-12-16.
-- [ ] A new user of one's own name, whose network Android does not cut when the phone sleeps or saves battery. Decided 2026-12-22, still to do.
+- [x] A new user of one's own name, whose network Android does not cut when the phone sleeps or saves battery. Runs on a phone since 2026-12-22.
 - [x] **`libbionic-compat`**: the one library for what Android's C library lacks, linked into every package. Runs on a phone since 2026-12-19.
 - [x] **busybox**, static: the shell and the everyday tools. Runs on a phone since 2026-12-16.
 - [x] **dinit**, static: the service manager. Runs on a phone since 2026-12-16.

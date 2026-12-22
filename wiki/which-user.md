@@ -42,7 +42,7 @@ Each claim says how it is known: **measured** on a phone or in Google's Android 
 - **Each needs the group `inet`,** one of the lines you type to take it: without it no host name resolves, **measured**.
 - **Android goes by the number, and what counts is whether it is under 10000.**
   Under it Android sees a part of its own system: it never cuts your network because the phone sleeps or saves battery, and it shows you every installed app, **measured**.
-  From 10000 up it sees an app, and holds you back as one: [what that means](android-users.md#1-what-you-get-and-what-you-dont).
+  From 10000 up it sees an app, and holds you back as one: [what that means](android-users.md#4-another-number).
 - **A power that comes with a number is held by every program you run,** and the number is shared with whatever of Android's runs as it.
   To the kernel your programs and Android's are then one user's, so either can end the other's, **inferred**.
 - **Sound:** on Android 14 every number plays, **measured**.
@@ -128,7 +128,7 @@ A group gives a user one power more while it keeps its number, and a user can be
 | `media_rw` 1023 | every file in `/data/media/0`, the folder behind shared storage | measured, on Android 16 too |
 | `inet` 3003 | host names: without it none resolves, while a connection by address works; on an old kernel, up to 4.9 and also Android 9's 4.14, every connection is refused without it | measured; the kernels read |
 | `readproc` 3009 | every process in `/proc`, mounted `hidepid=invisible,gid=3009`: `ps` went from 3 programs to all 712 | measured |
-| `log` 1007 | every program's log with `logcat`, to read, clear and resize; of no use to a user of your own name, whose number is above 10000 | measured, clearing and resizing read |
+| `log` 1007 | every program's log with `logcat`, to read, clear and resize; for a number under 10000 alone | measured, clearing and resizing read |
 | `package_info` 1032 | the installed-apps list, `/data/system/packages.list`, which maps app numbers to names | measured |
 | `wakelock` 3010 | the wake-lock files, to keep the phone awake for a job | measured that they open, no lock tried |
 | `input` 1004 | the raw key and touch events in `/dev/input`, every key typed among them | measured |
@@ -152,10 +152,10 @@ addgroup sys log
 
 ## 6. A user of your own name
 
-- `adduser` makes one, as on any Linux, numbered from 89000 up.
-- **What the name costs:** Android takes the number for an app's.
-  A connection already open ends each time the phone falls asleep or battery saver begins, Android's own `ls -l` and `ps` show the bare number, and from Android 15 on it has no network at all, awake either, until andrux sets one thing for it, decided and not built yet.
-- The two lines to type, the whole of what Android does to it, and a number without that price: [A user of your own name](android-users.md).
+- `adduser` makes one, as on any Linux, numbered from 2100 up.
+- **What the name costs:** Android's own `ls -l` and `ps` show the bare number, since Android knows no name for it.
+  Its network is held back by neither sleep nor battery saver.
+- The two lines to type, why that number, and what Android does to it: [A user of your own name](android-users.md).
 
 ## 7. Taking one, and changing your mind
 
@@ -207,7 +207,7 @@ chown -hR bob:bob /data/sysroot/home/bob
 
 ## 8. What is still open
 
-- **A user of your own name on Android 15 and later:** its network is **measured** on Android 16 and 17 in Google's emulator, not on a phone, and **read** for 15.
+- **A user of your own name on Android 15 and later:** the network of a number under 10000 is **measured** on Android 16 and 17 in Google's emulator, not on a phone, and **read** for 15.
 - **Sound on Android 16 QPR2:** that `shell`, `media`, `audioserver` and `cameraserver` may play is **read**, not run.
   andrux needs one sound server that every user's programs send their sound to, such as PulseAudio; which user it runs as is not decided.
 - **Recording, taking a picture, and playing through the sound card's own devices:** not tried, by a number or by a group.
