@@ -72,6 +72,7 @@ step "4. each package's names and contents, read for $OLD"
 for f in "$G/repo/main/$A"/*.apk; do
 	n=$(basename "$f" .apk); x=$G/x/$n
 	mkdir -p "$x" && tar -xzf "$f" -C "$x" 2>/dev/null || { hit "$n: not extracted"; continue; }
+	chmod -R u+r "$x" # a program only root runs is unreadable to others, and to its owner here
 	while IFS= read -r p; do hit "$n: a path in the package: $p"; done < <(tar -tzf "$f" 2>/dev/null | grep -F -- "${OLD#/}/" | head -3)
 	while IFS= read -r p; do hit "$n: in ${p#"$x"/}"; done < <(grep -rlaF -- "$OLD" "$x")
 	echo "   $n: $(find "$x" -type f | wc -l) files, $(grep -rlaF -- "$NEW" "$x" | wc -l) of them naming $NEW"
