@@ -60,7 +60,7 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [x] **`af stop` and `af start`**: Android's own side, its apps and its screen, stopped and brought back without a reboot, nothing written. Runs on a phone since 2026-12-19.
 - [x] The phone keeps itself cool while Android is stopped: every thermal service stays. Runs on a phone since 2026-12-22.
 - [ ] **A network of its own** while Android is stopped: Wi-Fi, an address, name lookups. Being looked into since 2026-12-19.
-- [ ] **Android's killers**: its memory killer never picks a service of andrux's, but a job that takes too much memory makes it close the apps; a limit on andrux's own memory turns that round, tried on a phone. Being looked into since 2026-12-22; left: the limit as a setting, off as shipped.
+- [ ] **Android's killers**: all that can reach andrux are known and were tried on a phone. A service with a user number under 10000 is safe from them, unless it has a file open in `/sdcard`: Android ends whoever is there each time it starts. A job that takes too much memory makes Android close the apps; a limit on andrux's own memory turns that round. Being looked into since 2026-12-22; left: the limit as a setting, off as shipped.
 - [x] **apk and abuild**: Alpine's package manager and builder, against Android's C library. Runs on a phone since 2026-12-19.
 - [ ] **The recipes**, how each package is built: converted once from Termux's, our own from then on; 273 of 381 by script. Works since 2026-12-19; left: the rest, by hand.
 - [ ] **The base as packages**, `base` naming them all, so `apk upgrade` brings it up to date. Built 2026-12-22, not yet run on a phone.
