@@ -16,3 +16,20 @@ The service manager; started 2026-11-26, brought in line with 2026-12-16, the bo
 | APatch | `/data/adb/post-fs-data.d/` | `/data/adb/service.d/` |
 
 - A file in either folder is a script, executable, run as root in the root solution's own SELinux domain; the early one is the one decided, since services then start before apps do. With no root solution, the same line runs from whatever root shell the phone has, by hand.
+
+## While Android is stopped
+
+- `dinitctl enable NAME` attaches a service to `boot`, so it starts with dinit, beside a running Android. A network can't live there: Android's Wi-Fi and one of ours throw each other off the phone's one chip (measured 12-22).
+- Such a service belongs to `solo`, a second name of dinit's with no process of its own, shipped empty. `af stop` starts it as its last step, once Android is gone; `af start` ends it as its first and waits for its services, 20 seconds at most. The package's service file sends it there by dinit's own `@meta enable-via solo`, so the command is the same.
+- Wi-Fi, typed once in root's session. The network's name goes into the second line, which then waits for the password:
+
+```sh
+apk add wpa_supplicant
+wpa_passphrase "NAME" > /data/sysroot/etc/wpa_supplicant/wpa_supplicant-wlan0.conf
+chmod 600 /data/sysroot/etc/wpa_supplicant/wpa_supplicant-wlan0.conf
+dinitctl enable wpa_supplicant@wlan0
+dinitctl enable networking
+```
+
+- `networking` is Alpine's: busybox's `ifup` over `etc/network/interfaces`, which names a cable's `eth0` and Wi-Fi's `wlan0`. On the one phone tried, Android 14, the network was there 13 seconds after `af stop`, nothing typed after it.
+- With a cable alone, take `wlan0`'s two lines out of that file: left in, the stop takes 26 seconds, waiting for a Wi-Fi that never comes. No cable has been tried.
