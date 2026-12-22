@@ -7,7 +7,7 @@ The design of andrux's own core, one static program; written 2026-12-16 08:1x, b
 - One static multi-call program in Rust, linked fully static against bionic's `libc.a`: Rust 1.100.0, the builder's pinned toolchain, and the NDK r30's clang as linker, `--target=<triple>24`, `+crt-static`, `panic=abort`, `opt-level=s`, stripped; `libc.a`'s own `rust_eh_personality` made local in a copy, and compiler-rt's builtins added, as measured on 12-16 04:47.
 - aarch64, armv7 and x86_64; the x86_64 build runs on a Linux machine, which the rigs use.
 - Only Rust's standard library: no crate, nothing fetched. bionic's functions are declared by hand from the NDK's headers.
-- Its name is the program's name, `usr/bin/bionicbox`. Each command is a link to it, and it picks the command by the name it was started as, or by its first word, `bionicbox enter …`.
+- Its name is the program's name, `usr/bin/bionicbox`. Each command is a link to it, and it picks the command by the name it was started as, or by its first word, `bionicbox enter …`. The names are written once, in `main.rs`'s table: `bionicbox --list` prints them, as `busybox --list` does, and `build.sh` writes them to `bionicbox.links`, which a package links.
 - Every path is compiled in. `build.rs` reads the layout file, `default.layout` or the one `LAYOUT` names, as every recipe does, so nothing finds a path at run time.
 
 ## 2. Its commands
@@ -18,7 +18,7 @@ The design of andrux's own core, one static program; written 2026-12-16 08:1x, b
 | `initrc` | `usr/bin/initrc` | the boot entry: the same words and behaviour |
 | `sud` | nothing yet | setuid as a service, run by dinit as root |
 | `su`, `passwd`, `doas`, `login` | `usr/bin/su`, the ssh su | stand-ins: each asks sud to start the stock program of its name |
-| `android` | nothing | Android's userspace stopped through init and started again, a timed return by default; its name a placeholder |
+| `af` | nothing | Android's userspace stopped through init and started again, a timed return by default; Android framework's two letters, as `am` and `pm` have theirs (12-22) |
 
 `base-layout` stays a shell script: it is the installer's tool, run once before any of this exists.
 
@@ -29,7 +29,7 @@ The design of andrux's own core, one static program; written 2026-12-16 08:1x, b
   - `cmd/initrc/`: `mod.rs` the checks and dinit's start; `ram.rs` the boot's RAM folders, `run/user`, `/dev/shm` and `machine-id`; `sshenv.rs` sshd's environment.
   - `cmd/sud/`: `mod.rs` the service; `ptrace.rs` its start, one part for each processor: aarch64 by `PTRACE_GETREGSET`, armv7 and x86_64 by `PTRACE_GETREGS`, as `ptstart.c` and `ptstart-x.c` do.
   - `cmd/su.rs`, `passwd.rs`, `doas.rs`, `login.rs`: each its own contract over the shared `standin.rs`.
-  - `cmd/android/`: `mod.rs` the words, the kept roles and the work apart from its caller; `plan.rs` init's services and the phone's fatal marks; `stop.rs`, `start.rs`; `record.rs` what the stop took and its timer.
+  - `cmd/android/`, the command `af`: `mod.rs` the words, the kept roles and the work apart from its caller; `plan.rs` init's services and the phone's fatal marks; `stop.rs`, `start.rs`; `record.rs` what the stop took and its timer.
 - Beside them, what they share: `conf` (`etc/enter.conf`), `environ` (`environ.sh`'s rules), `os/` (the compiled-in paths, the acts, the ids read back, leaving Android's process group), `say` (lines to the error output, `--verbose`, `--guide`), `sys/` (bionic's functions and the kernel's calls declared by hand, the socket's in `sock.rs`, Android's properties in `props.rs`), `table` (`usr/lib/base/layout`), `users` (`etc/passwd` and `etc/group`, a line it can't take passed over and said).
 - `main.rs` picks the command and refuses an unknown name.
 
@@ -97,7 +97,7 @@ The design of andrux's own core, one static program; written 2026-12-16 08:1x, b
   - an app's uid and uid 2000, each through sud into stock busybox `su` and `passwd`: `su` asks the target's password, and `passwd` changes only the caller's own;
   - the door's entry as `sys` and as an app, with `inet` and `media_rw` read back, a socket opened, and shared storage listed.
 
-## 7. Owed outside this tree
+## 7. Its package
 
-- The `base` recipe builds bionicbox from this tree's `bionicbox/`, installs it as `usr/bin/bionicbox` and makes the links `enter`, `initrc`, `sud`, `su`, `passwd`, `doas` and `login` beside it; and dinit's service file for `sud`. Until it does, an install has no door: the tree's shell `enter`, `initrc` and `su`, `environ.sh` and `users.sh` are gone since 12-16, and the base's table lists them no longer.
+- The recipe `main/bionicbox` builds it from this tree's `bionicbox/`, installs it as `usr/bin/bionicbox`, links each name of `bionicbox.links` beside it, and ships dinit's services for `sud`, enabled at the first install, and `dinit-user`, installed alone.
 - busybox's `su`, `passwd` and `login` stay out of `usr/bin`, since the stand-ins hold those names: their links go where `usr/lib/sud/<name>` points, with their stock modes.

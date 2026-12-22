@@ -6,8 +6,10 @@
 # armv7-linux-androideabi, x86_64-linux-android; all three without one.
 # --rig builds the rigs' build, feature rig; --kfault the kernel rig's,
 # feature kfault. LAYOUT names another layout file.
-# Out: $OUT/<target>/bionicbox, OUT=/tmp/bionicbox-out without it; cargo's
-# own work in /tmp/bionicbox-target, never in the synced tree.
+# Out: $OUT/<target>/bionicbox, OUT=/tmp/bionicbox-out without it, and beside
+# it bionicbox.links, a line for each link a package makes to it, as
+# busybox's build writes busybox.links; cargo's own work in
+# /tmp/bionicbox-target, never in the synced tree.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd -P)
 T=${RUST_TOOLS:-/w16/solo/build/andrux-seed/tools}
@@ -49,5 +51,9 @@ for t in "$@"; do
 	(cd "$here" && cargo build --offline --release --target "$t" $feat)
 	mkdir -p "$OUT/$t"
 	cp "$CARGO_TARGET_DIR/$t/release/bionicbox" "$OUT/$t/bionicbox"
+	# the names of main.rs's table, the one place they are written; that the
+	# program lists the same is test/kernel-rig.sh's case 28
+	sed -n 's/^    ("\([^"]*\)", .*),$/\1/p' "$here/src/main.rs" > "$OUT/$t/bionicbox.links"
+	[ -s "$OUT/$t/bionicbox.links" ] || { echo "build.sh: no command read from src/main.rs's table" >&2; exit 2; }
 	echo "built: $OUT/$t/bionicbox"
 done

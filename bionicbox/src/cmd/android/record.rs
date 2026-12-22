@@ -4,7 +4,7 @@
 //! record of another boot is stale: that boot's stop ended with it. And the
 //! timer: a process of its own that starts Android again once its minutes
 //! are up, unless the record is gone or names another timer by then.
-use super::say;
+use super::{name, say};
 use crate::{os, sys};
 
 pub struct Record { pub timer: Option<i32>, pub since: u64, pub feeders: Vec<i32>, pub stopped: Vec<String> }
@@ -39,7 +39,7 @@ pub fn write(r: &Record) -> std::io::Result<()> {
 }
 pub fn remove() { let _ = std::fs::remove_file(path()); }
 
-/// The state, for `android` alone.
+/// The state, for the command with no word.
 pub fn state() -> i32 {
     if let Ok(l) = std::fs::read_to_string(os::run("android/last")) { say(&format!("[*] last: {}", l.trim())); }
     match read() {
@@ -70,9 +70,9 @@ pub fn timer(minutes: u64) -> Option<i32> {
                 std::thread::sleep(std::time::Duration::from_secs(1));
                 if read().and_then(|r| r.timer) != Some(me) { sys::exit_now(0); }
             }
-            kmsg(&format!("android: {minutes} minutes up, Android started again by its timer"));
+            kmsg(&format!("{}: {minutes} minutes up, Android started again by its timer", name()));
             let code = super::start::run();
-            kmsg(&format!("android: the timer's start ended {code}"));
+            kmsg(&format!("{}: the timer's start ended {code}", name()));
             note(&format!("Android started again by its timer after {minutes} minutes, at {}, its start ending {code}", clock()));
             sys::exit_now(code)
         }

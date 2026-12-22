@@ -23,7 +23,7 @@
 #
 # Its cases are two files beside it, sourced inside the sandbox:
 # kernel-rig-sud.sh, sud and its stand-ins, 1 to 19; kernel-rig-door.sh, the
-# door, 20 to 27.
+# door, 20 to 27, and the commands' names, 28.
 #
 # Start it inside a scope that caps its tasks and memory:
 #   RIG_BUSYBOX=/tmp/kernel-rig-bb/busybox systemd-run --user --scope -q -p TasksMax=300 -p MemoryMax=1G timeout 600 bash test/kernel-rig.sh
@@ -44,7 +44,8 @@ if [ "${1-}" != --inside ]; then
 	mkdir -p "$S/root" "$S/out" && echo $$ > "$S/lock" || exit 2
 	if [ -n "${RIG_BIONICBOX:-}" ]; then
 		# a build made elsewhere, as enter-mutants.sh hands one: kfault, this layout
-		mkdir -p "$S/out/x86_64-linux-android" && cp "$RIG_BIONICBOX" "$S/out/x86_64-linux-android/bionicbox" || exit 2
+		mkdir -p "$S/out/x86_64-linux-android" && cp "$RIG_BIONICBOX" "$S/out/x86_64-linux-android/bionicbox" &&
+			cp "$RIG_BIONICBOX.links" "$S/out/x86_64-linux-android/bionicbox.links" || exit 2
 	else
 		echo "building bionicbox, feature kfault, for $HERE/test/kernel-rig.layout"
 		LAYOUT=$HERE/test/kernel-rig.layout OUT=$S/out CARGO_TARGET_DIR=$S/target sh "$HERE/bionicbox/build.sh" --kfault x86_64-linux-android > "$S/build.log" 2>&1 \

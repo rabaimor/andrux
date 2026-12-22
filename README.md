@@ -6,7 +6,7 @@ Started 2026-11-26.
 **Not released yet.** The first real release, 1.0, is still ahead; until then anything here can change. Where it stands, kept current:
 
 - **Decided:** the tree at `/data/sysroot`; Alpine Linux as the reference; apk as the package manager; dinit for services; a minimal base on busybox, heavier stacks as opt-ins. [Direction](docs/direction.md) holds every decision.
-- **Built and tried on one test phone:** the base's own program, one static file in Rust: the entry for root, the entry at boot, the service that stands in for setuid programs under `/data`, where Android allows none, and the switch that stops Android's own userspace through its init and starts it again, nothing written, Android back by itself after a set time.
+- **Built and tried on one test phone:** the base's own program, one static file in Rust: the entry for root, the entry at boot, the service that stands in for setuid programs under `/data`, where Android allows none, and `af`, the switch that stops Android's own userspace through its init and starts it again, `af stop` and `af start`, nothing written, Android back by itself after a set time.
 - **Not built yet:** the packages in their final format, the installer for them, the release itself. The installer described in section 4 is the earlier one, with pacman.
 - **Not looked into yet:** with Android's own userspace stopped, andrux's own network and the phone's thermal limits; Android versions below 14; root solutions other than the one tried.
 

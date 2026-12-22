@@ -1,7 +1,7 @@
 //! The stop: the plan from init's states and the phone's marks, each
 //! service asked of init, the wait, what is left outside init's services,
 //! the kernel's errors since, and the timer.
-use super::{plan, record, say, watchdog, RETURN_MINUTES};
+use super::{name, plan, record, say, watchdog, RETURN_MINUTES};
 use crate::sys;
 use std::io::{Read, Seek, SeekFrom};
 use std::time::{Duration, Instant};
@@ -15,7 +15,7 @@ pub fn guide() -> i32 {
     say(&format!("[*] init runs {} services; a stop asks init for {} of them, in this order:", run.len(), p.len()));
     say(&format!("    setprop ctl.stop NAME, for each of: {}", p.join(" ")));
     for r in &run { if let Some(w) = plan::why_kept(r, &marked) { say(&format!("[*] kept: {r}, {w}")); } }
-    say("[*] android: shown, nothing ran");
+    say(&format!("[*] {}: shown, nothing ran", name()));
     0
 }
 
@@ -23,7 +23,7 @@ pub fn run(minutes: Option<u64>, force: bool) -> i32 {
     if let Some(mut r) = record::read() {
         // stopped already: only the timer changes
         r.timer = minutes.and_then(record::timer);
-        if record::write(&r).is_err() { say(&format!("[-] android: {} can't be written; the timer is as it was", record::path())); return 1; }
+        if record::write(&r).is_err() { say(&format!("[-] {}: {} can't be written; the timer is as it was", name(), record::path())); return 1; }
         say(&format!("[*] Android is stopped already, since a stop of this boot: {} services", r.stopped.len()));
         match minutes { Some(m) => say(&format!("[*] it comes back by itself in {m} minutes")), None => say("[*] no timer: it stays stopped until start") }
         return 0;
@@ -33,13 +33,13 @@ pub fn run(minutes: Option<u64>, force: bool) -> i32 {
     // a watchdog only a stopped process feeds would restart the phone
     let wd = watchdog::orphaned(&p);
     if !wd.is_empty() && !watchdog::applet() {
-        say(&format!("[-] android: {} is fed by a process the stop takes, and {} has no watchdog applet to feed it after: nothing stopped, since the kernel would restart the phone once its timeout passed", wd.join(" "), crate::os::bin("busybox")));
+        say(&format!("[-] {}: {} is fed by a process the stop takes, and {} has no watchdog applet to feed it after: nothing stopped, since the kernel would restart the phone once its timeout passed", name(), wd.join(" "), crate::os::bin("busybox")));
         return 1;
     }
     // the record first, so a start can always bring back what was taken
     let mut rec = record::Record { timer: None, since: record::now(), feeders: vec![], stopped: vec![] };
     if let Err(e) = record::write(&rec) {
-        say(&format!("[-] android: its record, {}, can't be written: {e}; nothing stopped, since a start would not know what to bring back", record::path()));
+        say(&format!("[-] {}: its record, {}, can't be written: {e}; nothing stopped, since a start would not know what to bring back", name(), record::path()));
         return 1;
     }
     let mut kmsg = std::fs::OpenOptions::new().read(true).custom_flags_nonblock().open("/dev/kmsg").ok();
@@ -70,7 +70,7 @@ pub fn run(minutes: Option<u64>, force: bool) -> i32 {
     for d in &wd {
         match watchdog::feed(d) {
             Some(pid) => { rec.feeders.push(pid); say(&format!("[+] {d}: its holder gone, fed by busybox's watchdog, process {pid}")); }
-            None => { say(&format!("[-] {d}: no feeder started; the kernel restarts the phone once its timeout passes, unless android start comes first")); code = 1; }
+            None => { say(&format!("[-] {d}: no feeder started; the kernel restarts the phone once its timeout passes, unless {} start comes first", name())); code = 1; }
         }
     }
     let _ = record::write(&rec);
@@ -82,9 +82,9 @@ pub fn run(minutes: Option<u64>, force: bool) -> i32 {
     rec.timer = minutes.and_then(record::timer);
     let _ = record::write(&rec);
     match (minutes, rec.timer) {
-        (Some(m), Some(pid)) => say(&format!("[*] Android comes back by itself in {m} minutes, process {pid}: android stop --stay keeps it stopped, android start brings it now")),
-        (Some(_), None) => { say("[-] the timer could not start: android start brings Android back"); code = 1; }
-        _ => say(&format!("[*] no timer: android start brings Android back; a stop without --stay comes back in {RETURN_MINUTES}")),
+        (Some(m), Some(pid)) => say(&format!("[*] Android comes back by itself in {m} minutes, process {pid}: {n} stop --stay keeps it stopped, {n} start brings it now", n = name())),
+        (Some(_), None) => { say(&format!("[-] the timer could not start: {} start brings Android back", name())); code = 1; }
+        _ => say(&format!("[*] no timer: {} start brings Android back; a stop without --stay comes back in {RETURN_MINUTES}", name())),
     }
     code
 }

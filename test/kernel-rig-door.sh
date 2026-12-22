@@ -1,6 +1,6 @@
-# kernel-rig-door.sh: kernel-rig.sh's cases 20 to 27, the door, enter,
-# sourced inside its sandbox after the sud cases; its helpers are
-# kernel-rig.sh's.
+# kernel-rig-door.sh: kernel-rig.sh's cases 20 to 27, the door, enter, and
+# 28, the commands' names, sourced inside its sandbox after the sud cases;
+# its helpers are kernel-rig.sh's.
 
 # 20-27. the door, for real: from another view of the mounts into init's, the
 # drop with the whole group list and its read-back, the home it makes
@@ -35,3 +35,18 @@ check "26 --dir, a folder of the other view alone: another folder, the home" eva
 "$R/usr/bin/enter" --guide --shell "$R/usr/bin/ids-sh" guest -c x > "$S/o" 2>&1; rc=$?
 check "27 --guide: the lines shown, nothing made" eval 'has "setpriv --reuid=4 --regid=4 --groups=4 --" && has "guide: nothing was run" && [ ! -e "$R/home/guest" ] && hasnt "ids "'
 
+# 28. the names: the links a package makes are the program's own list, each
+# starts its command, and any other name is refused with the list
+l=$S/out/x86_64-linux-android/bionicbox.links
+"$R/usr/bin/bionicbox" --list > "$S/o" 2>&1; rc=$?
+check "28 --list is build.sh's bionicbox.links, $(wc -l < "$l") names" eval '[ $rc = 0 ] && [ -s "$l" ] && cmp -s "$S/o" "$l"'
+mkdir -p "$S/w/links"
+while read -r n; do ln -sfn "$R/usr/bin/bionicbox" "$S/w/links/$n"; done < "$l"
+ln -sfn "$R/usr/bin/bionicbox" "$S/w/links/nosuch"
+"$S/w/links/nosuch" > "$S/o" 2>&1; rc=$?
+check "28 a name it has no command for: 2, its commands named" eval '[ $rc = 2 ] && has "its commands: $(tr "\n" " " < "$l" | sed "s/ $//")"'
+"$S/w/links/enter" -h > "$S/o" 2>&1; rc=$?
+check "28 a link starts its command: enter -h" eval '[ $rc = 0 ] && has "$R/usr/bin/enter: the door"'
+last=$(tail -n 1 "$l")
+"$S/w/links/$last" -h > "$S/o" 2>&1; rc=$?
+check "28 the last, $last -h, names itself as it was started" eval '[ $rc = 0 ] && has "usage: $R/usr/bin/$last stop"'

@@ -1,6 +1,8 @@
-//! android: Android's own userspace stopped and started again, the state
-//! andrux is built and tested in. The name is a placeholder: Android's own
-//! /system/bin/stop and start keep theirs.
+//! af: Android's own userspace stopped and started again, the state andrux
+//! is built and tested in. The name is Android framework's, two letters as
+//! am, pm and wm, and one line of main.rs's table; Android's own
+//! /system/bin/stop and start keep theirs. This folder and the record's in
+//! run are named for what they are about, Android, not for the command.
 //!
 //! stop asks init, by ctl.stop, to stop every service of init's that runs,
 //! the list read from init itself (its init.svc.* properties), never one of
@@ -32,8 +34,8 @@
 //! root of its own, so a caller that ends with Android, an app's root shell,
 //! never leaves it half done; the caller shows its lines.
 //!
-//! Contract: android stop [-f] [--for MINUTES | --stay] | stop --guide |
-//! start | (no word: the state). As root only. 0 done, 1 refused or a service that did
+//! Contract: af stop [-f] [--for MINUTES | --stay] | stop --guide | start |
+//! (no word: the state). As root only. 0 done, 1 refused or a service that did
 //! not stop or come back, said in its line, 2 when its words are wrong.
 //! The record: run/android/stopped, its boot id, the timer's process and
 //! each service stopped, in RAM once andrux runs.
@@ -52,10 +54,16 @@ pub const FRAMEWORK: &[&str] = &["zygote", "zygote_secondary", "audioserver", "s
 /// Minutes until Android comes back by itself after a stop, by default.
 pub const RETURN_MINUTES: u64 = 10;
 
+/// This command's name, its link's, as it was started, for the lines that
+/// say what to type.
+static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+pub fn name() -> &'static str { NAME.get().map_or("", |n| n.as_str()) }
+
 /// A line for the caller; a caller gone is no fault of the work's.
 pub fn say(s: &str) { let _ = writeln!(std::io::stdout(), "{s}"); }
 
 pub fn main(me: String, args: Vec<String>) -> i32 {
+    let _ = NAME.set(me.rsplit('/').next().unwrap_or_default().to_string());
     let w: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
     let usage = || { eprintln!("usage: {me} stop [-f] [--for MINUTES | --stay] | stop --guide | start"); 2 };
     let (verb, rest) = match w.split_first() { Some((v, r)) => (*v, r), None => ("", &[][..]) };
