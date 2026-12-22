@@ -18,6 +18,7 @@
 #include <pwd.h>
 #include <sched.h>
 #include <signal.h>
+#include <sys/inotify.h>
 #include <sys/mount.h>
 #include <sys/prctl.h>
 #include <sys/ptrace.h>
@@ -63,6 +64,8 @@ void numbers(void) {
 	N(c_int, SIG_BLOCK); N(c_int, SIG_UNBLOCK); N(c_int, SIG_SETMASK); N(c_int, SFD_NONBLOCK); N(c_int, SFD_CLOEXEC);
 	SIZE(pollfd); FIELD(pollfd, fd); FIELD(pollfd, events); FIELD(pollfd, revents);
 	SIZE(signalfd_siginfo); AT(signalfd_siginfo, ssi_signo); LINE("usize", "size_sigset_t", sizeof(sigset_t));
+	/* notify.rs */
+	N(c_int, IN_NONBLOCK); N(c_int, IN_CLOEXEC); N(u32, IN_CLOSE_WRITE); N(u32, IN_MOVED_TO);
 	/* lock.rs */
 	N(c_int, F_GETLK); N(c_int, F_SETLK); N(c_int, F_SETLKW); N(c_short, F_WRLCK);
 	SIZE(flock); FIELD(flock, l_type); FIELD(flock, l_whence); FIELD(flock, l_start); FIELD(flock, l_len); FIELD(flock, l_pid);

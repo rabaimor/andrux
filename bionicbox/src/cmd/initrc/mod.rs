@@ -6,7 +6,8 @@
 //! It goes on only as root; it enters init's own view of the mounts itself;
 //! it checks that its tree can be read and that its SELinux context may run
 //! dinit, and says which is not so and why; with dinit answering already it
-//! starts nothing. Then the tree's run becomes a RAM folder, tmpfs, mounted
+//! starts nothing. It puts the tree's labels back when Android has changed
+//! them (labels.rs). Then the tree's run becomes a RAM folder, tmpfs, mounted
 //! in init's view, given its owner, mode and label from the table, with
 //! run/user/<uid> for each user of etc/passwd; tmp stays on storage unless
 //! etc/fstab names it a tmpfs; dinit's OOM score is Linux's default, 0,
@@ -23,8 +24,9 @@
 //! Contract: initrc [--guide] [SERVICE]. It ends 0 once dinit answers, 1
 //! when it could not start it, said in one line, 2 when its words are wrong;
 //! --guide shows dinit's line as any user and runs nothing. Its parts: this
-//! file the checks and dinit's start; ram.rs the boot's RAM folders,
-//! run/user, /dev/shm and machine-id; sshenv.rs sshd's environment.
+//! file the checks and dinit's start; labels.rs the tree's SELinux labels;
+//! ram.rs the boot's RAM folders, run/user, /dev/shm and machine-id;
+//! sshenv.rs sshd's environment.
 //!
 //! What its rig proves, test/enter-rig.sh against a stand-in kernel: dinit
 //! started with one environment, in its own session, from another view of
@@ -33,11 +35,13 @@
 //! context that may not run it (19); its own path proven in init's view
 //! (21); run and tmp as RAM folders by the table and fstab, left as they are
 //! when mounted, unmounted again when a label fails, /dev/shm and
-//! machine-id kept (18, 43, 44); dinit under the memory limit (69). No
+//! machine-id kept (18, 43, 44); dinit under the memory limit (69); the
+//! labels looked at, put back and asked for, a run cut off made again (72). No
 //! kernel rig yet: its mounts run for real only on a phone. On the a53,
 //! 12-19, from adb's root shell: its mounts, and dinit with a service, in
 //! their own session, outlived Android's own stop and start, adbd's restart
 //! among it.
+mod labels;
 mod ram;
 mod sshenv;
 use crate::environ;
@@ -160,6 +164,7 @@ pub fn main(me: String, args: Vec<String>) -> i32 {
         say("[+] initrc: dinit runs already: nothing started");
         return 0;
     }
+    labels::labels();
     // Whether this SELinux context may run dinit at all: its own --version.
     match Command::new(&di).arg("--version").env_clear().stdin(Stdio::null()).output() {
         Ok(o) if o.status.success() => {}

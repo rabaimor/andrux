@@ -48,3 +48,14 @@ k tty "a key that ended the program told to the caller's whole group" 37 standin
 k tty "a read no shell can bring to the front answered" 47 standin/relay.rs 'if asks && !stood { self.hang_up(); }' ''
 k tty "each line ended once" 33 standin/relay.rs "if twice && c == b'\\r'" "if false && twice && c == b'\\r'"
 k tty "a script's job in the background leaves the terminal alone" 47 standin/term.rs '(is_own(0) || sys::group() == sys::pid())' '(is_own(0) || true)'
+
+# ---------------------------------------------------------------- a restart heard
+k restart "a restart looked for in init's word" 64 cmd/sud/restart.rs 'if self.told || !ends_all(&word) { return; }' 'if self.told { return; }'
+k restart "dinit told once" 65 cmd/sud/restart.rs 'if self.told || !ends_all(&word) { return; }' 'if !ends_all(&word) { return; }'
+k restart "a restart of Android's userspace alone ends nothing" 67 cmd/sud/restart.rs ' && w.next() != Some("userspace")' ''
+k restart "what came in a folder read off" 64 cmd/sud/restart.rs 'f.read_off();' ''
+k restart "Android 8's folder watched" 66 cmd/sud/restart.rs '("/data/misc/reboot", WRITTEN)' '("/data/misc/none", WRITTEN)'
+k restart "Android 9's folder watched" 66 cmd/sud/restart.rs '("/data/property", PLACED)' '("/data/none", PLACED)'
+k restart "Android 11's folder watched" 66 cmd/sud/restart.rs '("/metadata/bootstat", WRITTEN)' '("/metadata/none", WRITTEN)'
+k restart "sud waits for a caller only once one is there" 65 cmd/sud/mod.rs 'if asked == 0 { continue; }' ''
+k restart "sud serves on where no restart can be heard" sud cmd/sud/restart.rs '.map_or(-1, Folders::fd)' '.map_or_else(|| crate::sys::exit_now(1), Folders::fd)'

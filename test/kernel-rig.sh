@@ -13,7 +13,9 @@
 # kfault: run/sud/fault-<k> makes sud's k-th injected call one no kernel has,
 # so the kernel itself fails it. It is built here, by bionicbox/build.sh, for
 # test/kernel-rig.layout, whose ROOT is /tmp/kernel-rig/root; RIG_BIONICBOX
-# names one built so elsewhere, as enter-mutants.sh does for each mutant.
+# names one built so elsewhere, as enter-mutants.sh does for each mutant. That
+# build also reads the folders Android's init writes a restart into, and its
+# word for one, under run/sud/android, since no rig has Android's own.
 #
 # Its stock programs: test/sud-ids.c, built here by the NDK's clang, a setuid
 # program that prints what the kernel gave it; and RIG_BUSYBOX, a static
@@ -23,13 +25,14 @@
 # From the environment, with no default: NDK and RUST_TOOLS, as
 # bionicbox/build.sh reads them.
 #
-# Its cases are six files beside it, sourced inside the sandbox:
+# Its cases are seven files beside it, sourced inside the sandbox:
 # kernel-rig-sud.sh, sud and its stand-ins, 1 to 19; kernel-rig-door.sh, the
 # door, 20 to 27, and the commands' names, 28; kernel-rig-tty.sh, the caller's
 # terminal under sud, 29 to 50 and 57; kernel-rig-hold.sh, a start held at each
 # step, sud's restart, stock su and login on a terminal, 51 to 56;
 # kernel-rig-net.sh, the kernel's routing rules after af stop, 58 to 60;
-# kernel-rig-mem.sh, an owner's limit on the system's memory, 61 to 63.
+# kernel-rig-mem.sh, an owner's limit on the system's memory, 61 to 63;
+# kernel-rig-restart.sh, a restart of the phone heard by sud, 64 to 68.
 # RIG_CASES="tty" runs those of one alone, hold only after tty.
 #
 # test/app-tty.c is no part of it: an app in miniature for a real phone, which
@@ -79,7 +82,7 @@ if [ "${1-}" != --inside ]; then
 	# every signal's handling the default inside, whatever the rig was started
 	# under: nohup's ignored hangup would hide a guard against one
 	unshare --user --map-root-user --map-auto --setgroups allow --pid --fork --mount-proc --mount --net \
-		env -i --default-signal PATH=/usr/bin RIG_BUSYBOX="$bb" RIG_CG="$cg" RIG_CASES="${RIG_CASES:-sud door tty hold net mem}" bash "$0" --inside
+		env -i --default-signal PATH=/usr/bin RIG_BUSYBOX="$bb" RIG_CG="$cg" RIG_CASES="${RIG_CASES:-sud door tty hold net mem restart}" bash "$0" --inside
 	rc=$?
 	rm -f "$S/lock"
 	exit $rc

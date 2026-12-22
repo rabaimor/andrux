@@ -3,8 +3,9 @@
 //! own, c below. Each wrapper gives an io::Error with errno. sock.rs
 //! holds the unix socket's: its peer, its groups, open files and the
 //! sender's numbers sent beside a message; tty.rs the terminal's; event.rs
-//! the waiting, poll and held signals; lock.rs one holder at a time; props.rs
-//! Android's properties; netlink.rs the routing rules; bpf.rs a map's entry.
+//! the waiting, poll and held signals; notify.rs folders watched; lock.rs one
+//! holder at a time; props.rs Android's properties; netlink.rs the routing
+//! rules; bpf.rs a map's entry.
 #![allow(non_camel_case_types)]
 
 /// The kernel's and bionic's numbers by their C names, and C's structs' sizes
@@ -34,6 +35,7 @@ pub mod event;
 pub mod lock;
 #[cfg_attr(feature = "rig", allow(dead_code))]
 pub mod netlink;
+pub mod notify;
 mod props;
 mod sock;
 pub mod tty;

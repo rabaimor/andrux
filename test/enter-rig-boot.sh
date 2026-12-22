@@ -1,5 +1,5 @@
 # enter-rig-boot.sh: enter-rig.sh's cases of the boot entry, initrc: 18,
-# 44, 19, 20, 21, 43 and 27; sourced by it after the door's cases.
+# 44, 19, 20, 21, 43, 27 and 72; sourced by it after the door's cases.
 
 # 18. The boot entry, initrc: dinit started from a caller that gives it
 # nothing, a payload's environment, another view, a umask of its own; dinit
@@ -14,7 +14,13 @@ dinitstand() {
 printf "%s\n" "$@" > "$RIG/dinit.args"; /usr/bin/env > "$RIG/dinit.env"; umask > "$RIG/dinit.umask"; : > "$RIG/dinit-up"' > "$R/usr/bin/dinit"
 	printf '%s\n' '#!/bin/bash' "RIG=$RIG" 'echo "dinitctl $*" >> "$RIG/log"; [ -e "$RIG/dinit-up" ]' > "$R/usr/bin/dinitctl"
 	printf '%s\n' '#!/bin/bash' "RIG=$RIG" 'echo "tmpfiles $*" >> "$RIG/log"; /usr/bin/env > "$RIG/tmpfiles.env"' > "$R/usr/bin/tmpfiles"
-	/usr/bin/chmod 755 "$R/usr/bin/dinit" "$R/usr/bin/dinitctl" "$R/usr/bin/tmpfiles"
+	# setfiles: with -n it names the program asked about while $RIG/relabelled
+	# is there; a run over the tree takes that away
+	printf '%s\n' '#!/bin/bash' "RIG=$RIG" 'echo "setfiles $*" >> "$RIG/log"
+w=walk; [ "$2" != -n ] || w=look
+if [ -e "$RIG/fail-setfiles-$w" ]; then echo "setfiles: the stand-in'"'"'s $w fails" >&2; exit 1; fi
+if [ $w = walk ]; then /usr/bin/rm -f "$RIG/relabelled"; elif [ -e "$RIG/relabelled" ]; then echo "${@: -1}"; fi' > "$R/usr/bin/setfiles"
+	/usr/bin/chmod 755 "$R/usr/bin/dinit" "$R/usr/bin/dinitctl" "$R/usr/bin/tmpfiles" "$R/usr/bin/setfiles"
 	# a real wait in the loop that waits for dinit, which starts in the background
 	standin sleep 'echo "sleep $*" >> "$RIG/log"; [ "${1-}" != 0.5 ] || /usr/bin/sleep 0.05; exit 0'
 }
@@ -220,4 +226,42 @@ if run_case 27; then
 	want "the shell boot entry's word is none of bionicbox's: exit 2" [ "$rc" = 2 ]
 	want "its line" has "$RIG/err" "no word --in-init here"
 	want "nothing started" [ ! -e "$RIG/dinit.args" ]
+fi
+
+# 72. The tree's labels, which Android changes after a system update: one
+# program's looked at before each start of dinit; the whole tree's set again
+# when it is wrong or .autorelabel asks, which stands until a run ended well.
+if run_case 72; then
+	dinitstand
+	PROG=initrc
+	spec=$R/etc/selinux/targeted/contexts/files/file_contexts
+	look="setfiles -q -n -o - $spec $R/usr/bin/busybox" walk="setfiles -q $spec $R"
+	again() { /usr/bin/rm -f "$RIG/dinit-up"; : > "$RIG/log"; door init 0; }
+	again
+	want "as the install left them: exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
+	want "looked at" exact "$RIG/log" "$look"
+	want "none set" [ "$(lines "$RIG/log" "$walk")" = 0 ]
+	: > "$RIG/relabelled"
+	again
+	want "changed by Android: the whole tree's set again" exact "$RIG/log" "$walk"
+	want "before anything is mounted or started" [ "$(/usr/bin/grep -oE '^(setfiles -q /|mount |setsid )' "$RIG/log" | /usr/bin/head -n 1)" = "setfiles -q /" ]
+	want "said, with why" has "$RIG/out" "SELinux labels, which Android has changed"
+	want "nothing asked for any more" [ ! -e "$R/.autorelabel" ]
+	: > "$RIG/relabelled"
+	: > "$RIG/fail-setfiles-walk"
+	again
+	want "a run that fails: dinit starts all the same, exit $rc" [ "$rc" = 0 ]
+	want "said in setfiles' own words" has "$RIG/out" "the next start sets them again: setfiles: the stand-in's walk fails"
+	want "still asked for" [ -e "$R/.autorelabel" ]
+	/usr/bin/rm "$RIG/fail-setfiles-walk" "$RIG/relabelled"
+	again
+	want "one cut off, what is looked at right already: made again" exact "$RIG/log" "$walk"
+	want "without a look" [ "$(lines "$RIG/log" "$look")" = 0 ]
+	want "said, with why" has "$RIG/out" "SELinux labels, as .autorelabel asks"
+	want "then no more" [ ! -e "$R/.autorelabel" ]
+	: > "$RIG/fail-setfiles-look"
+	again
+	want "a look that fails: dinit starts all the same, exit $rc" [ "$rc" = 0 ]
+	want "said" has "$RIG/out" "could not be looked at, and stay as they are: setfiles: the stand-in's look fails"
+	want "none set" [ "$(lines "$RIG/log" "$walk")" = 0 ]
 fi

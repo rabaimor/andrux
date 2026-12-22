@@ -1,21 +1,22 @@
 # Services
 
-The service manager; started 2026-11-26, brought in line with 2026-12-16, the boot hook added at 07:34.
+The service manager; started 2026-11-26, brought in line with 2026-12-16, the boot hook and a restart on 2026-12-22.
 
 - dinit runs as root, started by `usr/bin/initrc` from any root shell, and orders, starts, restarts and supervises services, each as the user its file names, with per-user instances.
 - It is used under its own names, `dinit` and `dinitctl`: a `systemctl` that is not systemd would promise behaviour it doesn't have.
 - systemd itself can't do the job: it must be the first process, which on Android is Android's own init.
 - No runit: dinit builds against bionic and runs on the phones.
 - At boot, `initrc` is the one entry, called by each root solution's own early hook (12-16 07:34): a file there runs `/data/sysroot/usr/bin/initrc`, or the root its layout names, as root, once `/data` is mounted. `initrc` starts dinit in a session of its own and returns once dinit answers, so a hook that waits for it holds the boot only that long. The file is its root solution's, in that root solution's folder, the one thing of andrux's outside the root; an `init.rc` line would need a writable system partition.
-- The hooks, recalled from each root solution's own documentation, not yet measured by a boot:
+- The hook is one folder for Magisk, KernelSU and APatch alike, `/data/adb/post-fs-data.d/`: each executable script in it runs as root, in the root solution's own SELinux domain, once `/data` is mounted and before any app starts. Magisk and KernelSU hold the boot for it 35 seconds at most. Safe mode skips it, the way back from a service that spoils a boot. Read in the sources of the three (2026-12-22), not yet tried by a boot.
+- With no root solution, the same line runs from whatever root shell the phone has, by hand.
+- After a system update Android may give every file of the root its own SELinux label, and then only root could run a program there. `initrc` sees that before it starts dinit and puts the labels back: [layout](layout.md) section 3.
 
-| Root solution | Early hook, `/data` mounted, waited for | Late hook, not waited for |
-|---|---|---|
-| Magisk | `/data/adb/post-fs-data.d/` | `/data/adb/service.d/` |
-| KernelSU | `/data/adb/post-fs-data.d/` | `/data/adb/service.d/` |
-| APatch | `/data/adb/post-fs-data.d/` | `/data/adb/service.d/` |
+## When the phone restarts or goes off
 
-- A file in either folder is a script, executable, run as root in the root solution's own SELinux domain; the early one is the one decided, since services then start before apps do. With no root solution, the same line runs from whatever root shell the phone has, by hand.
+- dinit ends the services in order, each asked by its stop signal, as on any Linux. Android's init gives it 6 seconds; what still runs then ends by force.
+- Android tells nobody but its own services that it goes down, so `sud` listens for it: before anything else, init writes the reason into a file, and sud waits for that beside its socket. No process or thread runs for it. On an idle phone the wait on Android's settings would have woken 8 times a minute, this one not once in 10 minutes (measured).
+- Read in the sources of Android 8 to 16; Android 7 writes nothing down, so there the services still end by force. Proven in a sandbox with a real kernel, not yet by a phone's restart.
+- A program started from a session is no service: as before, it ends with the phone.
 
 ## While Android is stopped
 

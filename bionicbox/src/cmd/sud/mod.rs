@@ -27,6 +27,9 @@
 //! own, so an end of sud, for an upgrade, ends no start; the program's
 //! terminal, when it has one, is that session's.
 //!
+//! It also has dinit end the services when the phone goes down, restart.rs:
+//! here, since sud is what the base always has running.
+//!
 //! Contract: sud takes no word; as root only; 1 when it can't listen.
 //!
 //! The words of a connection, one start each. The stand-in's: its request
@@ -44,14 +47,15 @@
 //! refused (10), and each of the three injected calls failed by the kernel
 //! ending the start with nothing run and nothing left (12); from 29 on, the
 //! terminal, each case held to the kernel's own setuid start of the same
-//! program.
+//! program; from 64 on, a restart heard.
 mod ptrace;
 mod request;
+mod restart;
 mod start;
 mod watch;
 use crate::os;
 use crate::sys;
-use crate::sys::event;
+use crate::sys::event::{self, IN};
 use std::io::Write;
 use std::os::fd::AsRawFd;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -99,13 +103,17 @@ pub fn main(args: Vec<String>) -> i32 {
     if let Err(e) = sys::pass_creds(l.as_raw_fd()) { eprintln!("sud: the socket @{sock} can't take its callers' numbers: {e}"); return 1; }
     // each start's handler is reaped by the kernel
     sys::set_signal(event::SIGCHLD, sys::SIG_IGN);
+    let mut restart = restart::Restart::listen();
     log(&format!("listening on @{sock}"));
-    for c in l.incoming() {
-        let Ok(c) = c else { continue };
+    loop {
+        let [asked, down] = event::wait_for([(l.as_raw_fd(), IN), (restart.fd(), IN)]);
+        if down != 0 { restart.heard(); }
+        if asked == 0 { continue; }
+        let Ok((c, _)) = l.accept() else { continue };
         match sys::do_fork() {
             Ok(0) => {
                 sys::set_signal(event::SIGCHLD, sys::SIG_DFL);
-                drop(l);
+                drop((l, restart));
                 let code = handle(c);
                 sys::exit_now(code);
             }
@@ -113,7 +121,6 @@ pub fn main(args: Vec<String>) -> i32 {
             Err(e) => log(&format!("a start could not be handed on: {e}")),
         }
     }
-    0
 }
 
 fn refuse(c: &mut UnixStream, why: &str) -> i32 {

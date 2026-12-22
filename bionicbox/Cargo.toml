@@ -9,7 +9,8 @@ description = "andrux's own core: the door, the boot entry, sud and its stand-in
 # rig's stand-in layer. No release carries it.
 rig = []
 # The kernel rig's build: a release in all but this, run/sud/fault-<k> makes
-# sud's k-th injected call one no kernel has. No release carries it.
+# sud's k-th injected call one no kernel has, and run/sud/android stands for
+# Android's own folders and word of a restart. No release carries it.
 kfault = []
 
 [profile.release]
