@@ -107,6 +107,16 @@ rs "a command's own bytes" 7 cmd/enter/mod.rs 'd.cmd = args[i + 1..].join(OsStr:
 rs "a handed on value's own bytes" 7 cmd/enter/inside.rs 'wd.push(v);' 'wd.push(v.to_string_lossy().as_ref());'
 rs "one stop at a time" 57 cmd/android/stop.rs 'let _one = record::alone();' ''
 rs "one start at a time" 57 cmd/android/start.rs 'let _one = record::alone();' ''
+rs "network: netd still runs" 58 cmd/android/network.rs 'if plan::state("netd") == "running" {' 'if false {'
+rs "network: default is IPv4's alone" 51 cmd/android/network.rs 'if v6 { &LINUX[..1] } else { &LINUX[..] }' '&LINUX[..]'
+rs "network: no rule put in twice" 60 cmd/android/network.rs '.filter(|(p, _)| all.iter().all(|r| r.pref != *p))' ''
+rs "network: entry 1 before Android 13" 60 cmd/android/network.rs '("/sys/fs/bpf/map_netd_configuration_map", 1)' '("/sys/fs/bpf/map_netd_configuration_map", 0)'
+rs "network: IPv6 started afresh" 51 cmd/android/network.rs 'value(&off) == "0" {' 'false {'
+rs "network: never for every interface" 51 cmd/android/network.rs '"all" | "default" | "lo"' '"none"'
+rs "network: IPv6 left off where it is" 51 cmd/android/network.rs ' && value(&off) == "0"' ''
+rs "network: netd's first rule" 58 cmd/android/network.rs '= 10000..=32000;' '= 10001..=32000;' kernel-rig net
+rs "network: nothing outside netd's" 59 cmd/android/network.rs '= 10000..=32000;' '= 9999..=32001;' kernel-rig net
+rs "network: a rule by its own bytes" 58 sys/netlink.rs 'ACK, &r.bytes,' 'ACK, &r.bytes[..RULE_HEAD],' kernel-rig net
 rs "a half-made home taken away again" 25 cmd/enter/inside.rs 'let _ = os::rmdir(h);' ''
 rs "a number is digits alone" 29 cmd/enter/user.rs 'if user.as_bytes()[0].is_ascii_digit() && users::number(&user).is_none() {' 'if false {'
 rs "a name Android hands keeps Android's value over the caller's" 30 cmd/enter/inside.rs 'if handed.contains(&n) || passed.contains(&n) { continue; }' 'if passed.contains(&n) { continue; }'

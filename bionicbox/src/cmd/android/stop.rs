@@ -1,8 +1,9 @@
 //! The stop: the plan from init's states and the phone's marks, each
-//! service asked of init, the wait, what is left outside init's services,
-//! the watchdogs let go, the kernel's errors since, and the timer.
+//! service asked of init, the wait, the kernel's network left as Linux has
+//! it, what is left outside init's services, the watchdogs let go, the
+//! kernel's errors since, and the timer.
 use super::watchdog::{self, Fed};
-use super::{name, plan, record, say, HEAT, RETURN_MINUTES};
+use super::{name, network, plan, record, say, HEAT, RETURN_MINUTES};
 use crate::{os, sys};
 use std::io::{Read, Seek, SeekFrom};
 use std::time::Instant;
@@ -22,6 +23,7 @@ pub fn guide() -> i32 {
     say(&format!("    setprop ctl.stop NAME, for each of: {}", p.join(" ")));
     for r in &run { if let Some(w) = plan::why_kept(r, &written) { say(&format!("[*] kept: {r}, {w}")); } }
     heat(&run);
+    network::guide();
     if os::me() != Some(0) { say("[!] not run as root: init shows some of its services to root alone, so a stop takes more than these"); }
     say(&format!("[*] {}: shown, nothing ran", name()));
     0
@@ -56,7 +58,7 @@ pub fn run(minutes: Option<u64>, force: bool) -> i32 {
     if let Some(k) = kmsg.as_mut() { let _ = k.seek(SeekFrom::End(0)); }
     say(&format!("[*] Android's userspace stopped through init: {} of its {} running services, nothing written", p.len(), run.len()));
     say(&format!("    setprop ctl.stop NAME, for each of: {}", p.join(" ")));
-    say("[!] Wi-Fi goes with it, and every ssh session over it");
+    say("[!] Wi-Fi goes with it: an ssh session over it stands still until a network is up again, and ends once Android is back");
     let mut refused = vec![];
     for (i, s) in p.iter().enumerate() {
         if os::set_prop("ctl.stop", s) { rec.stopped.push(s.clone()); } else { refused.push(s.clone()); }
@@ -78,6 +80,7 @@ pub fn run(minutes: Option<u64>, force: bool) -> i32 {
     if !left.is_empty() { say(&format!("[-] not stopped after 20 s: {}", left.join(" "))); code = 1; }
     say(&format!("[+] stopped: {} services; kept: {}", rec.stopped.len() - left.len(), running().join(" ")));
     heat(&run);
+    network::as_linux();
     // -f may end a watchdog's holder too, so the feeders come after it
     outside(force);
     for d in &wd {

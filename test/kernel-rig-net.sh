@@ -1,0 +1,62 @@
+# kernel-rig-net.sh: kernel-rig.sh's cases of the kernel's network after af
+# stop, 58 to 60, in the sandbox's own network namespace: netd's rules put in
+# by iproute2 as a phone held them on 2026-12-22, then taken out by the
+# program through rtnetlink; the model is what the kernel itself had there at
+# the start. Sourced inside the sandbox. No Android runs here, so the stop has
+# no service to stop; its settings and lists are enter-rig-android.sh's.
+netd_rules() { # as netd leaves them for IP version $1, users' numbers made up
+	local u m
+	ip "$1" rule add pref 10000 fwmark 0xc0000/0xd0000 lookup 99
+	ip "$1" rule add pref 11000 iif lo oif wlan0 uidrange 0-0 lookup 1023
+	for m in '15040 0x10034/0x1ffff' '22040 0x34/0x1ffff' '30040 0x0/0xffff'; do
+		for u in 10109 10255 10273 10309; do ip "$1" rule add pref ${m% *} fwmark ${m#* } iif lo uidrange $u-$u unreachable; done
+	done
+	ip "$1" rule add pref 16000 fwmark 0x10063/0x1ffff iif lo lookup 97
+	ip "$1" rule add pref 17000 iif lo oif wlan0 lookup 1023
+	ip "$1" rule add pref 18000 fwmark 0x0/0x10000 lookup 99
+	ip "$1" rule add pref 31000 fwmark 0x0/0xffff iif lo lookup 1023
+	ip "$1" rule add pref 32000 unreachable
+	ip "$1" rule del pref 32766
+	[ "$1" = -6 ] || ip "$1" rule del pref 32767
+}
+# no bpf filesystem of the machine's, whose maps this root may not even look for
+mount -t tmpfs tmpfs /sys/fs/bpf || bad "60 a bpf folder of the sandbox's own"
+seen() { ip -d -4 rule > "$S/$1.4"; ip -d -6 rule > "$S/$1.6"; }
+ln -sf bionicbox "$R/usr/bin/af"
+seen model
+netd_rules -4
+netd_rules -6
+seen netd
+"$R/usr/bin/af" stop --stay > "$S/o" 2>&1
+rc=$?
+seen after
+check "58 the rules of netd were in place: 19 of 20 for each" [ "$(wc -l < "$S/netd.4") $(wc -l < "$S/netd.6")" = "20 20" ]
+check "58 after the stop each rule as the kernel had it at first: $(cat "$S/after.4" "$S/after.6" | tr '\n\t' '  ')" cmp -s "$S/model.4" "$S/after.4"
+check "58 IPv6 too" cmp -s "$S/model.6" "$S/after.6"
+check "58 said" has "[+] the kernel's network as Linux has it: 19 of Android's routing rules out for IPv4, 19 of Android's routing rules out for IPv6"
+check "58 the stop goes on, 0" [ "$rc" = 0 ]
+"$R/usr/bin/af" start > "$S/o" 2>&1
+
+# 59. A rule of the tree's own beside netd's, and one below and one past its
+# range: they stay, to the byte.
+for v in -4 -6; do
+	ip $v rule add pref 5210 fwmark 0x80000/0xff0000 lookup main
+	ip $v rule add pref 9999 from all lookup 77
+	ip $v rule add pref 32001 from all lookup 78
+done
+seen model
+netd_rules -4
+netd_rules -6
+"$R/usr/bin/af" stop --stay > "$S/o" 2>&1
+seen after
+check "59 rules outside netd's range stay" cmp -s "$S/model.4" "$S/after.4"
+check "59 IPv6 too" cmp -s "$S/model.6" "$S/after.6"
+"$R/usr/bin/af" start > "$S/o" 2>&1
+
+# 60. Nothing of netd's there: nothing changed, nothing said.
+"$R/usr/bin/af" stop --stay > "$S/o" 2>&1
+seen after
+check "60 nothing to do, nothing changed" cmp -s "$S/model.4" "$S/after.4"
+check "60 and nothing said of it" hasnt "the kernel's network"
+"$R/usr/bin/af" start > "$S/o" 2>&1
+for v in -4 -6; do for p in 5210 9999 32001; do ip $v rule del pref $p; done; done

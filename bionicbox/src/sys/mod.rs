@@ -3,10 +3,14 @@
 //! holds the unix socket's: its peer, its groups, open files and the
 //! sender's numbers sent beside a message; tty.rs the terminal's; event.rs
 //! the waiting, poll and held signals; lock.rs one holder at a time; props.rs
-//! Android's properties.
+//! Android's properties; netlink.rs the routing rules; bpf.rs a map's entry.
 #![allow(non_camel_case_types)]
+#[cfg_attr(feature = "rig", allow(dead_code))]
+pub mod bpf;
 pub mod event;
 pub mod lock;
+#[cfg_attr(feature = "rig", allow(dead_code))]
+pub mod netlink;
 mod props;
 mod sock;
 pub mod tty;

@@ -23,12 +23,13 @@
 # From the environment, with no default: NDK and RUST_TOOLS, as
 # bionicbox/build.sh reads them.
 #
-# Its cases are four files beside it, sourced inside the sandbox:
+# Its cases are five files beside it, sourced inside the sandbox:
 # kernel-rig-sud.sh, sud and its stand-ins, 1 to 19; kernel-rig-door.sh, the
 # door, 20 to 27, and the commands' names, 28; kernel-rig-tty.sh, the caller's
 # terminal under sud, 29 to 50 and 57; kernel-rig-hold.sh, a start held at each
-# step, sud's restart, stock su and login on a terminal, 51 to 56. RIG_CASES="tty"
-# runs those of one alone, hold only after tty.
+# step, sud's restart, stock su and login on a terminal, 51 to 56;
+# kernel-rig-net.sh, the kernel's routing rules after af stop, 58 to 60.
+# RIG_CASES="tty" runs those of one alone, hold only after tty.
 #
 # test/app-tty.c is no part of it: an app in miniature for a real phone, which
 # has the one thing no sandbox does, Android's SELinux domains.
@@ -70,7 +71,7 @@ if [ "${1-}" != --inside ]; then
 	# every signal's handling the default inside, whatever the rig was started
 	# under: nohup's ignored hangup would hide a guard against one
 	unshare --user --map-root-user --map-auto --setgroups allow --pid --fork --mount-proc --mount --net \
-		env -i --default-signal PATH=/usr/bin RIG_BUSYBOX="$bb" RIG_CASES="${RIG_CASES:-sud door tty hold}" bash "$0" --inside
+		env -i --default-signal PATH=/usr/bin RIG_BUSYBOX="$bb" RIG_CASES="${RIG_CASES:-sud door tty hold net}" bash "$0" --inside
 	rc=$?
 	rm -f "$S/lock"
 	exit $rc

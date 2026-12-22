@@ -5,15 +5,17 @@
 //!
 //! This part: the system's folders, compiled in from its layout file, and
 //! Android's own paths; act.rs the acts, ids.rs the numbers read back,
-//! init.rs what Android's init is asked.
+//! init.rs what Android's init is asked, network.rs the kernel's network.
 mod act;
 mod cgroup;
 mod ids;
 mod init;
+mod network;
 pub use act::*;
 pub use cgroup::*;
 pub use ids::*;
 pub use init::*;
+pub use network::*;
 
 // The system's folders, from its layout file, compiled in by build.sh as
 // every recipe reads them: nothing finds a path at run time.

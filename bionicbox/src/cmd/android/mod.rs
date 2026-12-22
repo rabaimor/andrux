@@ -18,14 +18,14 @@
 //! (watchdog.rs). A stop asked of init is a kill of the service's whole
 //! process group with a mark in init's memory that keeps it from starting
 //! it again: nothing is written, so a reboot starts stock Android. Then it
-//! names what is left outside init's services and kills nothing of it, or
-//! with -f every one of them but its own callers and their session,
-//! andrux's processes and
-//! init's own helpers, the root solution's daemons and other root shells
-//! among them; and it
-//! reads the kernel's log since the stop for errors, and init's states for
+//! leaves the kernel's network as Linux has it, for whatever network its
+//! owner uses next (network.rs). It names what is left outside init's
+//! services and kills nothing of it, or with -f every one of them but its own
+//! callers and their session, andrux's processes and init's own helpers, the
+//! root solution's daemons and other root shells among them; and it reads
+//! the kernel's log since the stop for errors, and init's states for
 //! a service restarting. By default Android comes back by itself after
-//! RETURN_MINUTES, since a stop takes Wi-Fi and every ssh session over it.
+//! RETURN_MINUTES, since a stop takes Wi-Fi and with it a way in over ssh.
 //!
 //! start asks init, by ctl.start, for every service the stop took, in the
 //! reverse order, and waits until each runs; with no stop of this boot on
@@ -42,6 +42,7 @@
 //! The record: run/android/stopped, its boot id, the timer's process and
 //! each service stopped, in RAM once andrux runs; beside it, environ,
 //! zygote's environment, which the door reads while zygote is stopped.
+mod network;
 mod plan;
 mod record;
 mod watchdog;
