@@ -52,7 +52,7 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [x] A shell from `su` with a terminal of its own, so Ctrl+Z, `fg` and ssh's password prompt work in it. Runs on a phone since 2026-12-22.
 - [x] **`login`**, busybox's own, for a terminal with no app behind it. Runs on a phone since 2026-12-22.
 - [x] **Users**: every Android user, apps included, is a locked system account until its owner takes it, by giving it a shell and a password. Runs on a phone since 2026-12-16.
-- [ ] A new user of one's own name, on a number whose network Android never cuts. Not decided yet.
+- [ ] A new user of one's own name, whose network Android does not cut when the phone sleeps or saves battery. Not decided yet.
 - [x] **`libbionic-compat`**: the one library for what Android's C library lacks, linked into every package. Runs on a phone since 2026-12-19.
 - [x] **busybox**, static: the shell and the everyday tools. Runs on a phone since 2026-12-16.
 - [x] **dinit**, static: the service manager. Runs on a phone since 2026-12-16.
