@@ -17,7 +17,13 @@ knownset() {
 		set -- $ln
 		case $1 in
 		rmdir) known="$known$2 " ;;
-		rm) if [ "$2" = -f ]; then known="$known$3 "; else known="$known$2 "; fi ;;
+		rm)
+			case $2 in
+			-f) known="$known$3 " ;;
+			# a folder that goes with whatever it holds, as run
+			-rf) known="$known$3 $(/system/bin/find "$3" -xdev 2>/dev/null) " ;;
+			*) known="$known$2 " ;;
+			esac ;;
 		mv) known="$known$4 $5 " ;;
 		'[')
 			known="$known$4 "
@@ -31,7 +37,7 @@ knownset() {
 					if [ -f "$pr/@LIBDIR@/apk/db/installed" ]; then
 						# one awk pass: a list of thousands, cut a line at a
 						# time in sh, takes minutes
-						known="$known$(/system/bin/awk -v pr="$pr" '/^F:/ { d = substr($0, 3); printf "%s/%s ", pr, d } /^R:/ { printf "%s/%s/%s ", pr, d, substr($0, 3) }' "$pr/@LIBDIR@/apk/db/installed")"
+						known="$known$(/system/bin/awk -v pr="$pr" '/^F:/ { d = substr($0, 3); if (d != "") { d = "/" d; printf "%s%s ", pr, d } } /^R:/ { printf "%s%s/%s ", pr, d, substr($0, 3) }' "$pr/@LIBDIR@/apk/db/installed")"
 					fi ;;
 				*/usr/bin/busybox)
 					pr=${4%/usr/bin/busybox}
@@ -147,15 +153,17 @@ undoall() {
 
 # --undo --keep and --restore: the users' data, what no install brought,
 # moved aside by rename into a mirror of the tree, and moved back.
-# whether anything runs from the tree, by a program, a folder or a root in it
+# whether anything runs from the tree, by a program, a folder or a root in
+# it: one ls over every process's three links, since a readlink for each
+# took over a minute on a phone's thousand processes
 busy() {
-	bz=
-	for pd in /proc/[0-9]*; do
-		for lk in exe cwd root; do
-			lt=$(/system/bin/readlink "$pd/$lk" 2>/dev/null) || continue
-			case $lt in "$R"|"$R"/*) bz="$bz ${pd#/proc/}"; break ;; esac
-		done
-	done
+	bz=$(/system/bin/ls -ld /proc/[0-9]*/exe /proc/[0-9]*/cwd /proc/[0-9]*/root 2>/dev/null | /system/bin/awk -v r="$R" '
+		{
+			i = index($0, " -> ")
+			if (!i) next
+			t = substr($0, i + 4); n = split(substr($0, 1, i - 1), w, "/"); p = w[n - 1]
+			if ((t == r || index(t, r "/") == 1) && !(p in s)) { s[p] = 1; printf " %s", p }
+		}')
 	[ -n "$bz" ]
 }
 # run, and tmp when etc/fstab puts it in RAM, the RAM folders initrc mounts
@@ -185,9 +193,13 @@ rmove() {
 	[ ! -e "$1" ] && [ ! -L "$1" ] && [ "$(/system/bin/stat -c %i "$2" 2>/dev/null)" = "$mi" ]
 }
 keepout() {
-	knownset
 	busy && { say "[-] programs run from $R, pids$bz: end them first, as dinitctl shutdown and every session of the door; nothing was moved"; exit 1; }
 	ramout
+	knownset
+	# the system's own id, which initrc wrote once, stays this system's: moved
+	# aside and back with the users' data
+	repl "$known" " $R/@SYSCONFDIR@/machine-id " ' '
+	known=$RP
 	backread || { say "[-] nothing was moved"; exit 1; }
 	runit "/system/bin/find $R -xdev"
 	[ "$RC" = 0 ] || { showout "$RO"; say "[-] find ended with $RC: nothing was moved"; exit 1; }
@@ -200,8 +212,7 @@ keepout() {
 	if [ -x "$R/usr/bin/apk" ]; then
 		# installed by name: apk's world, less the base
 		for q in $(cat "$R/etc/apk/world"); do case " $BASE " in *" $q "*) ;; *) pk="$pk $q" ;; esac; done
-		# a package's config file the user changed, as apk's audit marks it: a
-		# copy kept, since the clean install brings the file again
+		# a package's config file the user changed, as apk's audit marks it
 		cflist
 		cf=$CF
 	fi
@@ -209,7 +220,7 @@ keepout() {
 	showout "$tops" '      '
 	say "[*] carried over as copies: etc/passwd, etc/group and etc/shadow"
 	if [ -n "$cf" ]; then
-		say "[!] packages' config files changed by hand, kept as copies in $KEEP, since the clean install brings each again; compare them afterwards:"
+		say "[!] packages' config files changed by hand, moved with them and left in $KEEP, since the clean install brings each again; compare them afterwards:"
 		showout "$cf" '      '
 	fi
 	[ -z "$pk" ] || say "[!] installed by name beyond the base, not put back by the clean install:$pk; the line that installs them again is shown at the end"
@@ -227,7 +238,9 @@ keepout() {
 	undoline "mkdir $KEEP/tree $KEEP/identity" || exit 1
 	for q in /etc/passwd /etc/group /etc/shadow; do undoline "cp -p $R$q $KEEP/identity/" || exit 1; done
 	[ -z "$pk" ] || { put "${pk# }" > "$KEEP/identity/packages" || exit 1; }
-	ml=$tops
+	# the changed config files with them: apk, taking a package out, leaves
+	# one its user changed where it stands
+	ml=$tops$cf
 	while [ -n "$ml" ]; do
 		q=${ml%%"$NL"*}
 		ml=${ml#*"$NL"}
@@ -235,14 +248,6 @@ keepout() {
 		case $rel in */*) [ -d "$KEEP/tree/${rel%/*}" ] || undoline "mkdir -p $KEEP/tree/${rel%/*}" || exit 1 ;; esac
 		say "[*] mv -n -T $q $KEEP/tree/$rel"
 		rmove "$q" "$KEEP/tree/$rel" || { say "[-] it was not moved by rename: nothing more runs; what moved waits in $KEEP/tree, and sh $self --restore $KEEP moves it back"; exit 1; }
-	done
-	ml=$cf
-	while [ -n "$ml" ]; do
-		q=${ml%%"$NL"*}
-		ml=${ml#*"$NL"}
-		rel=${q#"$R"/}
-		[ -d "$KEEP/tree/${rel%/*}" ] || undoline "mkdir -p $KEEP/tree/${rel%/*}" || exit 1
-		undoline "cp -p $q $KEEP/tree/$rel" || exit 1
 	done
 	say "[+] the users' data is aside in $KEEP, restored by: sh $self --restore $KEEP"
 	say "[*] now the rest of the tree taken away"

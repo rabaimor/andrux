@@ -1,9 +1,11 @@
 # layout: every path of the base with its kind, owner, group, mode and
-# label. The one source for all five: what makes a path sets each of them by
-# a line of its own and reads it back against this table, so nothing is left
-# to what a shell, a folder or a rename happens to give. Read by
-# usr/bin/base-layout, which prints the lines, runs them or checks a tree,
-# and by the door, for the mode and label of a home it makes.
+# label. A package gives a path its owner and mode, and the policy's
+# file_contexts, in etc/selinux/targeted/contexts/files, its label, by
+# setfiles; the installer then reads all of them back against this table, so
+# nothing is left to what a shell, a folder or a rename happens to give. Read
+# by usr/bin/base-layout, which prints the lines that make a tree or read one
+# back; by the door, for the mode of a home it makes; and by initrc, for the
+# RAM folders it mounts.
 #
 # A line: path, kind, owner, group, mode, label, and for a link its target.
 # Paths are under the system's root.

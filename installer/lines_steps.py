@@ -1,6 +1,6 @@
 # lines_steps.py: lines.py's generated steps, each a template's @word: the
-# tree's files' sums, the base's lines from base-layout, root's, the table's
-# pass, the release's sums, apk's bootstrap, the owners' fixes and the
+# tree's files' sums, the base's lines from base-layout, root's, the
+# release's sums, apk's bootstrap, the labels, the owners' fixes and the
 # read back.
 from lines_common import *
 
@@ -113,19 +113,17 @@ def root(part):
     return out
 
 
-def tablepass(part):
-    # every path of the table given its owner, mode and label once the
-    # packages have made it, by base-layout's own lines less the root's; the
-    # packages' removal takes each away, so no undo of its own
-    lines = tool('lines', src=True)
-    out = []
-    for l in lines[4:]:
-        w = l.split()
-        if w[0] in ('chown', 'chmod', 'chcon'):
-            out.append(entry(part, l))
-    if not out:
-        die('base-layout lines: no owner, mode or label lines after the root\'s')
-    return out
+def labels(part):
+    # every path's label from the base's own file_contexts, by busybox's
+    # setfiles, as a Linux with SELinux labels a system just put in place;
+    # owners and modes are the packages' own. Then a second run that only
+    # names what it would still change, and so must print nothing. A file
+    # made later takes its folder's label. The packages' removal takes every
+    # label away with its file, so no undo of its own
+    spec = '%s/%s/selinux/targeted/contexts/files/file_contexts' % (ROOT, layout_value('SYSCONFDIR'))
+    line = '%s/%s/setfiles %%s%s %s' % (ROOT, layout_value('BINDIR'), spec, ROOT)
+    return [dict(entry(part, line % '-q '), fails='setfiles could not label the tree: without system_file on them, only root could run its programs'),
+            dict(entry(part, line % '-q -n -o - '), fails='a path kept another label than file_contexts gives it: each named above')]
 
 
 # the base by name, as apk puts it in and the way back takes it out: base,
@@ -193,8 +191,11 @@ def bootstrap(part):
     # the root first. The way back: busybox's applet links, which its install
     # script made and apk's database never lists, then the installed apk
     # takes out everything installed, the base and every package since, in
-    # one transaction, so none is left depending on another; then what apk
-    # and the base's install scripts leave, the key's step's undoing
+    # one transaction, so none is left depending on another; then what apk,
+    # the base's install scripts and its first start leave, initrc's
+    # machine-id and dinit's log, the key's step's undoing. run and var/cache
+    # go whole, whatever they hold: Linux empties the one at every start and
+    # may empty the other at any time
     _, _, key = release()
     etc, lib, var = layout_value('SYSCONFDIR'), layout_value('LIBDIR'), layout_value('LOCALSTATEDIR')
     E, L, V = ROOT + '/' + etc, ROOT + '/' + lib, ROOT + '/' + var
@@ -202,19 +203,20 @@ def bootstrap(part):
     out = [entry(part, 'mkdir ' + d, [gone(d)]) for d in (E, E + '/apk', E + '/apk/keys')]
     left = ['rm -f %s/dinit.d/boot.d/sud' % E, gone(E + '/dinit.d/boot.d'), gone(E + '/dinit.d'),
             *('rm -f %s/%s%s' % (E, f, b) for f in ('passwd', 'group', 'shadow') for b in ('', '-')),
+            'rm -f %s/machine-id' % E, 'rm -rf %s/%s' % (ROOT, layout_value('RUNSTATEDIR')),
             'rm -f %s/apk/world' % E, 'rm -f %s/apk/arch' % E, gone(E + '/apk/protected_paths.d'),
             'rm -f %s/apk/keys/%s' % (E, key)]
     for f in ('installed', 'lock', 'scripts.tar.gz', 'triggers'):
         left.append('rm -f %s/apk/db/%s' % (L, f))
     left += [gone(L + '/apk/db'), gone(L + '/apk/exec'), gone(L + '/apk'), gone(L), gone(ROOT + '/usr'),
-             'rm -f %s/log/apk.log' % V, gone(V + '/log'), gone(V + '/cache/apk'), gone(V + '/cache'), gone(V)]
+             'rm -f %s/log/apk.log' % V, 'rm -f %s/log/dinit.log' % V, gone(V + '/log'), 'rm -rf %s/cache' % V, gone(V)]
     out.append(entry(part, 'cp {SRC}/keys/%s %s/apk/keys/%s' % (key, E, key), left))
     # its root and no chroot are compiled into this apk; no repository but
     # the release, and none on the way back, so it asks no network
     apk = '--repositories-file /dev/null'
     bb = ROOT + '/usr/bin/busybox'
-    links = '[ ! -x %s ] || for a in $(%s --list); do [ "$(readlink %s/usr/bin/$a)" != %s ] || rm %s/usr/bin/$a; done' % (
-        bb, bb, ROOT, bb, ROOT)
+    links = '[ ! -x %s ] || ls -l %s/usr/bin | awk \'$(NF - 1) == "->" && $NF == "%s" { print "%s/usr/bin/" $(NF - 2) }\' | xargs -r rm' % (
+        bb, ROOT, bb, ROOT)
     undo = '[ ! -x %s/usr/bin/apk ] || %s/usr/bin/apk %s --quiet del $(cat %s/apk/world)' % (ROOT, ROOT, apk, E)
     out.append(dict(entry(part, '{SRC}/{ARCH}/apk %s --initdb --arch {ARCH} --keys-dir %s/apk/keys -X {SRC} --quiet add %s' % (
                         apk, E, ' '.join(PKGS)), [links, undo]),

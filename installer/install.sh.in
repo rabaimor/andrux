@@ -39,9 +39,10 @@
 #   --keep     with --undo: every path that neither this installer nor
 #              a package brought, the users' data, is first moved
 #              by rename into a mirror of the tree at PATH, without one the
-#              root's own path and .data, @ROOT@.data, with its owner, mode and label; the packages'
-#              config files changed by hand, etc/passwd, etc/group and
-#              etc/shadow are kept there as copies; then the rest is taken
+#              root's own path and .data, @ROOT@.data, with its owner, mode and label,
+#              the packages' config files changed by hand among them;
+#              etc/passwd, etc/group and etc/shadow are kept there as
+#              copies; then the rest is taken
 #              away. It refuses while anything runs from the tree or is
 #              mounted in it but run, and tmp when etc/fstab puts it in RAM,
 #              the RAM folders initrc mounts at boot, which --undo, with or

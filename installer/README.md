@@ -33,7 +33,7 @@ RELEASE=<release folder> python3 -I -B installer/lines.py script installer/insta
 
 - It first runs `test/size-check.sh` on the whole tree and makes nothing while any source file is past 300 lines, `AGENTS.md`'s rule; its words go to stderr, never into `install`.
 - The list sums every file of the release folder, so the installer and its folders go out together.
-- The base is put in by the release's own apk, by name, from the release as its one repository; the installer makes the empty root, gives each path of the table its owner, mode and label, reads the users' files back, asks root's password and whether to take a user, on a terminal, and reads the base back.
+- The base is put in by the release's own apk, by name, from the release as its one repository; the installer makes the empty root, labels every path by busybox's `setfiles` from the base's own `file_contexts`, reads the users' files back, asks root's password and whether to take a user, on a terminal, and reads the base back.
 - `test/installer-asks.sh` proves the questions on a Linux machine; everything else is proven on a phone.
 
 `lines.py` runs `tree/usr/bin/base-layout` under mksh, at `/usr/bin/mksh`, so the base's lines come from the table itself, `tree/usr/lib/base/layout`.

@@ -41,6 +41,11 @@
 #                  must print what base-layout expect prints
 #   @srcsums       the sums of the files @layout copies, read at their source
 #                  before anything is written
+#   @relsums       the release's files summed the same way
+#   @root          the empty root alone, made in {STAGE} and renamed up
+#   @bootstrap     the base put in by name by the release's own apk
+#   @labels        every path's SELinux label, by setfiles, from the base's
+#                  own file_contexts
 # For a page, rig/phase-lines.py page, passed over everywhere else:
 #   title TEXT, note TEXT, short TEXT, open CMD
 # A word in braces is the phone's value or what a capture kept; {SRC} is the
@@ -105,11 +110,13 @@ do    [ -f {SRC}/{ARCH}/apk ] && echo there
 show  there
 fails this release holds no programs for this phone's processor, {ARCH}: its base programs are built for one processor each
 @relsums
+do    chmod 755 {SRC}/{ARCH}/apk
+fails the release's apk could not be made a program: push the release to a folder on /data, as /data/local/tmp/andrux-release
 
 == 2. The base, by apk
 @root
 @bootstrap
-@tablepass
+@labels
 do    cat {ROOT}/etc/passwd
 show  root:x:0:0::{ROOT}/root:
 show  system:x:1000:1000::{ROOT}/home/system:
