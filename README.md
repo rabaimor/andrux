@@ -25,7 +25,7 @@ Started 2026-11-26.
 <!-- tracker: a script makes this part, so a change made here by hand is overwritten -->
 ### Decided, newest first
 
-- **2026-12-22:** andrux is public, ahead of its first release. It has no license yet, on purpose. The command that stops and starts Android's own side is `af`, two letters as Android's own `am` and `pm`.
+- **2026-12-22:** andrux is public, ahead of its first release. It has no license yet, on purpose. The command that stops and starts Android's own side is `af`, two letters as Android's own `am` and `pm`. A limit on the memory andrux may use comes as a setting, off as shipped.
 - **2026-12-19:** A new install has one user in use, root, as Alpine's; any other is taken when its owner asks. What Android makes necessary stands in one library, `libbionic-compat`, and one program, `bionicbox`, so what turns out missing later is one package's upgrade, never a rebuild of all. Everything is built and tested with Android's own side stopped, so nothing leans on it.
 - **2026-12-16:** Alpine is the reference, apk the package manager, `/data/sysroot` the tree, Android 7 the oldest Android. The base's own program is one static file in Rust, and setuid is a service.
 - **2026-12-15:** OpenSSH is a package, no part of the base. Passwords are real, every user locked until one is set. SELinux gets domains of its own.
@@ -35,10 +35,10 @@ Every decision, with what is still open: [direction](docs/direction.md).
 
 ### The way to 1.0: stages 0 to 5, now in stage 0
 
-As of 2026-12-22, of 45 steps: 18 done, 1 under way, 1 built and not yet run, 13 decided, 2 being looked into, 10 open.
+As of 2026-12-22, of 47 steps: 19 done, 1 under way, 1 built and not yet run, 14 decided, 1 being looked into, 11 open.
 A check means it runs on a real phone; what is still missing is a step of its own.
 
-#### Stage 0: the base and its tools, 18 of 29 done
+#### Stage 0: the base and its tools, 19 of 31 done
 
 - [x] **The tree**: one folder, `/data/sysroot`, laid out as Linux's own, every path compiled in. Runs on a phone since 2026-12-16.
 - [x] **`bionicbox`**: the base's own program, one static file in Rust; `enter`, `initrc`, `sud` and `af` are its commands. Runs on a phone since 2026-12-16.
@@ -61,7 +61,9 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [x] What keeps the phone cool stays while Android is stopped: every service named for heat. Runs on a phone since 2026-12-22.
 - [x] **A network of its own** while Android is stopped, set up by hand: Wi-Fi by `wpa_supplicant`, an address, name lookups, IPv6. Runs on a phone since 2026-12-22.
 - [ ] That network as a service its owner turns on: up once Android has stopped, down before Android returns. Not decided yet.
-- [ ] **Android's killers**: all that can reach andrux are known and were tried on a phone. A service with a user number under 10000 is safe from them, unless it has a file open in `/sdcard`: Android ends whoever is there each time it starts. A job that takes too much memory makes Android close the apps; a limit on andrux's own memory turns that round. Being looked into since 2026-12-22; left: the limit as a setting, off as shipped.
+- [x] **Android's killers**: all that can reach andrux are known and were tried on a phone. A service with a user number under 10000 is safe from them, unless it has a file open in `/sdcard`: Android ends whoever is there each time it starts. A job that takes too much memory makes Android close the apps; with Android stopped, the kernel ends the job itself. Works since 2026-12-22.
+- [ ] **A limit on andrux's memory**, one value its owner sets, off as shipped: with Android running, a job that takes too much is then ended and the apps stay. Decided 2026-12-22, still to do.
+- [ ] Services asked to stop in order before the phone restarts, as on Linux; today Android ends them by force. Not decided yet.
 - [x] **apk and abuild**: Alpine's package manager and builder, against Android's C library. Runs on a phone since 2026-12-19.
 - [ ] **The recipes**, how each package is built: converted once from Termux's, our own from then on; 273 of 381 by script. Works since 2026-12-19; left: the rest, by hand.
 - [x] **The base as packages**, `base` naming them all, so `apk upgrade` brings it up to date. Runs on a phone since 2026-12-22.
