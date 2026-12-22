@@ -37,9 +37,22 @@ impl Folders {
         if any { Ok(f) } else { Err(last) }
     }
     pub fn fd(&self) -> RawFd { self.0.as_raw_fd() }
-    /// What came, read off, so that poll waits for the next.
-    pub fn read_off(&self) {
-        let mut b = [0u8; 4096];
-        while matches!((&self.0).read(&mut b), Ok(n) if n > 0) {}
+    /// What came, read off, so that poll waits for the next: of each, what was
+    /// done and the file's name.
+    pub fn read_off(&self) -> Vec<(u32, String)> {
+        let (mut b, mut all) = ([0u8; 4096], Vec::new());
+        while let Ok(n @ 1..) = (&self.0).read(&mut b) {
+            // struct inotify_event, 4 bytes each: the watch, what was done, a
+            // cookie, the name's room; then the name, filled up with zeros
+            let mut e = &b[..n];
+            while e.len() >= 16 {
+                let word = |i: usize| u32::from_ne_bytes([e[i], e[i + 1], e[i + 2], e[i + 3]]);
+                let end = (16 + word(12) as usize).min(e.len());
+                let name = e[16..end].split(|c| *c == 0).next().unwrap_or_default();
+                all.push((word(4), String::from_utf8_lossy(name).into_owned()));
+                e = &e[end..];
+            }
+        }
+        all
     }
 }

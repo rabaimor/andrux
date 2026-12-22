@@ -53,9 +53,10 @@ rs() {
 	local name=$1 case_n=$2 f=$3 old=$4 new=$5 rig=${6:-enter-rig} cases=${7:-door} why
 	only "$name" "$rig" || return 0
 	/usr/bin/rm -rf "$M"
-	# the size check with it: the build runs it first
+	# the size check with it: the build runs it first; and the compat library,
+	# whose kernel.c is linked in
 	/usr/bin/mkdir -p "$M/test"
-	/usr/bin/cp -R "$HERE/bionicbox" "$HERE/default.layout" "$M/" && /usr/bin/cp "$HERE/test/size-check.sh" "$M/test/"
+	/usr/bin/cp -R "$HERE/bionicbox" "$HERE/libbionic-compat" "$HERE/default.layout" "$M/" && /usr/bin/cp "$HERE/test/size-check.sh" "$M/test/"
 	if ! why=$(lit "$M/bionicbox/src/$f" "$old" "$new"); then echo "MUTANT NOT MADE: $name, $f: its text $why"; bad=1; return; fi
 	if [ "$rig" = kernel-rig ]; then
 		LAYOUT=$HERE/test/kernel-rig.layout OUT=$M/out CARGO_TARGET_DIR=$T-k /bin/sh "$M/bionicbox/build.sh" --kfault x86_64-linux-android > "$M.build" 2>&1
@@ -175,6 +176,9 @@ rs "any value of a property, by its star" 39 environ.rs 'v == "*" || v == now' '
 rs "no value init would build of a property" 39 environ.rs ' && !v.contains("${")' ''
 rs "the class paths by load_exports" 39 environ.rs '["load_exports", f] if runs' '["no_exports", f] if runs'
 rs "the door says when no line of Android's was read" 39 environ.rs 'if got.is_empty() {' 'if false {'
+rs "Android 7's PATH from init's first child by its start" 39 os/ids.rs 'Some((after.get(19)?.parse().ok()?, pid))' 'Some((0, pid))'
+rs "Android 7's PATH from a child of init's alone" 39 os/ids.rs 'if after.get(1)? != "1" { return None; }' ''
+rs "a process's name holding what follows it in stat" 39 os/ids.rs "rsplit_once(')')" "split_once(')')"
 rs "TMPDIR the tree's own tmp" 5 environ.rs 'words.push(format!("TMPDIR={}", os::tmp()));' ''
 rs "LANG for every session" 5 environ.rs 'words.push("LANG=C.UTF-8".into());' ''
 rs "XDG_RUNTIME_DIR for a user" 5 environ.rs 'words.push(format!("XDG_RUNTIME_DIR={}", os::run(&format!("user/{u}"))));' ''

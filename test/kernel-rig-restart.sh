@@ -8,12 +8,14 @@ a=$R/run/sud/android
 printf '%s\n' '#!/usr/bin/sh' "echo \"\$*\" >> $S/ctl" > "$R/usr/bin/dinitctl"; chmod 755 "$R/usr/bin/dinitctl"
 target 4755
 # sud started again with these folders of Android's there, and no word of init's
-sudwith() { # sudwith FOLDER...
+sudwith() { # sudwith FOLDER..., and the file $left there from before
 	kill "$sudpid"; wait "$sudpid" 2>/dev/null
 	rm -rf "$a"; mkdir -p "$a"; : > "$S/ctl"; : > "$a/props"
 	for d; do mkdir -p "$a/$d"; done
+	[ -z "$left" ] || reason "$left"
 	startsud
 }
+left=
 word() { echo "sys.powerctl=$1" > "$a/props"; }
 # a property init keeps: a new file in the old one's place; and a restart's
 # reason, a file written where none was
@@ -30,6 +32,14 @@ check "64 a property Android keeps ends nothing: '$(told)'" test -z "$(told)"
 check "64 and sud serves on" starts
 n=$(switches); sleep 1
 check "64 then it sleeps, woken by nothing" test "$(switches)" = "$n"
+# sud started early in a boot: the last restart's reason still there, then read
+# and deleted by Android, and properties kept meanwhile
+left=metadata/bootstat/persist.sys.boot.reason
+sudwith metadata/bootstat data/property
+keep; rm "$a/$left"; keep; left=
+check "64 the last restart's reason ends nothing: '$(told)'" test -z "$(told)"
+sudwith metadata/bootstat data/property
+keep
 
 # 65. a restart, as init of Android 11 and later begins one, right after a
 # property was kept: told, once
@@ -41,13 +51,19 @@ keep
 check "65 told once, whatever comes after: '$(told)'" test "$(told)" = "shutdown "
 check "65 sud serves on until dinit ends it" starts
 
-# 66. each folder alone, as Android 8, 9 and 10, and 11 on write
-for f in data/misc/reboot/last_reboot_reason data/property/persistent_properties metadata/bootstat/persist.sys.boot.reason; do
+# 66. each folder alone, as Android 8, 9 and 10, and 11 on write: the reason's
+# own file says it by itself, as from 15 on, where init's word can't be read,
+# and no other file does; a property kept says it with init's word
+for f in data/misc/reboot/last_reboot_reason metadata/bootstat/persist.sys.boot.reason; do
 	sudwith "${f%/*}"
-	word shutdown,userrequested
-	case $f in *persistent*) keep ;; *) reason "$f" ;; esac
-	check "66 heard by /${f%/*} alone: '$(told)'" test "$(told)" = "shutdown "
+	reason "${f%/*}/other"
+	check "66 another file in /${f%/*} ends nothing: '$(told)'" test -z "$(told)"
+	reason "$f"
+	check "66 the reason in /${f%/*}, and no word: '$(told)'" test "$(told)" = "shutdown "
+	check "66 the reason said" eval 'sudlog | tail -n 1 | grep -q "the phone goes down, reboot: dinit ends the services"'
 done
+sudwith data/property; word shutdown,userrequested; keep
+check "66 a property kept and init's word: '$(told)'" test "$(told)" = "shutdown "
 
 # 67. init's word decides: what ends every process, and what does not
 for w in reboot,recovery thermal-shutdown; do

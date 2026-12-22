@@ -49,11 +49,18 @@ k tty "a read no shell can bring to the front answered" 47 standin/relay.rs 'if 
 k tty "each line ended once" 33 standin/relay.rs "if twice && c == b'\\r'" "if false && twice && c == b'\\r'"
 k tty "a script's job in the background leaves the terminal alone" 47 standin/term.rs '(is_own(0) || sys::group() == sys::pid())' '(is_own(0) || true)'
 
+# ---------------------------------------------------------------- an older Android's kernel, before Linux 4.13
+old() { RIG_KERNEL=3.10 k "$@"; }
+old sud "a caller's groups from its own status file alone" 10 cmd/sud/request.rs 'if place(own.metadata().map_err(not)?) != place(std::fs::metadata(os::sysp(&format!("/proc/{pid}/status"))).map_err(not)?) {' 'if false {'
+old tty "a terminal's other side by its number" 50 sys/tty.rs 'if !matches!(e.raw_os_error(), Some(c::ENOTTY | c::EINVAL)) { return Err(e); }' 'if e.raw_os_error().is_some() { return Err(e); }'
+
 # ---------------------------------------------------------------- a restart heard
-k restart "a restart looked for in init's word" 64 cmd/sud/restart.rs 'if self.told || !ends_all(&word) { return; }' 'if self.told { return; }'
-k restart "dinit told once" 65 cmd/sud/restart.rs 'if self.told || !ends_all(&word) { return; }' 'if !ends_all(&word) { return; }'
+k restart "a property kept needs init's word" 64 cmd/sud/restart.rs 'if self.told || !(written.is_some() || ends_all(&word)) { return; }' 'if self.told { return; }'
+k restart "dinit told once" 65 cmd/sud/restart.rs 'if self.told || !(written.is_some() || ends_all(&word)) { return; }' 'if !(written.is_some() || ends_all(&word)) { return; }'
+k restart "the reason's own file says a restart by itself" 66 cmd/sud/restart.rs 'written.is_some() || ' ''
+k restart "no other file beside it says one" 66 cmd/sud/restart.rs ' && name == file' ''
 k restart "a restart of Android's userspace alone ends nothing" 67 cmd/sud/restart.rs ' && w.next() != Some("userspace")' ''
-k restart "what came in a folder read off" 64 cmd/sud/restart.rs 'f.read_off();' ''
+k restart "what came in a folder read off" 64 cmd/sud/restart.rs 'self.folders.as_ref().map(Folders::read_off).unwrap_or_default()' 'Vec::<(u32, String)>::new()'
 k restart "Android 8's folder watched" 66 cmd/sud/restart.rs '("/data/misc/reboot", WRITTEN)' '("/data/misc/none", WRITTEN)'
 k restart "Android 9's folder watched" 66 cmd/sud/restart.rs '("/data/property", PLACED)' '("/data/none", PLACED)'
 k restart "Android 11's folder watched" 66 cmd/sud/restart.rs '("/metadata/bootstat", WRITTEN)' '("/metadata/none", WRITTEN)'
