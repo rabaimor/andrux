@@ -73,17 +73,6 @@ standin() { # standin <name> <body>
 	/usr/bin/chmod 755 "$RIG/bin/$1"
 }
 
-# zygote <pid> <first word> <four Uid numbers> <PPid> <environ, printf's form>:
-# a process of Android's as the kernel's files show it, its command line's
-# first word the name a zygote gives itself, its status's Name main as zygote's
-zygote() {
-	/usr/bin/mkdir -p "$RIG/proc/$1"
-	printf '%s\0--start-system-server\0' "$2" > "$RIG/proc/$1/cmdline"
-	set -- "$1" "$2" $3 "$4" "$5"
-	printf 'Name:\tmain\nUmask:\t0077\nState:\tS (sleeping)\nTgid:\t%s\nPid:\t%s\nPPid:\t%s\nUid:\t%s\t%s\t%s\t%s\nGid:\t0\t0\t0\t0\n' "$1" "$1" "$7" "$3" "$4" "$5" "$6" > "$RIG/proc/$1/status"
-	printf "$8" > "$RIG/proc/$1/environ"
-}
-
 fresh() {
 	case $RIG in /tmp/enter-rig.[0-9]*) ;; *) echo "the rig's folder has no name of its own: $RIG"; exit 2 ;; esac
 	/usr/bin/rm -rf "$RIG"
@@ -117,11 +106,16 @@ fresh() {
 	/usr/bin/sed 's/ shared:/ master:/' "$RIG/views/init.mountinfo" > "$RIG/views/app.mountinfo"
 	/usr/bin/ln -s "$INIT" "$RIG/proc/1/ns/mnt"
 	/usr/bin/ln -s / "$RIG/proc/1/root"
-	# Android's source, as a Samsung phone held it in 2026-12: init's file PATH and
-	# its boot stamps alone, its PATH told apart here; zygote64's, root's child
-	# of init, two names of AOSP's list, and what no session may take from it
-	printf 'PATH=/init/bin:/system/bin\0FIRST_STAGE_STARTED_AT=1\0ANDROID_ROOT=/init-root\0' > "$RIG/proc/1/environ"
-	zygote 700 zygote64 '0 0 0 0' 1 'PATH=/product/bin:/system/bin\0ANDROID_ROOT=/system\0BOOTCLASSPATH=/apex/a.jar:/apex/b.jar\0HOME=/\0TERM=linux\0VENDOR_ONLY=1\0LD_PRELOAD=/evil.so\0bad name=1\0ENTER_C=evil\0ANDROID_SOCKET_zygote=12\0'
+	# Android's variables as a Samsung phone's init had them in 2026-12: its own
+	# environment, PATH and the boot stamps alone; the export lines of its files,
+	# here two names of AOSP's list, one from the file load_exports names, and
+	# what no session may take
+	printf 'PATH=/product/bin:/system/bin\0FIRST_STAGE_STARTED_AT=1\0ANDROID_ROOT=/init-root\0' > "$RIG/proc/1/environ"
+	/usr/bin/mkdir -p "$RIG/system/etc/init/hw" "$RIG/data/system/environ"
+	printf '%s\n' 'on early-init' '    export ANDROID_ROOT /system' '    export HOME /' '    export TERM linux' '    export VENDOR_ONLY 1' \
+		'    export LD_PRELOAD /evil.so' '    export ENTER_C evil' > "$RIG/init.environ.rc"
+	printf '%s\n' 'on post-fs-data' '    load_exports /data/system/environ/classpath' > "$RIG/system/etc/init/hw/init.rc"
+	echo 'export BOOTCLASSPATH /apex/a.jar:/apex/b.jar' > "$RIG/data/system/environ/classpath"
 	echo -1000 > "$RIG/proc/self/oom_score_adj"
 	/usr/bin/mkdir -p "$RIG/proc/sys/kernel/random" "$RIG/dev"
 	echo 0a1b2c3d-4e5f-6789-abcd-ef0123456789 > "$RIG/proc/sys/kernel/random/uuid"

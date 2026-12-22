@@ -15,19 +15,6 @@ pub fn services() -> Vec<(String, String)> {
 }
 pub fn state(name: &str) -> String { os::prop(&format!("init.svc.{name}")).unwrap_or_default() }
 
-/// The folders init reads .rc files from, Android 8 on; every APEX's too.
-fn rc_dirs() -> Vec<String> {
-    let mut d: Vec<String> = ["/system/etc/init/hw", "/system/etc/init", "/system_ext/etc/init", "/product/etc/init",
-        "/odm/etc/init", "/vendor/etc/init/hw", "/vendor/etc/init"].iter().map(|s| os::sysp(s)).collect();
-    if let Ok(r) = std::fs::read_dir(os::sysp("/apex")) {
-        for e in r.flatten() {
-            let n = e.file_name().to_string_lossy().into_owned();
-            if !n.contains('@') { d.push(os::sysp(&format!("/apex/{n}/etc"))); }
-        }
-    }
-    d
-}
-
 /// A service as a .rc file writes it; fatal, when the file marks it critical
 /// or reboot_on_failure.
 pub struct Service { pub name: String, pub program: String, pub fatal: bool }
@@ -35,26 +22,21 @@ pub struct Service { pub name: String, pub program: String, pub fatal: bool }
 /// Every service the phone's .rc files write.
 pub fn written() -> Vec<Service> {
     let mut out: Vec<Service> = vec![];
-    for d in rc_dirs() {
-        let Ok(r) = std::fs::read_dir(&d) else { continue };
-        for e in r.flatten() {
-            let p = e.path();
-            if p.extension().map_or(true, |x| x != "rc") { continue; }
-            let Ok(t) = std::fs::read_to_string(&p) else { continue };
-            let mut inside = false;
-            for l in t.lines() {
-                let w: Vec<&str> = l.split_whitespace().collect();
-                match w.first().copied() {
-                    Some("service") => {
-                        inside = w.len() > 2;
-                        if inside { out.push(Service { name: w[1].to_string(), program: w[2].to_string(), fatal: false }); }
-                    }
-                    Some("on") | Some("import") => inside = false,
-                    Some("critical") | Some("reboot_on_failure") if inside => {
-                        if let Some(s) = out.last_mut() { s.fatal = true; }
-                    }
-                    _ => {}
+    for f in os::rc_files() {
+        let Ok(t) = std::fs::read_to_string(&f) else { continue };
+        let mut inside = false;
+        for l in t.lines() {
+            let w: Vec<&str> = l.split_whitespace().collect();
+            match w.first().copied() {
+                Some("service") => {
+                    inside = w.len() > 2;
+                    if inside { out.push(Service { name: w[1].to_string(), program: w[2].to_string(), fatal: false }); }
                 }
+                Some("on") | Some("import") => inside = false,
+                Some("critical") | Some("reboot_on_failure") if inside => {
+                    if let Some(s) = out.last_mut() { s.fatal = true; }
+                }
+                _ => {}
             }
         }
     }

@@ -19,7 +19,7 @@ LOCALDIR=usr/local
 SYSCONFDIR=etc
 LOCALSTATEDIR=var
 RUNSTATEDIR=run
-# The temporary folder, under ROOT, 1777 in the table: pacman extracts its
-# packages' install scripts there, Android having no /tmp. Not TMPDIR, the
-# environment's own name, which sourcing this file would change.
+# The temporary folder, under ROOT, 1777 in the table: Android has no /tmp of
+# its own. Not TMPDIR, the environment's own name, which sourcing this file
+# would change.
 TEMPDIR=tmp

@@ -195,7 +195,7 @@ fi
 
 # 14. Fallbacks that never lock the way in.
 if run_case 14; then
-	/usr/bin/rm "$RIG/proc/1/environ" "$RIG/proc/700/environ"
+	/usr/bin/rm "$RIG/proc/1/environ" "$RIG/init.environ.rc"
 	printf '%s\n' 'shell /no/such/shell' >> "$R/etc/enter.conf"
 	door init 0 -c 'echo "$PATH|$SHELL|$(umask)"'
 	want "exit 0, got $rc" [ "$rc" = 0 ]

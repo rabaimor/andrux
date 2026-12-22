@@ -1,87 +1,89 @@
 #!/bin/bash
 # layout-guard.sh: no path of the default layout in anything built, the
 # release's guard: AGENTS.md's "no hardcoded paths in build scripts; built
-# binaries carry their system's paths compiled in". The base is built for a
-# second layout, ROOT=/data/other, and every file that comes out, each
-# package's names and contents and the installer made from them, must hold no
-# /data/sysroot; every recipe and build script, the base's and the seed's,
-# must not write it either: the build entry points by name, never the
-# packages line's one-off run scripts. The release ships only once this passes.
+# binaries carry their system's paths compiled in". The base, with every
+# package it needs and every one those are built against, is built for a
+# second layout, ROOT=/data/other, and what comes out, each package's names
+# and contents and the installer made of them, must hold no /data/sysroot; no
+# recipe, build script or source of ours may write it either. The release
+# ships only once this passes.
 #
-#   NDK=<ndk> COMPAT_SRC=<compat library source> \
-#     bash test/layout-guard.sh <base build folder> <seed folder> [ARCH]
+#   NDK= COMPAT_SRC= RUST= bash test/layout-guard.sh APORTS BUILDER [ARCH]
 #
-# The base build folder holds pack.sh, layout.sh and the base's recipes, as
-# the packages line keeps them; the seed folder holds termux-packages/. ARCH
-# is aarch64 unless named: paths do not differ by processor. The build goes
-# into the base folder's pkgs/guard-ARCH/ and work/guard-ARCH/, the layout's
-# own name, beside the default's and never into release/; both are removed
-# at the end unless GUARD_KEEP is set. Exit 0 only when nothing is found.
+# APORTS is the recipes' repository, main/ and builder/, taken as its last
+# commit has it into a copy, since a recipe renders its scripts beside itself.
+# BUILDER is a builder those scripts made, whose host/, toolchain/ and
+# sources/ serve here and stay as they are; the guard's own is made beside it,
+# on the same disk, and goes at the end. ARCH is armv7 unless named: paths do
+# not differ by processor, and so the one built least is built whole before
+# each release. From the environment: NDK, COMPAT_SRC and what else
+# builder/build.sh reads on this machine; RUST, the folder of rustup-home/ and
+# cargo-home/; GUARD_OUT, a folder to be made for the release that comes out,
+# its installer with it, to try on a phone beside the default's; GUARD_KEEP,
+# set, leaves the guard's builder there. Exit 0 only when nothing is found.
 set -u
 here=$(cd "$(dirname "$0")/.." && pwd)
-[ $# -ge 2 ] && [ -x "$1/pack.sh" ] && [ -r "$1/layout.sh" ] && [ -d "$2/termux-packages" ] || {
-	echo "usage: NDK= COMPAT_SRC= bash test/layout-guard.sh <base build folder> <seed folder> [ARCH]" >&2; exit 2; }
-B=$(cd "$1" && pwd); S=$(cd "$2" && pwd); A=${3:-aarch64}
-: "${NDK:?NDK, the NDK the base builds with}" "${COMPAT_SRC:?COMPAT_SRC, the compat library's source}"
+[ $# -ge 2 ] && [ -r "$1/builder/config.sh" ] && [ -d "$2/toolchain/bin" ] && [ -x "$2/host/bin/abuild" ] || {
+	echo "usage: NDK= COMPAT_SRC= RUST= bash test/layout-guard.sh APORTS BUILDER [ARCH]" >&2; exit 2; }
+P=$(cd "$1" && pwd); B=$(cd "$2" && pwd); A=${3:-armv7}
+: "${NDK:?NDK, the NDK the base builds with}" "${COMPAT_SRC:?COMPAT_SRC, the source of the compat library}" "${RUST:?RUST, the folder of rustup-home and cargo-home}"
+[ ! -e "${GUARD_OUT:-/nonexistent}" ] || { echo "$GUARD_OUT is there already: name a new folder" >&2; exit 2; }
 OLD=$(sed -n 's/^ROOT=//p' "$here/default.layout")
 NEW=/data/other
 [ -n "$OLD" ] && [ "$OLD" != "$NEW" ] || { echo "default.layout names no ROOT, or $NEW itself" >&2; exit 2; }
-T=$(mktemp -d /tmp/layout-guard.XXXXXX) || exit 2
-G=$T/guard.layout
-{ echo "ROOT=$NEW"; grep -v '^ROOT=' "$here/default.layout"; } > "$G"
+# the base and what it is built against; one missing here is one release.sh
+# can't find below, and says so
+base="android-system libbionic-compat libc++ zlib openssl ca-certificates apk-tools baselayout busybox bionicbox dinit opentmpfiles base"
+G=$(mktemp -d "${B%/*}/layout-guard.XXXXXX") || exit 2
+over() { if [ -n "${GUARD_KEEP:-}" ]; then echo "kept: $G"; else chmod -R u+w "$G" 2>/dev/null; rm -rf "$G"; fi; }
+trap over EXIT
 found=0
 hit() { echo "FOUND: $*"; found=$((found + 1)); }
 step() { echo "== $* $(date +%T)"; }
 
-step "1. every recipe and build script, read for $OLD"
-scan() { # scan <label> <path>...: text files that write the old root
-	local f
-	while IFS= read -r f; do hit "$1: $f"; done < <(grep -rlI --exclude-dir=src --exclude-dir=pkg --exclude-dir=.git -- "$OLD" "${@:2}" 2>/dev/null)
+step "1. every recipe, build script and source of ours, read for $OLD"
+mkdir "$G/aports" && git -C "$P" archive HEAD main builder | tar -x -C "$G/aports" || exit 2
+# a line that is all comment writes no path
+scan() { # scan LABEL FOLDER...
+	local l
+	while IFS= read -r l; do hit "$1: ${l#"$G/aports/"}"; done < <(grep -rnIF -- "$OLD" "${@:2}" 2>/dev/null | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(#|//|/?\*)' | cut -c1-200)
 }
-recipes=()
-for d in "$B"/*/; do [ -f "$d/PKGBUILD" ] && recipes+=("$d"); done
-[ ${#recipes[@]} -gt 0 ] || { echo "no recipe in $B" >&2; exit 2; }
-scan "the base's build scripts" "$B/pack.sh" "$B/release.sh" "$B/repo.sh" "$B/layout.sh" "$B/makepkg"
-scan "the base's recipes" "${recipes[@]}"
-scan "the compat library" "$COMPAT_SRC"
-scan "the seed's build scripts" "$S/seed.sh" "$S/each.sh" "$S/termux-packages/scripts" "$S/termux-packages/build-package.sh" "$S/termux-packages/ndk-patches"
-scan "the seed's recipes" "$S/termux-packages/packages"
-scan "the installer's sources" "$here/installer"
-echo "   ${#recipes[@]} base recipes, the seed's $(ls -d "$S"/termux-packages/packages/*/ | wc -l) recipes read"
+scan "the recipes" "$G/aports/main"
+scan "the builder" "$G/aports/builder"
+scan "ours" "$here/bionicbox" "$here/libbionic-compat" "$here/installer" "$here/tree"
+echo "   $(ls -d "$G"/aports/main/*/ | wc -l) recipes read"
 
-step "2. the base built for ROOT=$NEW"
-base=(filesystem andrux openssh pacman busybox)
-rm -rf "$B/pkgs/guard-$A" "$B/work/guard-$A"
-NDK=$NDK PROJECT=$here COMPAT_SRC=$COMPAT_SRC nice -n 19 "$B/pack.sh" "$G" "$A" "${base[@]}" > "$T/pack.log" 2>&1 || {
-	tail -30 "$T/pack.log"; echo "the base did not build for $NEW: the guard can not pass"; exit 1; }
-P=$B/pkgs/guard-$A
+step "2. a builder for ROOT=$NEW, $A"
+{ echo "ROOT=$NEW"; grep -v '^ROOT=' "$here/default.layout"; } > "$G/guard.layout"
+ln -s "$(readlink -f "$B/host")" "$G/host" && ln -s "$(readlink -f "$B/sources")" "$G/sources" || exit 2
+# the toolchain by hard links, its targets' own configs, which name a sysroot, left out
+cp -al "$(readlink -f "$B/toolchain")" "$G/toolchain" && rm -f "$G"/toolchain/bin/*.cfg || exit 2
+LAYOUT=$G/guard.layout API=${API:-24} sh "$G/aports/builder/config.sh" "$A" "$G" > "$G/config.log" 2>&1 || { tail -5 "$G/config.log"; echo "no builder for $NEW: the guard can not pass"; exit 1; }
 
-step "3. each package's names and contents, read for $OLD"
-for n in "${base[@]}"; do
-	f=$(ls "$P"/$n-[0-9]*-"$A".pkg.tar.zst 2>/dev/null)
-	[ "$(printf '%s\n' "$f" | grep -c .)" = 1 ] || { hit "not one $n package in $P"; continue; }
-	x=$T/x-$n; mkdir "$x" && bsdtar -xf "$f" -C "$x" || { hit "$n: not extracted"; continue; }
-	bsdtar -tf "$f" | grep -F -- "${OLD#/}/" | head -3 | while IFS= read -r p; do echo "FOUND: $n: a path in the package: $p"; done
-	[ -z "$(bsdtar -tf "$f" | grep -F -- "${OLD#/}/" | head -1)" ] || found=$((found + 1))
+step "3. the base built for it, $(echo $base | wc -w) recipes"
+(. "$G/env-$A.sh" && export CARCH=$A PROJECT=$here LOGS=$G/logs && mkdir -p "$LOGS" &&
+	exec nice -n 19 python3 -I "$G/aports/builder/build-all.py" "$G/aports/main" -j "${GUARD_JOBS:-2}" $base) > "$G/build.log" 2>&1 || {
+	tail -20 "$G/build.log"; echo "the base did not build for $NEW: the guard can not pass"; exit 1; }
+
+step "4. each package's names and contents, read for $OLD"
+for f in "$G/repo/main/$A"/*.apk; do
+	n=$(basename "$f" .apk); x=$G/x/$n
+	mkdir -p "$x" && tar -xzf "$f" -C "$x" 2>/dev/null || { hit "$n: not extracted"; continue; }
+	while IFS= read -r p; do hit "$n: a path in the package: $p"; done < <(tar -tzf "$f" 2>/dev/null | grep -F -- "${OLD#/}/" | head -3)
 	while IFS= read -r p; do hit "$n: in ${p#"$x"/}"; done < <(grep -rlaF -- "$OLD" "$x")
-	c=$(grep -rlaF -- "$NEW" "$x" | wc -l)
-	echo "   $n: $(find "$x" -type f | wc -l) files, $c of them naming $NEW"
+	echo "   $n: $(find "$x" -type f | wc -l) files, $(grep -rlaF -- "$NEW" "$x" | wc -l) of them naming $NEW"
+	chmod -R u+w "$x"; rm -rf "$x"
 done
 
-step "4. the installer made from them, read for $OLD"
-R=$T/release/$A; mkdir -p "$R" && cp "$P"/*.pkg.tar.zst "$R/" || exit 2
-LAYOUT=$G; export LAYOUT; . "$B/layout.sh" || exit 2
-t=$T/pacman-x; mkdir "$t" && bsdtar -xf "$P"/pacman-[0-9]*-"$A".pkg.tar.zst -C "$t" "$_R/$_BINDIR/pacman" "$_R/$_SYSCONFDIR/pacman.conf" || exit 2
-install -m 755 "$t/$_R/$_BINDIR/pacman" "$R/pacman" && grep -vE '^(DownloadUser|HoldPkg)\b' "$t/$_R/$_SYSCONFDIR/pacman.conf" > "$R/bootstrap.conf" || exit 2
-(cd "$R" && sha256sum * > SHA256SUMS) || exit 2
-LAYOUT=$G RELEASE=$T/release python3 -I -B "$here/installer/lines.py" script "$here/installer/install.tmpl" "$here/installer/install.values" "$here/installer/install.sh.in" > "$T/install" 2> "$T/lines.err" || {
-	cat "$T/lines.err"; hit "the installer could not be made for $NEW"; }
-grep -naF -- "$OLD" "$T/install" | head -5 | while IFS= read -r l; do echo "FOUND: the installer, line ${l%%:*}"; done
-[ "$(grep -caF -- "$OLD" "$T/install")" = 0 ] || found=$((found + 1))
-grep -naF -- "$OLD" "$R/bootstrap.conf" | head -3 | while IFS= read -r l; do echo "FOUND: bootstrap.conf: $l"; done
-[ "$(grep -caF -- "$OLD" "$R/bootstrap.conf")" = 0 ] || found=$((found + 1))
-echo "   the installer: $(grep -caF -- "$NEW" "$T/install") lines naming $NEW"
+step "5. the release and its installer, read for $OLD"
+R=$G/release
+PATH=$G/host/bin:$PATH CBUILD=$(sed -n 's/^CBUILD=//p' "$G/abuild-$A/abuild.conf") sh "$here/installer/release.sh" "$G/repo/main" "$G/trial-key/trial.rsa" "$R" "$A" base > "$G/release.log" 2>&1 || {
+	tail -5 "$G/release.log"; echo "no release of the base for $NEW: the guard can not pass"; exit 1; }
+LAYOUT=$G/guard.layout RELEASE=$R python3 -I -B "$here/installer/lines.py" script "$here/installer/install.tmpl" "$here/installer/install.values" "$here/installer/install.sh.in" > "$R/install" 2> "$G/lines.err" || {
+	tail -5 "$G/lines.err"; hit "the installer could not be made for $NEW"; }
+while IFS= read -r l; do hit "the installer, line ${l%%:*}"; done < <(grep -naF -- "$OLD" "$R/install" | head -5)
+echo "   the installer: $(grep -caF -- "$NEW" "$R/install") lines naming $NEW"
+[ -z "${GUARD_OUT:-}" ] || { cp -r "$R" "$GUARD_OUT" && echo "   the release: $GUARD_OUT"; }
 
-if [ -n "${GUARD_KEEP:-}" ]; then echo "kept: $T, $P, $B/work/guard-$A"; else rm -rf "$T" "$P" "$B/work/guard-$A"; fi
 if [ "$found" = 0 ]; then echo "layout-guard: nothing of $OLD in any recipe or anything built for $NEW, $A, $(date '+%F %T')"; exit 0; fi
 echo "layout-guard: $found places hold $OLD, $A, $(date '+%F %T'): the release can not ship"; exit 1

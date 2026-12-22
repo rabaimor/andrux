@@ -62,7 +62,7 @@ fn child(me: pid_t, r: &Request, path: &CString, argv: &[*const c_char], envp: &
 /// The program started, its ids the caller's; its pid and the line ptrace.rs
 /// says of it. An error: nothing of it ran, and nothing is left.
 pub fn start(r: &Request) -> io::Result<(pid_t, String)> {
-    let mut env: Vec<OsString> = vec![format!("PATH={}", environ::build(None).path).into(), "LANG=C.UTF-8".into()];
+    let mut env: Vec<OsString> = vec![format!("PATH={}", environ::path()).into(), "LANG=C.UTF-8".into()];
     if !r.term.is_empty() { env.push(format!("TERM={}", r.term).into()); }
     let env = sys::c_words(env.iter().map(|w| w.as_os_str()))?;
     let argv = sys::c_words(std::iter::once(OsStr::new(&r.name)).chain(r.words.iter().map(|w| w.as_os_str())))?;

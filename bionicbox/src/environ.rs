@@ -9,21 +9,20 @@
 //!     from Android, or Android's default without it.
 //!   TMPDIR: the tree's own tmp. LANG: C.UTF-8, bionic's one UTF-8 locale.
 //!   XDG_RUNTIME_DIR: run/user/U, the user's own, when a user is named.
-//! Android's values are read from zygote's environment: init starts with PATH
-//! and its boot stamps alone and exports the rest later. zygote64 is found by
-//! the first word of its command line, then zygote, the 32-bit one; either
-//! counts only as root's and init's own child, since any app can give itself
-//! the name. While af stop holds Android stopped, zygote with it, what the
-//! stop kept of zygote's environment stands in. Two of one name, or none,
-//! and init's file alone is read.
+//! Android's values are read where its apps have them from: the export lines
+//! of init's own files, and those of the file its load_exports names, the
+//! class paths since Android 12. init exports each once, as it boots, so a
+//! session has the same whether Android runs, is stopped or still boots: all
+//! 18 were zygote's own on the a53, and the lines stand alike in Android 7 to
+//! 16 (2026-12-22). PATH is the one init itself starts with.
 use crate::conf::Conf;
 use crate::os;
 
-pub const AOSP: &[&str] = &["ANDROID_BOOTLOGO", "ANDROID_ROOT", "ANDROID_ASSETS", "ANDROID_DATA", "ANDROID_STORAGE", "ANDROID_ART_ROOT", "ANDROID_I18N_ROOT", "ANDROID_TZDATA_ROOT", "EXTERNAL_STORAGE", "ASEC_MOUNTPOINT", "DOWNLOAD_CACHE", "BOOTCLASSPATH", "DEX2OATBOOTCLASSPATH", "SYSTEMSERVERCLASSPATH", "STANDALONE_SYSTEMSERVER_JARS"];
+pub const AOSP: &[&str] = &["ANDROID_BOOTLOGO", "ANDROID_ROOT", "ANDROID_ASSETS", "ANDROID_DATA", "ANDROID_STORAGE", "ANDROID_ART_ROOT", "ANDROID_RUNTIME_ROOT", "ANDROID_I18N_ROOT", "ANDROID_TZDATA_ROOT", "EXTERNAL_STORAGE", "ASEC_MOUNTPOINT", "DOWNLOAD_CACHE", "BOOTCLASSPATH", "DEX2OATBOOTCLASSPATH", "SYSTEMSERVERCLASSPATH", "STANDALONE_SYSTEMSERVER_JARS"];
 pub const DEFAULT_PATH: &str = "/product/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin:/system_ext/bin:/system/bin:/system/xbin:/odm/bin:/vendor/bin:/vendor/xbin";
 
 /// Whether a name may be handed to a session: a plain name; none the door
-/// sets itself; no loader's; no socket of zygote's; none a shell keeps.
+/// sets itself; no loader's; no socket of a service's; none a shell keeps.
 pub fn ok_name(n: &str) -> bool {
     if n.is_empty() || n.as_bytes()[0].is_ascii_digit() || !n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') { return false; }
     if matches!(n, "HOME" | "USER" | "LOGNAME" | "SHELL" | "PATH") || n.starts_with("ENTER_") || n.starts_with("LD_") || n.starts_with("ANDROID_SOCKET_") { return false; }
@@ -36,53 +35,36 @@ pub struct Env {
     /// the names added beside PATH
     pub names: Vec<String>,
     pub path: String,
-    pub nopath: bool,
-    pub nozygote: bool,
+    /// what of Android's could not be read, a line each
+    pub missing: Vec<&'static str>,
 }
 
-/// Whether the process of the folder is the one named: the first word of its
-/// command line that name, and root's child of init, by its status.
-fn is_zygote(dir: &str, name: &str) -> bool {
-    let c = match std::fs::read(format!("{dir}/cmdline")) { Ok(c) => c, Err(_) => return false };
-    let first = c.split(|b| *b == 0).next().unwrap_or(&[]);
-    if first != name.as_bytes() { return false; }
-    let t = match std::fs::read_to_string(format!("{dir}/status")) { Ok(t) => t, Err(_) => return false };
-    let (mut u, mut pp) = (String::new(), String::new());
-    for l in t.lines() {
-        let w: Vec<&str> = l.split_whitespace().collect();
-        match w.first() {
-            Some(&"Uid:") => u = w[1..w.len().min(5)].join(" "),
-            Some(&"PPid:") => pp = w.get(1).unwrap_or(&"").to_string(),
+/// The values of the wanted names a file of init's exports, the first of a
+/// name taken; a line under a property's condition only while it holds, one
+/// whose value init would build of properties left out.
+fn exports(file: &std::path::Path, want: &[String], got: &mut Vec<(String, String)>) {
+    let Ok(t) = std::fs::read(file) else { return };
+    let mut runs = true;
+    for l in String::from_utf8_lossy(&t).lines() {
+        match l.split_whitespace().collect::<Vec<_>>().as_slice() {
+            ["on", when @ ..] => runs = when.iter().filter_map(|w| w.strip_prefix("property:")?.split_once('='))
+                .all(|(n, v)| os::prop(n).is_some_and(|now| v == "*" || v == now)),
+            ["export", n, v] if runs && !v.contains("${") && want.iter().any(|w| w == n) && !got.iter().any(|(g, _)| g == n) =>
+                got.push((n.to_string(), v.trim_matches('"').to_string())),
+            ["load_exports", f] if runs => exports(std::path::Path::new(&os::sysp(f)), want, got),
             _ => {}
         }
     }
-    u == "0 0 0 0" && pp == "1"
 }
 
-fn find_zygote() -> Option<(String, &'static str)> {
-    let proc_ = os::sysp("/proc");
-    let mut pids: Vec<String> = match std::fs::read_dir(&proc_) {
-        Ok(d) => d.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned())
-            .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())).collect(),
-        Err(_) => vec![],
-    };
-    pids.sort();
-    for zn in ["zygote64", "zygote"] {
-        let hits: Vec<String> = pids.iter().map(|p| format!("{proc_}/{p}")).filter(|d| is_zygote(d, zn)).collect();
-        if hits.is_empty() { continue; }
-        if hits.len() == 1 { return Some((hits[0].clone(), zn)); }
-        return None;
-    }
-    None
+/// The PATH init starts with, which its services and every app have from it.
+fn init_path() -> Option<String> {
+    let e = std::fs::read(os::sysp("/proc/1/environ")).ok()?;
+    e.split(|b| *b == 0).find_map(|r| r.strip_prefix(b"PATH=")).map(|p| String::from_utf8_lossy(p).into_owned())
 }
-
-/// Android's environment as zygote holds it now; None with no zygote of
-/// init's own, with two of one name, or with one that ended while it was
-/// read and left its number to another.
-pub fn of_zygote() -> Option<Vec<u8>> {
-    let (d, zn) = find_zygote()?;
-    let data = std::fs::read(format!("{d}/environ")).ok()?;
-    is_zygote(&d, zn).then_some(data)
+/// PATH as every entry has it: the tree's own two folders, then Android's.
+pub fn path() -> String {
+    format!("{}:{}:{}", os::local_bin(), os::bin("").trim_end_matches('/'), init_path().unwrap_or_else(|| DEFAULT_PATH.to_string()))
 }
 
 /// u: the entering user's number, None for what holds for every user alike.
@@ -90,31 +72,15 @@ pub fn build(u: Option<u32>) -> Env {
     let conf = Conf::read(&os::etc("enter.conf"));
     let mut want: Vec<String> = AOSP.iter().map(|s| s.to_string()).collect();
     want.extend(conf.words("android"));
-    let mut words: Vec<String> = vec![];
-    let mut names: Vec<String> = vec![];
-    let mut ipath = String::new();
-    let zygote = of_zygote().or_else(crate::cmd::android::kept_environ);
-    let nozygote = zygote.is_none();
-    let init = std::fs::read(os::sysp("/proc/1/environ")).ok();
-    for data in [zygote, init].into_iter().flatten() {
-        for rec in data.split(|b| *b == 0) {
-            let rec = String::from_utf8_lossy(rec);
-            let Some((n, v)) = rec.split_once('=') else { continue };
-            if n == "PATH" {
-                if ipath.is_empty() { ipath = v.to_string(); }
-                continue;
-            }
-            if !want.iter().any(|w| w == n) || !ok_name(n) || names.iter().any(|x| x == n) { continue; }
-            words.push(rec.to_string());
-            names.push(n.to_string());
-        }
-    }
-    let mut nopath = false;
-    if ipath.is_empty() {
-        ipath = DEFAULT_PATH.to_string();
-        nopath = true;
-    }
-    let path = format!("{}:{}:{}", os::local_bin(), os::bin("").trim_end_matches('/'), ipath);
+    want.retain(|n| ok_name(n));
+    let mut got = vec![];
+    for f in os::rc_files() { exports(&f, &want, &mut got); }
+    let mut missing = vec![];
+    if got.is_empty() { missing.push("[!] no export line of init's own files could be read: Android's own variables are left out but PATH"); }
+    let mut words: Vec<String> = got.iter().map(|(n, v)| format!("{n}={v}")).collect();
+    let mut names: Vec<String> = got.into_iter().map(|(n, _)| n).collect();
+    if init_path().is_none() { missing.push("[!] Android's own PATH could not be read: Android's default goes in its place"); }
+    let path = path();
     words.push(format!("PATH={path}"));
     if std::path::Path::new(&os::tmp()).is_dir() {
         words.push(format!("TMPDIR={}", os::tmp()));
@@ -126,10 +92,7 @@ pub fn build(u: Option<u32>) -> Env {
         words.push(format!("XDG_RUNTIME_DIR={}", os::run(&format!("user/{u}"))));
         names.push("XDG_RUNTIME_DIR".into());
     }
-    Env { words, names, path, nopath, nozygote }
+    Env { words, names, path, missing }
 }
 
-pub fn warn(e: &Env) {
-    if e.nopath { crate::say::say("[!] Android's own PATH could not be read: Android's default goes in its place"); }
-    if e.nozygote { crate::say::say("[!] zygote's environment could not be read, no zygote64 or zygote of init's own or two of one: Android's own variables are left out but PATH"); }
-}
+pub fn warn(e: &Env) { for l in &e.missing { crate::say::say(l); } }

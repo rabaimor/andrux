@@ -21,6 +21,7 @@ afstand() {
 		'service lmkd /system/bin/lmkd' '    class core' '    critical' \
 		'service zygote /system/bin/app_process64 -Xzygote /system/bin' '    critical window=0 target=zygote-fatal' \
 		'service logd /system/bin/logd' '    class main' 'on property:sys.boot_completed=1' '    critical is no word of a service here' \
+		'on post-fs-data' '    load_exports /data/system/environ/classpath' \
 		'service watchdogd /system/bin/watchdogd 10 20' '    class core' > "$RIG/system/etc/init/hw/init.rc"
 	printf '%s\n' 'service sec-thermal-1-0 /vendor/bin/hw/maker.thermal@1.0-service' '    class hal' \
 		'service vendor.wifi_hal /vendor/bin/hw/wifi' '    class hal' > "$RIG/vendor/etc/init/maker.rc"
@@ -138,7 +139,7 @@ if run_case 51; then
 	want "start: exit 0, got $rc: $(/usr/bin/tail -3 "$RIG/out")" [ "$rc" = 0 ]
 	want "the feeder ended by SIGTERM first" [ "$(/usr/bin/grep '^setprop \|^kill ' "$RIG/log" | /usr/bin/head -n 1)" = "kill -15 $fed" ]
 	want "every service back, in reverse: $(asked start)" [ "$(asked start)" = "vendor.wifi_hal logd netd surfaceflinger audioserver zygote_secondary zygote " ]
-	want "the record gone, zygote's environment with it: $(/usr/bin/ls "$R/run/android")" [ "$(/usr/bin/ls "$R/run/android" | /usr/bin/tr '\n' ' ')" = "last lock " ]
+	want "the record gone: $(/usr/bin/ls "$R/run/android")" [ "$(/usr/bin/ls "$R/run/android" | /usr/bin/tr '\n' ' ')" = "last lock " ]
 	door init 0
 	want "the state names the last start, by hand" has "$RIG/out" "[*] last: Android started again by hand, at "
 	afend

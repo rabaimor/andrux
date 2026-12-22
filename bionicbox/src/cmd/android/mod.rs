@@ -44,8 +44,7 @@
 //! (no word: the state). As root only. 0 done, 1 refused or a service that did
 //! not stop or come back, said in its line, 2 when its words are wrong.
 //! The record: run/android/stopped, its boot id, the timer's process and
-//! each service stopped, in RAM once andrux runs; beside it, environ,
-//! zygote's environment, which the door reads while zygote is stopped.
+//! each service stopped, in RAM once andrux runs.
 mod network;
 mod plan;
 mod record;
@@ -55,7 +54,6 @@ mod start;
 mod stop;
 mod storage;
 use crate::{os, sys};
-pub use record::kept_environ;
 use std::io::{Read, Write};
 
 /// Kept by role, whatever the phone's files say.

@@ -199,7 +199,7 @@ pub fn main(me: String, args: Vec<String>) -> i32 {
 
     // dinit's one environment, as the door builds a session's.
     let e = environ::build(Some(0));
-    for w in [&e].iter() { if w.nopath { say("[!] Android's own PATH could not be read: Android's default goes in its place"); } if w.nozygote { say("[!] zygote's environment could not be read, no zygote64 or zygote of init's own or two of one: Android's own variables are left out but PATH"); } }
+    for l in &e.missing { say(l); }
     let mut env: Vec<(String, String)> = e.words.iter().filter_map(|w| w.split_once('=').map(|(a, b)| (a.to_string(), b.to_string()))).collect();
     env.push(("HOME".into(), format!("{r}/root")));
     env.push(("USER".into(), "root".into()));
