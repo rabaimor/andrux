@@ -16,10 +16,12 @@
 # names one built so elsewhere, as enter-mutants.sh does for each mutant.
 #
 # Its stock programs: test/sud-ids.c, built here by the NDK's clang, a setuid
-# program that prints what the kernel gave it; and a busybox with su and
-# passwd built for the same layout, RIG_BUSYBOX, made by
-#   LAYOUT=test/kernel-rig.layout OUT=/tmp/kernel-rig-bb bash ~/tmp/andrux-switch/bb-users/build-x86_64.sh
-# Without RIG_BUSYBOX its cases fail as not run.
+# program that prints what the kernel gave it; and RIG_BUSYBOX, a static
+# x86_64 busybox with su and passwd, its recipe's own configuration built with
+# LAYOUT=test/kernel-rig.layout. Without it its cases fail as not run.
+#
+# From the environment, with no default: NDK and RUST_TOOLS, as
+# bionicbox/build.sh reads them.
 #
 # Its cases are two files beside it, sourced inside the sandbox:
 # kernel-rig-sud.sh, sud and its stand-ins, 1 to 19; kernel-rig-door.sh, the
@@ -33,9 +35,10 @@ export PATH
 HERE=$(cd "$(dirname "$0")/.." && pwd -P)
 S=/tmp/kernel-rig
 R=$S/root
-NDK=${NDK:-/w16/solo/build/ndk-r30/android-ndk-r30/toolchains/llvm/prebuilt/linux-x86_64}
 
 if [ "${1-}" != --inside ]; then
+	CLANG=${NDK:-}/toolchains/llvm/prebuilt/linux-x86_64/bin/clang
+	[ -x "$CLANG" ] || { echo "set NDK, the NDK r30's folder; nothing ran"; exit 2; }
 	case $(cat /proc/self/cgroup) in
 	*run-*.scope*) ;;
 	*) echo "not inside a systemd scope with a task cap: start it by the line in this file's head; nothing ran"; exit 2 ;;
@@ -51,7 +54,7 @@ if [ "${1-}" != --inside ]; then
 		LAYOUT=$HERE/test/kernel-rig.layout OUT=$S/out CARGO_TARGET_DIR=$S/target sh "$HERE/bionicbox/build.sh" --kfault x86_64-linux-android > "$S/build.log" 2>&1 \
 			|| { tail -20 "$S/build.log"; echo "the build failed: nothing ran"; exit 2; }
 	fi
-	"$NDK/bin/clang" --target=x86_64-linux-android24 -static -O2 -o "$S/out/sud-ids" "$HERE/test/sud-ids.c" \
+	"$CLANG" --target=x86_64-linux-android24 -static -O2 -o "$S/out/sud-ids" "$HERE/test/sud-ids.c" \
 		|| { echo "sud-ids.c did not build: nothing ran"; exit 2; }
 	bb=${RIG_BUSYBOX:-}
 	if [ -n "$bb" ] && ! grep -aq "$R/etc/shadow" "$bb"; then echo "RIG_BUSYBOX, $bb, names no $R/etc/shadow: built for another root; nothing ran"; exit 2; fi

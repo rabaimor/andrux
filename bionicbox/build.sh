@@ -5,21 +5,25 @@
 # compiler-rt's builtins added. Targets: aarch64-linux-android,
 # armv7-linux-androideabi, x86_64-linux-android; all three without one.
 # --rig builds the rigs' build, feature rig; --kfault the kernel rig's,
-# feature kfault. LAYOUT names another layout file.
+# feature kfault. LAYOUT names another layout file. From the environment,
+# with no default: NDK, the NDK r30's folder, and RUST_TOOLS, the folder that
+# holds rustup-home and cargo-home, the pinned Rust in them.
 # Out: $OUT/<target>/bionicbox, OUT=/tmp/bionicbox-out without it, and beside
 # it bionicbox.links, a line for each link a package makes to it, as
 # busybox's build writes busybox.links; cargo's own work in
 # /tmp/bionicbox-target, never in the synced tree.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd -P)
-T=${RUST_TOOLS:-/w16/solo/build/andrux-seed/tools}
-NDK=${NDK:-/w16/solo/build/ndk-r30/android-ndk-r30/toolchains/llvm/prebuilt/linux-x86_64}
+[ -d "${NDK:-}/toolchains/llvm/prebuilt/linux-x86_64" ] || { echo "build.sh: set NDK, the NDK r30's folder" >&2; exit 2; }
+[ -d "${RUST_TOOLS:-}/rustup-home" ] || { echo "build.sh: set RUST_TOOLS, the folder that holds rustup-home and cargo-home" >&2; exit 2; }
+T=$RUST_TOOLS
+N=$NDK/toolchains/llvm/prebuilt/linux-x86_64
 export RUSTUP_HOME=$T/rustup-home CARGO_HOME=$T/cargo-home RUSTUP_AUTO_INSTALL=0
 RT=$RUSTUP_HOME/toolchains/1.100.0-x86_64-unknown-linux-gnu
 export PATH=$RT/bin:/usr/bin
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-/tmp/bionicbox-target}
 OUT=${OUT:-/tmp/bionicbox-out}
-RTB=$NDK/lib/clang/21/lib/linux
+RTB=$N/lib/clang/21/lib/linux
 API=24
 LAYOUT=${LAYOUT:-$here/../default.layout}
 # the layout's values, each checked: ROOT a full path, the rest folders under it
@@ -44,9 +48,9 @@ for t in "$@"; do
 	esac
 	loc=$CARGO_TARGET_DIR/libc-loc/$t
 	mkdir -p "$loc"
-	[ -f "$loc/libc.a" ] || "$NDK/bin/llvm-objcopy" --localize-symbol=rust_eh_personality "$NDK/sysroot/usr/lib/$lt/libc.a" "$loc/libc.a"
+	[ -f "$loc/libc.a" ] || "$N/bin/llvm-objcopy" --localize-symbol=rust_eh_personality "$N/sysroot/usr/lib/$lt/libc.a" "$loc/libc.a"
 	TU=$(echo "$t" | tr 'a-z-' 'A-Z_')
-	eval "export CARGO_TARGET_${TU}_LINKER=$NDK/bin/clang"
+	eval "export CARGO_TARGET_${TU}_LINKER=$N/bin/clang"
 	eval "export CARGO_TARGET_${TU}_RUSTFLAGS='-C target-feature=+crt-static -C link-arg=--target=$ct$API -L $loc -C link-arg=$RTB/libclang_rt.builtins-$b-android.a'"
 	(cd "$here" && cargo build --offline --release --target "$t" $feat)
 	mkdir -p "$OUT/$t"
