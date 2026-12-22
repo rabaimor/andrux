@@ -117,4 +117,4 @@ Every decision so far, and what is still open; started 2026-11-26, brought to 20
 - **The boot hook's file:** whether the installer writes it, an opt-in since it lies outside the root, or the owner places it by the documentation alone; and which early hook a phone with no root solution's boot folder uses.
 - Where Android's own variables are read on a phone: init's own environment holds few of them, and which process's holds them all is to be measured.
 - **The network with Android stopped:** Wi-Fi's own daemon, an address and routes of andrux's own once the framework is gone. Name lookups are ready for it: with Android stopped, `libbionic-compat` answered from the tree's own `etc/hosts` on a phone; a question to a server waits on that network.
-- **Thermal limits with Android stopped:** `af stop` takes the thermal HAL with the maker's other services; whether the kernel's own trip points still cap the clocks is measured before the stop is offered.
+- **Heat with Android stopped, on other phones:** `af stop` keeps every thermal service; on the one phone measured, 12-22, the kernel alone held 85 °C with all cores busy, with them and without.

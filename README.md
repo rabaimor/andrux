@@ -35,10 +35,10 @@ Every decision, with what is still open: [direction](docs/direction.md).
 
 ### The way to 1.0: stages 0 to 5, now in stage 0
 
-As of 2026-12-22, of 43 steps: 14 done, 1 under way, 3 built and not yet run, 12 decided, 4 being looked into, 9 open.
+As of 2026-12-22, of 44 steps: 16 done, 1 under way, 2 built and not yet run, 13 decided, 3 being looked into, 9 open.
 A check means it runs on a real phone; what is still missing is a step of its own.
 
-#### Stage 0: the base and its tools, 14 of 27 done
+#### Stage 0: the base and its tools, 16 of 28 done
 
 - [x] **The tree**: one folder, `/data/sysroot`, laid out as Linux's own, every path compiled in. Runs on a phone since 2026-12-16.
 - [x] **`bionicbox`**: the base's own program, one static file in Rust; `enter`, `initrc`, `sud` and `af` are its commands. Runs on a phone since 2026-12-16.
@@ -49,7 +49,8 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [x] **`initrc`**: what starts everything, called by hand so far. Runs on a phone since 2026-12-19.
 - [ ] **The boot**: the file by which each root solution calls `initrc`. Decided 2026-12-16, still to do.
 - [x] **`su` and `passwd`**, busybox's own, started by **`sud`**: Android's `/data` lets no program be setuid, so a small root service starts them as the kernel would. Runs on a phone since 2026-12-16.
-- [ ] **`login`**, busybox's own, for a terminal with no app behind it. Built 2026-12-16, not yet run on a phone.
+- [ ] A shell from `su` with a terminal of its own, so Ctrl+Z, `fg` and ssh's password prompt work in it. Decided 2026-12-22, still to do.
+- [x] **`login`**, busybox's own, for a terminal with no app behind it. Runs on a phone since 2026-12-22.
 - [x] **Users**: every Android user, apps included, is a locked system account until its owner takes it, by giving it a shell and a password. Runs on a phone since 2026-12-16.
 - [ ] A new user of one's own name, on a number whose network Android never cuts. Not decided yet.
 - [x] **`libbionic-compat`**: the one library for what Android's C library lacks, linked into every package. Runs on a phone since 2026-12-19.
@@ -57,7 +58,7 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [x] **dinit**, static: the service manager. Runs on a phone since 2026-12-16.
 - [ ] **SELinux**: sessions and services in domains of their own, as on Fedora, in place of the root solution's. Decided 2026-12-15, still to do.
 - [x] **`af stop` and `af start`**: Android's own side, its apps and its screen, stopped and brought back without a reboot, nothing written. Runs on a phone since 2026-12-19.
-- [ ] Whether the phone still keeps itself cool while Android is stopped. Being looked into since 2026-12-19.
+- [x] The phone keeps itself cool while Android is stopped: every thermal service stays. Runs on a phone since 2026-12-22.
 - [ ] **A network of its own** while Android is stopped: Wi-Fi, an address, name lookups. Being looked into since 2026-12-19.
 - [ ] **Android's killers**: its memory killer never picks a service of andrux's, but a job that takes too much memory makes it close the apps; a limit on andrux's own memory turns that round, tried on a phone. Being looked into since 2026-12-22; left: the limit as a setting, off as shipped.
 - [x] **apk and abuild**: Alpine's package manager and builder, against Android's C library. Runs on a phone since 2026-12-19.
