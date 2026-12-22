@@ -15,15 +15,16 @@ printf '%s\n' '#!/system/bin/sh' '/data/sysroot/usr/bin/initrc > /data/sysroot/v
 chmod 755 /data/adb/post-fs-data.d/initrc
 ```
 
-- Tried by real boots with Magisk 31.1, in an emulator's Android 14 (measured 2026-12-22): every enabled service ran 4 seconds before Android's first program of its own, with the variables Android gives its own; the hook held the boot for 0.7 seconds, one that hangs for 35, and safe mode skipped it. KernelSU and APatch are read in their sources, not yet tried.
+- Tried by real boots with Magisk 31.1, in an emulator's Android 14 (measured 2026-12-22): every enabled service ran 4 seconds before Android's first program of its own, with the variables Android gives its own, and 2 seconds before it on Android 17; the hook held the boot for 0.7 seconds, one that hangs for 35, and safe mode skipped it. KernelSU and APatch are read in their sources, not yet tried.
 - With no root solution, the same line runs from whatever root shell the phone has, by hand.
 - After a system update Android may give every file of the root its own SELinux label, and then only root could run a program there. `initrc` sees that before it starts dinit and puts the labels back: [layout](layout.md) section 3.
 
 ## When the phone restarts or goes off
 
 - dinit ends the services in order, each asked by its stop signal, as on any Linux. Android's init gives it 6 seconds; what still runs then ends by force.
-- Android tells nobody but its own services that it goes down, so `sud` listens for it: before anything else, init writes the reason into a file, and sud waits for that beside its socket. No process or thread runs for it. On an idle phone the wait on Android's settings would have woken 8 times a minute, this one not once in 10 minutes (measured).
-- Tried by real restarts, in an emulator's Android 14 (measured 2026-12-22): by `reboot`, by the power menu's own way and by a power-off, the services were asked at most 0.3 seconds after init began. One that saves and ends had done so a second later; one that never ends had 6 to 7 seconds. With `sud` off nobody was asked.
+- From Android 16's second quarterly release on, init asks every program itself too, some seconds after `sud` did, and ends what still runs 3 seconds later. A service gets its stop signal twice there.
+- Android tells nobody but its own services in time that it goes down, so `sud` listens for it: before anything else, init writes the reason into a file, and sud waits for that beside its socket. No process or thread runs for it. On an idle phone the wait on Android's settings would have woken 8 times a minute, this one not once in 10 minutes (measured).
+- Tried by real restarts, in an emulator's Android 8, 9, 14, 16 and 17 (measured 2026-12-22): by `reboot`, by the power menu's own way and by a power-off, the services were asked at most 0.35 seconds after init began. One that saves and ends had done so a second later; one that never ends had 4.7 seconds or more. With `sud` off nobody was asked, but on 16 by init itself, 5 to 8 seconds after it began.
 - Android 7 writes nothing down, so there the services still end by force.
 - A program started from a session is no service: as before, it ends with the phone.
 
