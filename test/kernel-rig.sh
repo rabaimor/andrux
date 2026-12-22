@@ -32,7 +32,7 @@
 # step, sud's restart, stock su and login on a terminal, 51 to 56;
 # kernel-rig-net.sh, the kernel's routing rules after af stop, 58 to 60;
 # kernel-rig-mem.sh, an owner's limit on the system's memory, 61 to 63;
-# kernel-rig-restart.sh, a restart of the phone heard by sud, 64 to 68.
+# kernel-rig-restart.sh, a restart of the phone heard by sud, 64 to 69.
 # RIG_CASES="tty" runs those of one alone, hold only after tty.
 # RIG_KERNEL=4.9, or another of test/old-kernel.c's, runs them all as on such a
 # kernel, an older Android's: this machine's then answers as that one would.

@@ -1,4 +1,4 @@
-# kernel-rig-restart.sh: kernel-rig.sh's cases 64 to 68, a restart of the
+# kernel-rig-restart.sh: kernel-rig.sh's cases 64 to 69, a restart of the
 # phone heard by sud (cmd/sud/restart.rs), sourced inside its sandbox; its
 # helpers are kernel-rig.sh's. inotify and poll are this machine's kernel's
 # own. A stand-in: the tree's run/sud/android, for Android's folders and
@@ -79,3 +79,30 @@ done
 sudwith
 check "68 no folder of init's: said" eval 'sudlog | tail -n 2 | grep -q "a restart can.t be heard"'
 check "68 and sud serves on" starts
+
+# 69. once dinit has ended the services, what is mounted inside the tree is
+# taken off, and nothing before: run, a RAM folder, and an owner's own mount
+# with a space in its name. dinitctl waits for dinit's end, here half a second,
+# and says whether run was still there then
+inside() { grep -c " $R/[^ ]* " /proc/self/mountinfo; }
+printf '%s\n' '#!/usr/bin/sh' "sleep 0.5" "echo \"\$* \$(grep -c ' $R/run ' /proc/self/mountinfo)\" >> $S/ctl" 'exit $(cat '"$S/rc"')' > "$R/usr/bin/dinitctl"
+down() { # down EXIT: the mounts made, sud in them, a restart begun
+	kill "$sudpid"; wait "$sudpid" 2>/dev/null
+	echo "$1" > "$S/rc"; mkdir -p "$R/home/a b"
+	mount -t tmpfs tmpfs "$R/run"; mount -t tmpfs tmpfs "$R/home/a b"; mkdir -p "$R/run/sud"
+	sudwith metadata/bootstat
+	reason metadata/bootstat/persist.sys.boot.reason; sleep 0.2
+}
+down 0
+last=$(pgrep -P "$sudpid")
+check "69 the wait for dinit in a session of its own" test "$(ps -o sid= -p "$last" | tr -d ' ')" = "$last"
+kill -TERM "$last" $(pgrep -P "$last") "$sudpid"; wait "$sudpid" 2>/dev/null
+check "69 until dinit's end all of it stays: $(inside)" test "$(inside)" = 2
+sleep 0.8
+check "69 dinit told, run there to its end: '$(told)'" test "$(told)" = "shutdown 1 "
+check "69 then nothing is mounted inside the tree: $(inside)" test "$(inside)" = 0
+startsud
+down 1; sleep 0.8
+check "69 dinit's end not reached: all of it stays: $(inside)" test "$(inside)" = 2
+check "69 and it is said" eval 'sudlog | tail -n 1 | grep -q "what is mounted stays"'
+umount "$R/home/a b" "$R/run"

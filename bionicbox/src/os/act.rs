@@ -118,6 +118,16 @@ pub fn umount(tgt: &str) -> io::Result<()> {
     #[cfg(not(feature = "rig"))]
     sys::unmount(tgt)
 }
+/// Off at once for whoever comes next, and in full once its last user is gone.
+pub fn detach(tgt: &str) -> io::Result<()> {
+    #[cfg(feature = "rig")]
+    {
+        log(&format!("umount -l {tgt}"));
+        return Ok(());
+    }
+    #[cfg(not(feature = "rig"))]
+    sys::detach(tgt)
+}
 pub fn set_label(p: &str, l: &str) -> io::Result<()> {
     #[cfg(feature = "rig")]
     {

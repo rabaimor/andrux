@@ -147,6 +147,8 @@ pub fn mount_words(opts: &str) -> (c_ulong, String) {
     (f, own.join(","))
 }
 pub fn unmount(tgt: &str) -> io::Result<()> { let t = cs(tgt); chk(unsafe { umount2(t.as_ptr(), 0) }) }
+/// umount -l: MNT_DETACH.
+pub fn detach(tgt: &str) -> io::Result<()> { let t = cs(tgt); chk(unsafe { umount2(t.as_ptr(), 2) }) }
 pub fn set_label(path: &str, label: &str) -> io::Result<()> {
     let (p, n) = (cs(path), cs("security.selinux"));
     chk(unsafe { setxattr(p.as_ptr(), n.as_ptr(), label.as_ptr() as *const c_void, label.len(), 0) })

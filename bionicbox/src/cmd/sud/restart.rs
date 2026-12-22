@@ -12,9 +12,13 @@
 //! such file, 9 and 10, the word init acts on tells a restart from any other
 //! property kept: sys.powerctl, which from Android 15 on can't be read any
 //! more. Android 7 writes nothing down: there the services still end by force.
+//!
+//! Once dinit has ended them all, what is mounted inside the tree is taken off,
+//! as at any Linux's shutdown: run, a RAM folder on /data, would keep init from
+//! unmounting /data (measured on 16).
 use super::log;
 use crate::os;
-use crate::sys::notify::{Folders, PLACED, WRITTEN};
+use crate::sys::{self, event::{SIGCHLD, SIGTERM}, notify::{Folders, PLACED, WRITTEN}};
 use std::os::fd::RawFd;
 use std::process::{Command, Stdio};
 
@@ -62,8 +66,31 @@ impl Restart {
         let why = written.and_then(|(folder, file)| std::fs::read_to_string(format!("{}{folder}/{file}", android())).ok()).unwrap_or(word);
         log(&format!("the phone goes down, {}: dinit ends the services", why.trim()));
         // its end is the kernel's to reap, as every start's
-        if let Err(e) = Command::new(os::bin("dinitctl")).arg("shutdown").stdin(Stdio::null()).stdout(Stdio::null()).spawn() {
-            log(&format!("dinit could not be told: {e}"));
+        match sys::do_fork() {
+            Ok(0) => { end_all(); sys::exit_now(0) }
+            Ok(_) => {}
+            Err(e) => log(&format!("dinit could not be told: {e}")),
         }
+    }
+}
+
+/// In a process of its own, which outlives sud: dinit told, its end waited
+/// for, then the tree's mounts taken off. dinit ends sud by a signal to its
+/// group, and Android 16's init sends one to every group it doesn't know:
+/// neither may end this process, nor dinitctl, which keeps what is ignored.
+fn end_all() {
+    sys::set_signal(SIGCHLD, sys::SIG_DFL);
+    let _ = sys::new_session();
+    sys::set_signal(SIGTERM, sys::SIG_IGN);
+    // it returns once dinit has closed its socket, every service ended
+    match Command::new(os::bin("dinitctl")).arg("shutdown").stdin(Stdio::null()).stdout(Stdio::null()).status() {
+        Ok(s) if s.success() => {}
+        Ok(s) => return log(&format!("dinit did not end the services, {s}: what is mounted stays")),
+        Err(e) => return log(&format!("dinit could not be told: {e}")),
+    }
+    let (inside, all) = (os::root() + "/", std::fs::read_to_string(os::sysp("/proc/self/mountinfo")).unwrap_or_default());
+    // the last mounted first; a name's space is \040 there
+    for p in all.lines().rev().filter_map(|l| l.split(' ').nth(4)).map(|p| p.replace("\\040", " ")).filter(|p| p.starts_with(&inside)) {
+        if let Err(e) = os::detach(&p) { log(&format!("{p} could not be taken off: {e}")); }
     }
 }
