@@ -35,10 +35,10 @@ Every decision, with what is still open: [direction](docs/direction.md).
 
 ### The way to 1.0: stages 0 to 5, now in stage 0
 
-As of 2026-12-22, of 47 steps: 21 done, 1 under way, 1 built and not yet run, 13 decided, 1 being looked into, 10 open.
+As of 2026-12-22, of 46 steps: 21 done, 1 under way, 1 built and not yet run, 13 decided, 1 being looked into, 9 open.
 A check means it runs on a real phone; what is still missing is a step of its own.
 
-#### Stage 0: the base and its tools, 21 of 31 done
+#### Stage 0: the base and its tools, 21 of 30 done
 
 - [x] **The tree**: one folder, `/data/sysroot`, laid out as Linux's own, every path compiled in. Runs on a phone since 2026-12-16.
 - [x] **`bionicbox`**: the base's own program, one static file in Rust; `enter`, `initrc`, `sud` and `af` are its commands. Runs on a phone since 2026-12-16.
@@ -59,8 +59,7 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [ ] **SELinux**: sessions and services in domains of their own, as on Fedora, in place of the root solution's. Decided 2026-12-15, still to do.
 - [x] **`af stop` and `af start`**: Android's own side, its apps and its screen, stopped and brought back without a reboot, nothing written. Runs on a phone since 2026-12-19.
 - [x] What keeps the phone cool stays while Android is stopped: every service named for heat. Runs on a phone since 2026-12-22.
-- [x] **A network of its own** while Android is stopped, set up by hand: Wi-Fi by `wpa_supplicant`, an address, name lookups, IPv6. Runs on a phone since 2026-12-22.
-- [ ] That network as a service its owner turns on: up once Android has stopped, down before Android returns. Not decided yet.
+- [x] **A network of its own** while Android is stopped, a service its owner turns on once: Wi-Fi with an address, names and IPv6 13 seconds after `af stop`, gone before Android returns. Runs on a phone since 2026-12-22.
 - [x] **Android's killers**: all that can reach andrux are known and were tried on a phone. A service with a user number under 10000 is safe from them, unless it has a file open in `/sdcard`: Android ends whoever is there each time it starts. A job that takes too much memory makes Android close the apps; with Android stopped, the kernel ends the job itself. Works since 2026-12-22.
 - [ ] **A limit on andrux's memory**, one value its owner sets, off as shipped: with Android running, a job that takes too much is then ended and the apps stay. Decided 2026-12-22, still to do.
 - [ ] Services asked to stop in order before the phone restarts, as on Linux; today Android ends them by force. Not decided yet.

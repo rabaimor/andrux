@@ -114,6 +114,15 @@ rs "network: entry 1 before Android 13" 60 cmd/android/network.rs '("/sys/fs/bpf
 rs "network: IPv6 started afresh" 51 cmd/android/network.rs 'value(&off) == "0" {' 'false {'
 rs "network: never for every interface" 51 cmd/android/network.rs '"all" | "default" | "lo"' '"none"'
 rs "network: IPv6 left off where it is" 51 cmd/android/network.rs ' && value(&off) == "0"' ''
+rs "solo: started by the stop" 61 cmd/android/stop.rs 'solo::on();' ''
+rs "solo: ended by the start" 61 cmd/android/start.rs 'solo::off();' ''
+rs "solo: on again when a start gives up" 65 cmd/android/start.rs 'solo::on(); return 1;' 'return 1;'
+rs "solo: waits for what still ends" 61 cmd/android/solo.rs 'if !all.iter().any(moving) { break; }' 'if all.len() > 0 { break; }'
+rs "solo: a dinit that never answers" 64 cmd/android/solo.rs 'if Instant::now() > end {' 'if false {'
+rs "solo: the last answer counts" 63 cmd/android/solo.rs 'while let Ok(now) = list(end) {' 'loop { let now = list(end).unwrap_or_default();'
+rs "solo: one started by hand" 63 cmd/android/solo.rs 'dinitctl(end, &["release", "--no-wait", "--ignore-unstarted", n])' 'n'
+rs "solo: a release waits for nothing" 63 cmd/android/solo.rs '"release", "--no-wait", ' '"release", '
+rs "solo: on with nothing in it" 62 cmd/android/solo.rs 'let asked = dinitctl(end, &["start"' 'if names.is_empty() { return; } let asked = dinitctl(end, &["start"'
 rs "network: netd's first rule" 58 cmd/android/network.rs '= 10000..=32000;' '= 10001..=32000;' kernel-rig net
 rs "network: nothing outside netd's" 59 cmd/android/network.rs '= 10000..=32000;' '= 9999..=32001;' kernel-rig net
 rs "network: a rule by its own bytes" 58 sys/netlink.rs 'ACK, &r.bytes,' 'ACK, &r.bytes[..RULE_HEAD],' kernel-rig net

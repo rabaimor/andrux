@@ -121,7 +121,10 @@ def pipein(t):
 
 
 def pipeout(t):
-    t.run([*SCRIPT, '"$@" | cat', "x", *p("dev", "line", "exit", 4)])
+    """What is typed shows by the terminal, the program's lines by the pipe: two
+    ways to one screen, either first on a busy machine, so the pipe's reader
+    shows each line a moment after it came."""
+    t.run([*SCRIPT, '"$@" | while IFS= read -r l; do sleep 0.3; echo "$l"; done', "x", *p("dev", "line", "exit", 4)])
     t.expect("ready")
     time.sleep(0.3)
     t.type("typed\n")

@@ -25,6 +25,14 @@ def procs(name):
             pass
 
 
+def parent(d):
+    """A process's parent, "" once it is gone."""
+    try:
+        return open(f"/proc/{d}/stat").read().rsplit(")", 1)[1].split()[1]
+    except OSError:
+        return ""
+
+
 def left():
     time.sleep(0.4)
     print("left", len(list(procs("sud-tty"))))

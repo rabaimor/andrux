@@ -10,7 +10,7 @@ import os
 import signal
 import time
 
-from tty_facts import MARK, PROG, WORK, left, marked, p, procs
+from tty_facts import MARK, PROG, WORK, left, marked, p, parent, procs
 
 
 def held(t):
@@ -29,9 +29,9 @@ def held(t):
     elif act == "su":
         t.ask("kill", 9)
     elif act == "kill":
-        for d, _ in procs("bionicbox"):
-            if open(f"/proc/{d}/stat").read().rsplit(")", 1)[1].split()[1] == sud:
-                os.kill(d, signal.SIGKILL)
+        # found first, then killed: the kernel ends the program with it at once
+        for d in [d for d, _ in procs("bionicbox") if parent(d) == sud]:
+            os.kill(d, signal.SIGKILL)
     else:
         t.type({"c": "\x03", "quit": "\x1c", "z": "\x1a"}[act])
     time.sleep(0.15)

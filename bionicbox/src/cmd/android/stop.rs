@@ -1,9 +1,9 @@
 //! The stop: the plan from init's states and the phone's marks, each
 //! service asked of init, the wait, the kernel's network left as Linux has
 //! it, what is left outside init's services, the watchdogs let go, the
-//! kernel's errors since, and the timer.
+//! kernel's errors since, the timer, and last what is enabled in solo.
 use super::watchdog::{self, Fed};
-use super::{name, network, plan, record, say, HEAT, RETURN_MINUTES};
+use super::{name, network, plan, record, say, solo, HEAT, RETURN_MINUTES};
 use crate::{os, sys};
 use std::io::{Read, Seek, SeekFrom};
 use std::time::Instant;
@@ -24,6 +24,7 @@ pub fn guide() -> i32 {
     for r in &run { if let Some(w) = plan::why_kept(r, &written) { say(&format!("[*] kept: {r}, {w}")); } }
     heat(&run);
     network::guide();
+    solo::guide();
     if os::me() != Some(0) { say("[!] not run as root: init shows some of its services to root alone, so a stop takes more than these"); }
     say(&format!("[*] {}: shown, nothing ran", name()));
     0
@@ -102,6 +103,8 @@ pub fn run(minutes: Option<u64>, force: bool) -> i32 {
         (Some(_), None) => { say(&format!("[-] the timer could not start: {} start brings Android back", name())); code = 1; }
         _ => say(&format!("[*] no timer: {} start brings Android back; a stop without --stay comes back in {RETURN_MINUTES}", name())),
     }
+    // the timer runs by now: a service slow to start keeps nothing waiting
+    solo::on();
     code
 }
 

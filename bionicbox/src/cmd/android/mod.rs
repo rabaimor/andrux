@@ -19,7 +19,9 @@
 //! process group with a mark in init's memory that keeps it from starting
 //! it again: nothing is written, so a reboot starts stock Android. Then it
 //! leaves the kernel's network as Linux has it, for whatever network its
-//! owner uses next (network.rs). It names what is left outside init's
+//! owner uses next (network.rs), and last it starts solo, the service of
+//! dinit's in which an owner enables what shall run only while Android is
+//! stopped (solo.rs). It names what is left outside init's
 //! services and kills nothing of it, or with -f every one of them but its own
 //! callers and their session, andrux's processes and init's own helpers, the
 //! root solution's daemons and other root shells among them; and it reads
@@ -27,8 +29,9 @@
 //! a service restarting. By default Android comes back by itself after
 //! RETURN_MINUTES, since a stop takes Wi-Fi and with it a way in over ssh.
 //!
-//! start asks init, by ctl.start, for every service the stop took, in the
-//! reverse order, and waits until each runs; with no stop of this boot on
+//! start ends solo and what runs in it, then asks init, by ctl.start, for
+//! every service the stop took, in the reverse order, and waits until each
+//! runs; with no stop of this boot on
 //! record, Android's own start, the framework's services.
 //!
 //! One stop or start at a time: a second waits until the first has ended.
@@ -45,6 +48,7 @@
 mod network;
 mod plan;
 mod record;
+mod solo;
 mod watchdog;
 mod start;
 mod stop;
