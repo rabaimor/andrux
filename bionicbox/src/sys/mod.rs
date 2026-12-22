@@ -2,17 +2,20 @@
 //! headers: no crate. Each wrapper gives an io::Error with errno. sock.rs
 //! holds the unix socket's: its peer, its groups, open files and the
 //! sender's numbers sent beside a message; tty.rs the terminal's; event.rs
-//! the waiting, poll and held signals; props.rs Android's properties.
+//! the waiting, poll and held signals; lock.rs one holder at a time; props.rs
+//! Android's properties.
 #![allow(non_camel_case_types)]
 pub mod event;
+pub mod lock;
 mod props;
 mod sock;
 pub mod tty;
 #[cfg_attr(feature = "rig", allow(unused_imports))]
 pub use props::*;
 pub use sock::*;
-use std::ffi::{CStr, CString};
+use std::ffi::{CStr, CString, OsStr, OsString};
 use std::io;
+use std::os::unix::ffi::OsStrExt;
 use std::os::raw::{c_char, c_int, c_long, c_uint, c_ulong, c_void};
 
 pub type uid_t = c_uint;
@@ -202,15 +205,17 @@ pub fn exec_ptrs(path: &CStr, argv: &[*const c_char], envp: &[*const c_char]) ->
     unsafe { execve(path.as_ptr(), argv.as_ptr(), envp.as_ptr()) };
     io::Error::last_os_error()
 }
+/// Words as the kernel takes them, their own bytes; one with a zero byte in it is no word.
+pub fn c_words<'a>(v: impl Iterator<Item = &'a OsStr>) -> io::Result<Vec<CString>> {
+    v.map(|w| CString::new(w.as_bytes()).map_err(|_| io::Error::from_raw_os_error(22))).collect()
+}
+/// Their addresses, the list ended as execve wants it.
+pub fn pointers(v: &[CString]) -> Vec<*const c_char> { v.iter().map(|s| s.as_ptr()).chain([std::ptr::null()]).collect() }
 /// execve with the given words and environment, nothing else.
-pub fn exec(path: &str, argv: &[String], env: &[String]) -> io::Error {
-    let p = cs(path);
-    let a: Vec<CString> = argv.iter().map(|s| cs(s)).collect();
-    let e: Vec<CString> = env.iter().map(|s| cs(s)).collect();
-    let mut ap: Vec<*const c_char> = a.iter().map(|s| s.as_ptr()).collect();
-    ap.push(std::ptr::null());
-    let mut ep: Vec<*const c_char> = e.iter().map(|s| s.as_ptr()).collect();
-    ep.push(std::ptr::null());
-    unsafe { execve(p.as_ptr(), ap.as_ptr(), ep.as_ptr()) };
-    io::Error::last_os_error()
+pub fn exec(path: &str, argv: &[OsString], env: &[OsString]) -> io::Error {
+    let (a, e) = match (c_words(argv.iter().map(|w| w.as_os_str())), c_words(env.iter().map(|w| w.as_os_str()))) {
+        (Ok(a), Ok(e)) => (a, e),
+        (Err(e), _) | (_, Err(e)) => return e,
+    };
+    exec_ptrs(&cs(path), &pointers(&a), &pointers(&e))
 }

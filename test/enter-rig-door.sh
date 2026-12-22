@@ -19,7 +19,7 @@ if run_case 2; then
 	want "no drop" [ "$(drops)" = 0 ]
 fi
 
-# 5. A login as the default user, from a root shell in init's own view.
+# 5. A login as the user enter.conf names, from a root shell in init's own view.
 if run_case 5; then
 	door init 0
 	want "exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
@@ -85,6 +85,8 @@ if run_case 7; then
 	want "a caller's stale ENTER_C never read" hasnt "$RIG/final.args" "stale"
 	door init 0 bin -c "printf '%s|' \"a  b\" 'c\$(id)' \"\$(echo sub)\""
 	want "quotes, blanks and a dollar travel as typed" [ "$(/usr/bin/cat "$RIG/out")" = 'a  b|c$(id)|sub|' ]
+	OWN=$'c\xfe' door init 0 bin -c $'printf %s "a\xffb$MY_OWN_NAME" | /usr/bin/od -An -tx1'
+	want "bytes that are no text too, the command's and a handed on value's: $(/usr/bin/cat "$RIG/out")" [ "$(/usr/bin/cat "$RIG/out")" = " 61 ff 62 63 fe" ]
 fi
 
 # 8. A first entry: the home made by root, 0700, the table's home/* line, its owner before its mode, its folder's label, skel copied as the user.
@@ -214,16 +216,20 @@ if run_case 14; then
 	want "nothing said of the shell" hasnt "$RIG/err" "the shell $R/usr/bin/sh"
 fi
 
-# 15. Values: another default user; no umask nor ceiling from PAM's or shadow's files.
+# 15. Values: whom enter alone enters, root or the last user line's; no umask nor ceiling from PAM's or shadow's files.
 if run_case 15; then
 	printf '%s\n' 'user bin' 'user nobody' >> "$R/etc/enter.conf"
 	before=$(ulimit -u)
 	printf '%s\n' '# pam_limits' "*	-	nproc	$((before - 10))" > "$R/etc/security/limits.conf"
 	door init 0 -c 'echo "$USER $(umask)"'
-	want "the default user, and Linux's umask, not login.defs'" [ "$(/usr/bin/cat "$RIG/out")" = "nobody 0022" ]
+	want "the last user line's, and Linux's umask, not login.defs'" [ "$(/usr/bin/cat "$RIG/out")" = "nobody 0022" ]
 	want "no ceiling from limits.conf" [ "$(/usr/bin/cat "$RIG/final.nproc")" = "$before" ]
 	door init 0 bin -c true
 	want "the binds in the new default's home, which has none: said, not made" [ "$(/usr/bin/grep -c "$RIG/tu/projects" "$RIG/mounts")" = 0 ]
+	/usr/bin/sed -i '/^user /d' "$R/etc/enter.conf"
+	door init 0 -c 'echo "$USER $HOME"'
+	want "no user line: root, in its home" [ "$rc $(/usr/bin/cat "$RIG/out")" = "0 root $R/root" ]
+	want "no drop" hasnt "$RIG/log" "drop :0:"
 fi
 
 # 17. This entry's shell, as su's -s.
@@ -267,7 +273,7 @@ if run_case 41; then
 	/usr/bin/ln -s "$R/usr/bin/enter" "$RIG/elsewhere/e"
 	DOORPATH=$RIG/elsewhere/e door app 0 -c 'echo "$USER $HOME"'
 	want "by a link elsewhere: exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
-	want "the default user, its home under the real root" [ "$(/usr/bin/cat "$RIG/out")" = "sys $R/home/sys" ]
+	want "the user of the real root's enter.conf, its home there" [ "$(/usr/bin/cat "$RIG/out")" = "sys $R/home/sys" ]
 	/usr/bin/ln -s ../root/usr/bin/enter "$RIG/elsewhere/rel"
 	DOORPATH=$RIG/elsewhere/rel door init 0 root -c 'echo "$USER $HOME"'
 	want "by a relative link: exit 0, got $rc" [ "$rc" = 0 ]

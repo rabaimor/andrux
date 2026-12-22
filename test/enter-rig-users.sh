@@ -13,7 +13,7 @@ if run_case 25; then
 	want "with its skel" [ -f "$R/home/nobody/.profile" ]
 fi
 
-# 28. A file that would lock the way in: a default user's name gone bad.
+# 28. A file that would lock the way in: the user line's name gone bad.
 if run_case 28; then
 	printf 'user bin\r\n' >> "$R/etc/enter.conf"
 	door init 0 -c 'echo "$USER"'
@@ -22,8 +22,8 @@ if run_case 28; then
 	door init 0 root -c 'echo "$USER"'
 	want "a bad default never stops a named user" [ "$(/usr/bin/cat "$RIG/out")" = root ]
 	door init 0 -c 'echo "$USER"'
-	want "and falls back to sys" [ "$(/usr/bin/cat "$RIG/out")" = sys ]
-	want "saying so" has "$RIG/err" "sys goes in its place"
+	want "and root goes in its place" [ "$(/usr/bin/cat "$RIG/out")" = root ]
+	want "saying so" has "$RIG/err" "root goes in its place"
 fi
 
 # 29. A number is digits alone.

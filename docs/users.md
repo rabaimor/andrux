@@ -61,7 +61,7 @@ Each claim says how it is known: **read** in source code, **measured** on a devi
 - A user no line lists, an app's among them, is answered by the compat library, `libbionic-compat`, from Android's own ids, as an untaken account, written nowhere.
 - A name only andrux's files hold shows in andrux's tools alone: Android's own, such as `ls -l` and `ps` in `/system/bin`, print the bare number, **inferred** from bionic's lookup in section 1, and its `id` stops on one, "bad uid 9000", **measured**.
 - Abilities come mostly from supplementary groups, the lists of members in `etc/group`: a taken user joins `inet` alone, every other group is opt-in.
-- Root enters any user, taken or not, with `enter <user>`; between users `su` goes through a small root service: [su](su.md).
+- Root enters any user, taken or not, with `enter <user>`; `enter` alone is root's own session, until a `user` line in `etc/enter.conf` names someone else; between users `su` goes through a small root service: [su](su.md).
 
 ## 3. The suggested user, sys
 

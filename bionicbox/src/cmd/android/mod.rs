@@ -31,6 +31,7 @@
 //! reverse order, and waits until each runs; with no stop of this boot on
 //! record, Android's own start, the framework's services.
 //!
+//! One stop or start at a time: a second waits until the first has ended.
 //! The work runs apart from its caller, in a session and at the cgroups'
 //! root of its own, so a caller that ends with Android, an app's root shell,
 //! never leaves it half done; the caller shows its lines.

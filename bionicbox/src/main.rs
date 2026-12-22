@@ -26,7 +26,7 @@ fn text(a: Vec<OsString>) -> Vec<String> { a.iter().map(|w| w.to_string_lossy().
 /// here alone: build.sh takes the links a package makes, bionicbox.links,
 /// from these lines, and a command's own lines name it as it was started.
 const COMMANDS: &[(&str, Entry)] = &[
-    ("enter", |p, a| cmd::enter::main(p, text(a))),
+    ("enter", |p, a| cmd::enter::main(p, a)),
     ("initrc", |p, a| cmd::initrc::main(p, text(a))),
     ("sud", |_, a| cmd::sud::main(text(a))),
     ("su", |_, a| cmd::su::main(a)),

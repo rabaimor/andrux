@@ -102,7 +102,9 @@ fresh() {
 	# the system as a phone would hold it
 	/usr/bin/mkdir -p "$R/tmp" "$R/run" "$R/home/sys/projects" "$R/home/sys/res" "$R/home/sys/.config/environment.d" "$R/root" \
 		"$R/etc/security" "$R/etc/skel"
-	printf '%s\n' "shell $RIG/bin/fakeshell" 'pass MY_OWN_NAME' >> "$R/etc/enter.conf"
+	# its owner's lines: the shell here, a name handed on, and a user of their
+	# own for enter alone, sys; case 15 is enter alone with no such line
+	printf '%s\n' "shell $RIG/bin/fakeshell" 'pass MY_OWN_NAME' 'user sys' >> "$R/etc/enter.conf"
 	# PAM's, systemd's and shadow's files, which the door no longer reads, as
 	# Alpine's base has none: here so a case shows they are not read
 	printf '%s\n' '# shadow' "ENV_SUPATH	PATH=$RIG/t/rootonly" "ENV_PATH	PATH=$RIG/t/files/usr/bin" 'UMASK 027' 'HOME_MODE 0750' > "$R/etc/login.defs"
@@ -252,7 +254,7 @@ door() { # door <view> <uid> <words...>
 		cd /
 		umask "${CALLER_UMASK:-022}"
 		# no exec: this subshell stays the door's parent, the caller
-		/usr/bin/env -i BIONICBOX_RIG=$RIG TERM=xterm-256color COLORTERM=truecolor MY_OWN_NAME=1 LD_LIBRARY_PATH=/evil-dir FROM_CALLER=leak ENTER_C=stale ENTER_DIR=/stale \
+		/usr/bin/env -i BIONICBOX_RIG=$RIG TERM=xterm-256color COLORTERM=truecolor MY_OWN_NAME="${OWN:-1}" LD_LIBRARY_PATH=/evil-dir FROM_CALLER=leak ENTER_C=stale ENTER_DIR=/stale \
 			"${DOORPATH:-$RIG/root/usr/bin/$PROG}" "$@"
 		exit $?
 	) > "$RIG/out" 2> "$RIG/err" < /dev/null

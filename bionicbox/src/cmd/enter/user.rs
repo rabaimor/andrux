@@ -8,10 +8,10 @@ use crate::users::{self, By};
 /// 3. The user.
 pub(super) fn resolve(d: &Door, c: &str) -> Who {
     let conf = Conf::read(c);
-    let mut dflt = conf.last("user").map(|s| s.to_string()).unwrap_or_else(|| "sys".into());
+    let mut dflt = conf.last("user").map(|s| s.to_string()).unwrap_or_else(|| "root".into());
     if !users::plain_name(&dflt) || dflt.as_bytes()[0].is_ascii_digit() {
-        say(&format!("[!] the default user's name in {c}, '{dflt}', is no plain name: sys goes in its place"));
-        dflt = "sys".into();
+        say(&format!("[!] the default user's name in {c}, '{dflt}', is no plain name: root goes in its place"));
+        dflt = "root".into();
     }
     let user = if d.user.is_empty() { dflt } else { d.user.clone() };
     if !users::plain_name(&user) {

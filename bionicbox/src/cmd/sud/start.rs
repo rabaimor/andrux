@@ -13,11 +13,10 @@ use super::ptrace;
 use super::request::Request;
 use crate::environ;
 use crate::sys::{self, event, pid_t, tty};
-use std::ffi::{CString, OsStr};
+use std::ffi::{CString, OsStr, OsString};
 use std::io;
 use std::os::fd::AsRawFd;
 use std::os::raw::c_char;
-use std::os::unix::ffi::OsStrExt;
 
 /// The kernel rig's build waits here while a file run/sud/hold-<at> is there,
 /// and says so by held-<at>, so that a signal, a hangup or a kill comes at
@@ -29,9 +28,6 @@ pub fn hold(_at: &str) {
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
 }
-
-fn c(w: &OsStr) -> io::Result<CString> { CString::new(w.as_bytes()).map_err(|_| io::Error::from_raw_os_error(22)) }
-fn pointers(v: &[CString]) -> Vec<*const c_char> { v.iter().map(|s| s.as_ptr()).chain([std::ptr::null()]).collect() }
 
 /// The child, from its fork to the exec: each step before the next. It ends
 /// with the errno of a step that failed.
@@ -66,12 +62,12 @@ fn child(me: pid_t, r: &Request, path: &CString, argv: &[*const c_char], envp: &
 /// The program started, its ids the caller's; its pid and the line ptrace.rs
 /// says of it. An error: nothing of it ran, and nothing is left.
 pub fn start(r: &Request) -> io::Result<(pid_t, String)> {
-    let mut env = vec![format!("PATH={}", environ::build(None).path), "LANG=C.UTF-8".to_string()];
-    if !r.term.is_empty() { env.push(format!("TERM={}", r.term)); }
-    let env = env.iter().map(|e| c(OsStr::new(e))).collect::<io::Result<Vec<_>>>()?;
-    let argv = std::iter::once(OsStr::new(&r.name)).chain(r.words.iter().map(|w| w.as_os_str())).map(c).collect::<io::Result<Vec<_>>>()?;
-    let path = c(OsStr::new(&r.path))?;
-    let (ap, ep) = (pointers(&argv), pointers(&env));
+    let mut env: Vec<OsString> = vec![format!("PATH={}", environ::build(None).path).into(), "LANG=C.UTF-8".into()];
+    if !r.term.is_empty() { env.push(format!("TERM={}", r.term).into()); }
+    let env = sys::c_words(env.iter().map(|w| w.as_os_str()))?;
+    let argv = sys::c_words(std::iter::once(OsStr::new(&r.name)).chain(r.words.iter().map(|w| w.as_os_str())))?;
+    let path = sys::cs(&r.path);
+    let (ap, ep) = (sys::pointers(&argv), sys::pointers(&env));
     let me = sys::pid();
     let p = sys::do_fork()?;
     if p == 0 {

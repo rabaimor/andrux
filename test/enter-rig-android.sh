@@ -112,7 +112,9 @@ if run_case 51; then
 	want "start: exit 0, got $rc: $(/usr/bin/tail -3 "$RIG/out")" [ "$rc" = 0 ]
 	want "the feeder ended by SIGTERM first" [ "$(/usr/bin/grep '^setprop \|^kill ' "$RIG/log" | /usr/bin/head -n 1)" = "kill -15 $fed" ]
 	want "every service back, in reverse: $(asked start)" [ "$(asked start)" = "vendor.wifi_hal logd netd surfaceflinger audioserver zygote_secondary zygote " ]
-	want "the record gone, zygote's environment with it" [ -z "$(/usr/bin/ls "$R/run/android")" ]
+	want "the record gone, zygote's environment with it: $(/usr/bin/ls "$R/run/android")" [ "$(/usr/bin/ls "$R/run/android" | /usr/bin/tr '\n' ' ')" = "last lock " ]
+	door init 0
+	want "the state names the last start, by hand" has "$RIG/out" "[*] last: Android started again by hand, at "
 	afend
 fi
 
@@ -176,3 +178,22 @@ if run_case 56; then
 	want "init's refusal is said" has "$RIG/out" "init refused ctl.stop for logd"
 	want "what was refused is not on record" hasnt "$R/run/android/stopped" "logd"
 fi
+
+# 57. One stop or start at a time: while another holds the lock, a second says
+# for whom it waits and does nothing; then it goes on.
+for verb in stop start; do
+	run_case 57 || continue
+	afstand
+	/usr/bin/mkdir -p "$R/run/android"
+	/usr/bin/python3 -I -c 'import fcntl, sys, time
+f = open(sys.argv[1], "w"); fcntl.lockf(f, fcntl.LOCK_EX); open(sys.argv[2], "w").close(); time.sleep(0.7)
+open(sys.argv[3], "a").write("the first is done\n")' "$R/run/android/lock" "$RIG/held" "$RIG/log" &
+	first=$!
+	while [ ! -e "$RIG/held" ]; do /usr/bin/sleep 0.02; done
+	if [ "$verb" = stop ]; then door init 0 stop --stay; else door init 0 start; fi
+	want "$verb: exit 0, got $rc" [ "$rc" = 0 ]
+	want "$verb: whom it waits for" exact "$RIG/out" "[*] another stop or start is at work, process $first: this one goes on after it"
+	want "$verb: nothing asked of init before" [ "$(/usr/bin/grep '^setprop \|^the first' "$RIG/log" | /usr/bin/head -n 1)" = "the first is done" ]
+	wait "$first"
+	afend
+done

@@ -35,7 +35,7 @@ Built whole by root at each entry, by the door, `enter` (`bionicbox/src/environ.
 | `~/.profile` | a user's own login variables, read by the shell after `etc/profile` | none |
 | `etc/fstab`, a line for the tree's `tmp` of type `tmpfs` | `tmp` in RAM, mounted by `initrc` at boot with the line's options after the table's mode, Linux's own way to opt in | `tmp` on storage, as Alpine's `/tmp`, emptied once a boot by its tmpfiles rule |
 | `etc/selinux/targeted/contexts/files/file_contexts` | the SELinux label of every path, set by `setfiles`, whose line its head shows | a new file takes its folder's label |
-| `etc/enter.conf`, `user` | the user `enter` enters when it is given none | `sys` |
+| `etc/enter.conf`, `user` | the user `enter` enters when it is given none | root |
 | `etc/enter.conf`, `shell` | the shell of a user whose `etc/passwd` line names none, as Android's own users have no lines | busybox's `sh`, `usr/bin/sh` |
 | `etc/enter.conf`, `android` | names of Android's own variables handed to every session beside AOSP's | AOSP's list alone |
 | `etc/enter.conf`, `pass` | names of variables handed on from the caller, beside the five above | those five alone |

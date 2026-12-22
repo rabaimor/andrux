@@ -28,6 +28,7 @@ pub fn guide() -> i32 {
 }
 
 pub fn run(minutes: Option<u64>, force: bool) -> i32 {
+    let _one = record::alone();
     if let Some(mut r) = record::read() {
         // stopped already: only the timer changes
         r.timer = minutes.and_then(record::timer);

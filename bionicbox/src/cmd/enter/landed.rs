@@ -4,14 +4,12 @@ use super::{devino, die, Door, Who};
 use crate::conf::Conf;
 use crate::os;
 use crate::say::{note, say};
+use std::ffi::OsString;
 use std::os::unix::fs::PermissionsExt;
 
 /// As the user: umask, the home, the shell.
-pub(super) fn landed(d: &Door, w: &Who, c: &str, mut words: Vec<String>, path: String, newhome: bool) -> ! {
-    words.push(format!("HOME={}", w.h));
-    words.push(format!("USER={}", w.n));
-    words.push(format!("LOGNAME={}", w.n));
-    words.push(format!("PATH={path}"));
+pub(super) fn landed(d: &Door, w: &Who, c: &str, mut words: Vec<OsString>, path: String, newhome: bool) -> ! {
+    for (n, v) in [("HOME", &w.h), ("USER", &w.n), ("LOGNAME", &w.n), ("PATH", &path)] { words.push(format!("{n}={v}").into()); }
     // Linux's own umask, as init hands every process
     crate::sys::set_umask(0o022);
     // The shell: this entry's, --shell; its line's of etc/passwd;
@@ -39,16 +37,17 @@ pub(super) fn landed(d: &Door, w: &Who, c: &str, mut words: Vec<String>, path: S
     // The place su was typed in, kept when the user may enter it and it is
     // the same folder: in this view the same path can name another.
     if !d.dir.is_empty() {
+        let dir = d.dir.to_string_lossy();
         if std::env::set_current_dir(&d.dir).is_err() {
-            say(&format!("[!] {} may not enter {}, or it is not there: the session starts in {}", w.n, d.dir, cwd()));
+            say(&format!("[!] {} may not enter {dir}, or it is not there: the session starts in {}", w.n, cwd()));
         } else if devino(".").unwrap_or_default() != d.dirid || os::rig_fault("dir-other-view") {
             if std::env::set_current_dir(&w.h).is_err() { let _ = std::env::set_current_dir("/"); }
-            say(&format!("[!] {} is another folder in this session's view than where su was typed: it starts in {}", d.dir, cwd()));
+            say(&format!("[!] {dir} is another folder in this session's view than where su was typed: it starts in {}", cwd()));
         }
     }
     note(&format!("[+] in: {}, home {}, shell {sh}, in {}", w.n, w.h, cwd()));
-    words.push(format!("SHELL={sh}"));
-    let argv = if d.hasc { vec![sh.clone(), "-c".into(), d.cmd.clone()] } else { vec![sh.clone(), "-l".into()] };
+    words.push(format!("SHELL={sh}").into());
+    let argv: Vec<OsString> = if d.hasc { vec![(&sh).into(), "-c".into(), d.cmd.clone()] } else { vec![(&sh).into(), "-l".into()] };
     let e = crate::sys::exec(&sh, &argv, &words);
     die(&format!("the shell {sh} could not be started: {e}"))
 }
@@ -66,7 +65,7 @@ fn skel(from: &str, to: &str) {
     for n in names {
         let f = format!("{from}/{n}");
         let t = format!("{to}/{n}");
-        let Ok(m) = std::fs::symlink_metadata(&f) else { continue };
+        let Ok(m) = std::fs::symlink_metadata(&f) else { say(&format!("[!] not copied into the new home: {f}")); continue };
         let ft = m.file_type();
         if ft.is_symlink() {
             let ok = std::fs::read_link(&f).ok().map(|l| os::symlink(&l.to_string_lossy(), &t).is_ok()).unwrap_or(false);

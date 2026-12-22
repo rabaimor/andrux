@@ -9,6 +9,7 @@ use crate::os;
 use crate::say::{note, say};
 use crate::table;
 use crate::users;
+use std::ffi::OsString;
 
 /// 5 and 6: root, in init's own view. In --guide the same lines are only
 /// shown, from the view the guide was started in.
@@ -69,7 +70,7 @@ pub(super) fn in_init(d: &Door, w: &Who, c: &str) -> ! {
     // 6. The session's environment, whole: Android's own variables by name,
     // PATH, TMPDIR, LANG and XDG_RUNTIME_DIR; the caller's terminal and ssh
     // session, and the names of enter.conf's pass lines; nothing else.
-    let mut words: Vec<String> = vec![];
+    let mut words: Vec<OsString> = vec![];
     let mut path = String::new();
     if !g {
         let e = environ::build(Some(w.u));
@@ -78,7 +79,7 @@ pub(super) fn in_init(d: &Door, w: &Who, c: &str) -> ! {
         let handed = e.names.clone();
         for wd in &e.words {
             if wd.starts_with("PATH=") { continue; }
-            words.push(wd.clone());
+            words.push(wd.into());
         }
         let mut names: Vec<String> = ["TERM", "COLORTERM", "SSH_TTY", "SSH_CONNECTION", "SSH_CLIENT"].iter().map(|s| s.to_string()).collect();
         for n in Conf::read(c).words("pass") {
@@ -89,7 +90,9 @@ pub(super) fn in_init(d: &Door, w: &Who, c: &str) -> ! {
             if handed.contains(&n) || passed.contains(&n) { continue; }
             if let Some((_, v)) = d.caller.iter().find(|(k, _)| *k == n) {
                 if v.is_empty() { continue; }
-                words.push(format!("{n}={v}"));
+                let mut wd = OsString::from(format!("{n}="));
+                wd.push(v);
+                words.push(wd);
                 passed.push(n);
             }
         }

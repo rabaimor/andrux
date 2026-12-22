@@ -6,6 +6,7 @@
 //! timer: a process of its own that starts Android again once its minutes
 //! are up, unless the record is gone or names another timer by then.
 use super::{name, say};
+use crate::sys::lock::Lock;
 use crate::{os, sys};
 
 pub struct Record { pub timer: Option<i32>, pub since: u64, pub feeders: Vec<i32>, pub stopped: Vec<String> }
@@ -39,6 +40,25 @@ pub fn write(r: &Record) -> std::io::Result<()> {
     std::fs::rename(&tmp, &p)
 }
 pub fn remove() { let _ = std::fs::remove_file(path()); let _ = std::fs::remove_file(os::run("android/environ")); }
+
+/// One stop or start at a time, from before the record is read to the end of
+/// this process: two at once would each take and record what they find, and
+/// both feed the watchdog. The second waits, so the timer never loses its
+/// start to a stop that came in its last second. None, and said, when the
+/// lock itself can't be had, which must not keep Android from coming back.
+pub fn alone() -> Option<Lock> {
+    let had = (|| {
+        let p = os::run("android/lock");
+        if let Some(d) = std::path::Path::new(&p).parent() { std::fs::create_dir_all(d)?; }
+        let l = Lock::open(&p)?;
+        if !l.take()? {
+            say(&format!("[*] another stop or start is at work, process {}: this one goes on after it", l.holder()));
+            l.wait()?;
+        }
+        Ok(l)
+    })();
+    had.map_err(|e: std::io::Error| say(&format!("[!] no lock against another stop or start at the same time: {e}"))).ok()
+}
 
 /// zygote's environment kept beside the record before zygote stops, for the
 /// door, which hands every session Android's own variables from it.
@@ -82,20 +102,22 @@ pub fn timer(minutes: u64) -> Option<i32> {
                 std::thread::sleep(std::time::Duration::from_secs(1));
                 if read().and_then(|r| r.timer) != Some(me) { sys::exit_now(0); }
             }
+            let _one = alone();
+            if read().and_then(|r| r.timer) != Some(me) { sys::exit_now(0); }
             kmsg(&format!("{}: {minutes} minutes up, Android started again by its timer", name()));
-            let code = super::start::run();
+            let code = super::start::back(&format!("by its timer after {minutes} minutes"));
             kmsg(&format!("{}: the timer's start ended {code}", name()));
-            note(&format!("Android started again by its timer after {minutes} minutes, at {}, its start ending {code}", clock()));
             sys::exit_now(code)
         }
         Ok(p) => Some(p),
         Err(_) => None,
     }
 }
-/// The last timer's outcome, in run beside the record: the kernel's log
-/// reached back only 60 s on the a53, 12-19, overwritten by a root hook's
-/// lines, so a line there alone may be gone before anyone reads it.
-pub fn note(s: &str) { let _ = std::fs::write(os::run("android/last"), format!("{s}\n")); }
+/// The last start's outcome, in run beside the record, a timer's or one by
+/// hand: the kernel's log reached back only 60 s on the a53, 12-19,
+/// overwritten by a root hook's lines, so a line there alone may be gone
+/// before anyone reads it.
+pub fn note(how: &str, code: i32) { let _ = std::fs::write(os::run("android/last"), format!("Android started again {how}, at {}, its start ending {code}\n", clock())); }
 fn clock() -> String { let t = now() % 86400; format!("{:02}:{:02} UTC", t / 3600, t % 3600 / 60) }
 /// One line into the kernel's log, where a timer with no terminal is read.
 pub fn kmsg(s: &str) { let _ = std::fs::OpenOptions::new().write(true).open("/dev/kmsg").and_then(|mut f| { use std::io::Write; f.write_all(format!("<5>{s}\n").as_bytes()) }); }

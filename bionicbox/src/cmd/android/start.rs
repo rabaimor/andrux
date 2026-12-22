@@ -8,6 +8,18 @@ use crate::os;
 use std::time::Instant;
 
 pub fn run() -> i32 {
+    let _one = record::alone();
+    back("by hand")
+}
+
+/// The start itself, by whoever holds the lock; how, for the state's line.
+pub fn back(how: &str) -> i32 {
+    let code = all();
+    record::note(how, code);
+    code
+}
+
+fn all() -> i32 {
     let back: Vec<String> = match record::read() {
         Some(r) => {
             if !r.feeders.is_empty() {

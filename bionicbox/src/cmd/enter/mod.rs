@@ -1,6 +1,6 @@
 //! enter: the door, the one way into this system for every user.
 //!
-//!   enter                      a login as the default user
+//!   enter                      a login as root, or as the user enter.conf names
 //!   enter USER                 a login as USER: a name of etc/passwd, a name
 //!                              Android knows, or a number
 //!   enter [USER] -c COMMAND    one command, by that user's shell
@@ -30,7 +30,8 @@
 //! command's exit code, without it the shell's; 1 with one line when it
 //! enters nothing, every refusal before anything is made; --guide shows
 //! every line and runs none. It never starts a shell for a drop the kernel
-//! did not make as asked, read back.
+//! did not make as asked, read back. A command's words and the values handed
+//! on keep their own bytes.
 //!
 //! What its rigs prove. test/enter-rig.sh, its logic against a stand-in
 //! kernel (each act a logged line, each fault a file), cases 1 to 44: the
@@ -49,7 +50,9 @@ use inside::in_init;
 use user::resolve;
 use crate::os;
 use crate::say::{note, say, VERBOSE};
+use std::ffi::{OsStr, OsString};
 use std::os::unix::fs::MetadataExt;
+use std::path::Path;
 use std::sync::atomic::Ordering;
 
 fn die(s: &str) -> ! {
@@ -61,12 +64,12 @@ struct Door {
     guide: bool,
     user: String,
     hasc: bool,
-    cmd: String,
+    cmd: OsString,
     shell: String,
-    dir: String,
+    dir: OsString,
     dirid: String,
     me_path: String,
-    caller: Vec<(String, String)>,
+    caller: Vec<(String, OsString)>,
 }
 
 struct Who { n: String, u: u32, g: u32, h: String, pw: bool, ps: String }
@@ -78,8 +81,8 @@ fn usage(me: &str, c: &str) {
         String::new(),
         format!("usage: {me} [--verbose | --guide] [--shell SHELL] [USER] [-c COMMAND ...]"),
         String::new(),
-        "  (nothing)   a login as the default user, the one ".to_string() + c + "'s user line",
-        "              names, sys without it".into(),
+        "  (nothing)   a login as root, or as the user ".to_string() + c + "'s user line",
+        "              names".into(),
         format!("  USER        a login as USER: a name of {r}/etc/passwd, a name Android"),
         "              knows, or a number".into(),
         "  -c COMMAND ...  every word after it is one command, run by that user's".into(),
@@ -107,7 +110,7 @@ fn plain_path(s: &str) -> bool {
 fn view_ok(v: &str) -> bool {
     v.strip_prefix("mnt:[").and_then(|x| x.strip_suffix(']')).map(|d| !d.is_empty() && d.chars().all(|c| c.is_ascii_digit())).unwrap_or(false)
 }
-fn devino(p: &str) -> Option<String> {
+fn devino(p: impl AsRef<Path>) -> Option<String> {
     std::fs::metadata(p).ok().map(|m| format!("{}:{}", m.dev(), m.ino()))
 }
 
@@ -118,37 +121,35 @@ fn doit(guide: bool, line: &str, act: impl FnOnce() -> std::io::Result<()>) -> b
     act().is_ok()
 }
 
-pub fn main(me_path: String, args: Vec<String>) -> i32 {
+pub fn main(me_path: String, args: Vec<OsString>) -> i32 {
     // The caller's environment, read once; only the names below are ever used.
-    let caller: Vec<(String, String)> = std::env::vars_os()
-        .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
-        .collect();
-    let mut d = Door { guide: false, user: String::new(), hasc: false, cmd: String::new(), shell: String::new(), dir: String::new(), dirid: String::new(), me_path, caller };
+    let caller: Vec<(String, OsString)> = std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v))).collect();
+    let mut d = Door { guide: false, user: String::new(), hasc: false, cmd: OsString::new(), shell: String::new(), dir: OsString::new(), dirid: String::new(), me_path, caller };
     let c = os::etc("enter.conf");
     let mut i = 0;
     while i < args.len() {
-        let a = args[i].as_str();
-        match a {
+        let a = args[i].to_string_lossy();
+        match a.as_ref() {
             "-h" | "--help" => { usage(&d.me_path, &c); return 0; }
             "--verbose" => VERBOSE.store(true, Ordering::Relaxed),
             "--guide" => { d.guide = true; VERBOSE.store(true, Ordering::Relaxed); }
             "--shell" => {
-                let Some(s) = args.get(i + 1) else { die("--shell needs a shell's full path after it; nothing was done") };
+                let Some(s) = args.get(i + 1).map(|s| s.to_string_lossy()) else { die("--shell needs a shell's full path after it; nothing was done") };
                 if !s.starts_with('/') { die(&format!("--shell takes a full path, and '{s}' is none; nothing was done")); }
-                if !plain_path(s) { die(&format!("--shell: '{s}' holds a character or a form a line would take apart; nothing was done")); }
-                d.shell = s.clone();
+                if !plain_path(&s) { die(&format!("--shell: '{s}' holds a character or a form a line would take apart; nothing was done")); }
+                d.shell = s.into_owned();
                 i += 1;
             }
             "--dir" => {
                 let Some(s) = args.get(i + 1) else { die("--dir needs a folder's full path after it; nothing was done") };
-                if !s.starts_with('/') { die(&format!("--dir takes a full path, and '{s}' is none; nothing was done")); }
+                if !Path::new(s).is_absolute() { die(&format!("--dir takes a full path, and '{}' is none; nothing was done", s.to_string_lossy())); }
                 d.dir = s.clone();
                 i += 1;
             }
             "-c" => {
                 if i + 1 >= args.len() { die("-c needs a command after it; nothing was done"); }
                 d.hasc = true;
-                d.cmd = args[i + 1..].join(" ");
+                d.cmd = args[i + 1..].join(OsStr::new(" "));
                 break;
             }
             _ if a.starts_with('-') => die(&format!("no word '{a}' here: {} -h shows them; nothing was done", d.me_path)),
@@ -165,7 +166,7 @@ pub fn main(me_path: String, args: Vec<String>) -> i32 {
         match devino(&d.dir) {
             Some(x) => d.dirid = x,
             None => {
-                say(&format!("[!] {} can't be read here: the session starts in its home", d.dir));
+                say(&format!("[!] {} can't be read here: the session starts in its home", d.dir.to_string_lossy()));
                 d.dir.clear();
             }
         }
@@ -185,7 +186,7 @@ pub fn main(me_path: String, args: Vec<String>) -> i32 {
 
     note(&format!("[*] 3. the user: {}, uid {}, home {}", w.n, w.u, w.h));
     if !d.dir.is_empty() {
-        note(&format!("    the session starts in {}, when {} may enter it and it is the same folder, {}", d.dir, w.n, if d.dirid.is_empty() { "unread" } else { &d.dirid }));
+        note(&format!("    the session starts in {}, when {} may enter it and it is the same folder, {}", d.dir.to_string_lossy(), w.n, if d.dirid.is_empty() { "unread" } else { &d.dirid }));
     }
     let ns = os::sysp("/proc/1/ns/mnt");
     if !d.guide {
