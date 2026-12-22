@@ -52,4 +52,4 @@ The door takes the first of these that names one, as Linux takes a user's shell 
 4. busybox's `sh`, `usr/bin/sh`, Alpine's `/bin/sh`.
 
 - A shell that is not there or can't be run is replaced by Android's own `/system/bin/sh`, said, so a wrong value or a tree without its `sh` never locks the way in.
-- In the minimal preset busybox has no `chsh`: root rewrites the user's line, as Alpine's own answer is, his A of 2026-12-16 06:5x. In the recommended preset shadow's `chsh` does it, through sud.
+- In the minimal preset busybox has no `chsh`: root rewrites the user's line, as Alpine's own answer is (2026-12-16 06:5x). In the recommended preset shadow's `chsh` does it, through sud.

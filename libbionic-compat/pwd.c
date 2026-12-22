@@ -20,7 +20,7 @@
  * Android's /system/bin/sh through its /bin link.
  *
  * Every Android user the file does not list, apps included, is Linux's
- * system account until taken (his decision of 2026-12-16): bionic's name and
+ * system account until taken (decided 2026-12-16): bionic's name and
  * numbers, written nowhere, the system's nologin as its shell and a locked
  * password, "x" here and "!" in the shadow file's answer, as stock useradd
  * writes a new account; root alone, uid 0, keeps bionic's home and shell, so
@@ -30,7 +30,7 @@
  * file answers it. Apps' users, every name and number bionic computes by its
  * rule from AID_APP_START up (apps, their cache and shared groups, isolated
  * processes, other Android users), also get home <root>/home/<name>, the
- * working home every Android user gets at its first entry (his decision of
+ * working home every Android user gets at its first entry (decided
  * 2026-11-27; the door makes the folder), where bionic hands back /data.
  *
  * Its paths are compiled in from the system's layout file,

@@ -12,7 +12,7 @@ Android's packages, built from source against bionic; started 2026-11-26, its go
 ## 2. Decided
 
 - The packages are Android's, not andrux's: every program is built against bionic, Android's own C library, musl only for a program that exists for nothing else.
-- The manager is apk and the builder abuild, Alpine's, his yes of 2026-12-16 06:33; apk 3.0.12 links fully static against bionic with no patch (measured). pacman and makepkg ship until the switch is built.
+- The manager is apk and the builder abuild, Alpine's (2026-12-16 06:33); apk 3.0.12 links fully static against bionic with no patch (measured). pacman and makepkg ship until the switch is built.
 - The recipes are ours and hosted: Termux's converted once and checked, then kept as our own, with Termux an upstream we watch; a conversion on each phone would pay only if it never failed. Termux's recipes stay the source of Android's patches for the programs they cover, and a Termux patch is kept only where Android forces it.
 - Two repositories with the same package names, one of sources and one of built packages, so anyone can switch between fast and flexible.
 - Every package is built from source; what must be compiled in, not read at run time, is rebuilt by a local update for a system with other folders.

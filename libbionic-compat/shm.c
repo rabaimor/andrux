@@ -5,7 +5,7 @@
  * recipe pins, compiled unchanged: glibc's way too, a file on the tmpfs at
  * /dev/shm, which initrc mounts at every boot, opened and mapped; a new
  * semaphore is written to a temporary file there and linked to its name,
- * so it appears whole (the head's plumbing of 2026-12-19 22:3x). The other
+ * so it appears whole (decided 2026-12-19). The other
  * semaphore calls, sem_wait and kin, are bionic's own on the mapped sem_t,
  * made process-shared by sem_init. Termux's libandroid-posix-semaphore is
  * a design of its own.

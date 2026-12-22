@@ -219,7 +219,7 @@ if [ "$1" = "-c" ]; then exec /bin/bash -c "$2"; fi
 exit 0'
 	# andrux's users as the installer writes them, by base-layout's own words
 	# from the stand-in id, their homes where this copy of the tree is; then a
-	# group of the kind his phones add
+	# group of the kind an owner adds
 	"$SH_FORM" "$R/usr/bin/base-layout" passwd > "$R/etc/passwd" && "$SH_FORM" "$R/usr/bin/base-layout" group > "$R/etc/group" ||
 		{ echo "the rig could not write the users' files: nothing ran"; exit 2; }
 	# the take, as the installer makes it: the main user's line, and inet

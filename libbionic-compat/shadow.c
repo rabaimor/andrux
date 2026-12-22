@@ -127,7 +127,7 @@ EXPORT struct spwd *getspent(void)
 
 /* the shadow file's line of name; for an untaken system account the file does
  * not list, a locked one, "!" and every other field empty, as stock useradd
- * writes a new account (his decision of 2026-12-16: locked until taken) */
+ * writes a new account (decided 2026-12-16: locked until taken) */
 EXPORT struct spwd *getspnam(const char *name)
 {
 	static struct spwd locked;
