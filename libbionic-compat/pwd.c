@@ -11,9 +11,10 @@
  *                     here, and bionic's own stays reachable as __real_NAME,
  *                     since bionic keeps all of them in one object, grp_pwd.o,
  *                     which no second definition could stand beside.
- *   dynamic programs  link libbionic-compat.so ahead of libc.so: the loader finds
- *                     NAME here first, and bionic's own is found by
- *                     dlsym(RTLD_NEXT, NAME).
+ *   dynamic programs  link libbionic-compat.so ahead of libc.so, and the
+ *                     library is marked global: the loader finds NAME here
+ *                     first, and bionic's own is found in libc.so by name
+ *                     (lines.c).
  *
  * A shell field is handed over as the file has it, an empty one empty, as
  * glibc does: an empty shell means /bin/sh to every program that starts one,

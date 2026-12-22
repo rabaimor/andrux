@@ -9,7 +9,7 @@
  * level.
  * What bionic's file calls that bionic gained only later is given here,
  * hidden, each as bionic does it: bionic's own function where the phone has
- * it (looked up past this library), else the same system call bionic makes.
+ * it, else the same system call bionic makes.
  * In the shared library alone: a static program links r30's libc.a, which
  * has all of it. C++ as bionic's is, with no C++ runtime: built with
  * -fno-exceptions -fno-rtti, it needs nothing beyond libc. */
@@ -30,10 +30,11 @@
 
 #define HIDE __attribute__((visibility("hidden")))
 
-/* bionic's own NAME past this library, or null below the level that has it */
+/* bionic's own NAME (lines.c), or null below the level that has it */
+extern "C" HIDE void *__bionic_compat_libc(const char *name);
 template <typename F> static F next(const char *name)
 {
-	return reinterpret_cast<F>(dlsym(RTLD_NEXT, name));
+	return reinterpret_cast<F>(__bionic_compat_libc(name));
 }
 
 /* the 64-bit signal sets' bit calls, bionic's from API 28: plain bit work */

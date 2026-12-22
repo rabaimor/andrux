@@ -58,7 +58,9 @@ void __real_endgrent(void);
 #define OURS(f) f
 #define REAL(f) ((__typeof__(&f))__bionic_compat_real(#f))
 #define EXPORT __attribute__((visibility("default")))
-/* bionic's own NAME, the next definition after this library's */
+/* lines.c: bionic's own NAME, or null where this phone's bionic has none;
+ * the second for a NAME every level has */
+HIDDEN void *__bionic_compat_libc(const char *name);
 HIDDEN void *__bionic_compat_real(const char *name);
 #endif
 

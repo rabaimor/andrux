@@ -6,8 +6,20 @@
 #include "compat.h"
 
 #ifndef BIONIC_COMPAT_STATIC
+/* out of libc.so itself, never the next in load order (RTLD_NEXT): in a
+ * process whose program names libc.so first, that one is already behind */
+void *__bionic_compat_libc(const char *name) {
+	static void *libc;
+	void *h = __atomic_load_n(&libc, __ATOMIC_ACQUIRE);
+	if (!h) {
+		h = dlopen("libc.so", RTLD_NOW | RTLD_NOLOAD);
+		__atomic_store_n(&libc, h, __ATOMIC_RELEASE);
+	}
+	return h ? dlsym(h, name) : 0;
+}
+
 void *__bionic_compat_real(const char *name) {
-	void *p = dlsym(RTLD_NEXT, name);
+	void *p = __bionic_compat_libc(name);
 	if (!p) abort();
 	return p;
 }
