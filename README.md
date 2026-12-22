@@ -35,10 +35,10 @@ Every decision, with what is still open: [direction](docs/direction.md).
 
 ### The way to 1.0: stages 0 to 5, now in stage 0
 
-As of 2026-12-22, of 49 steps: 23 done, 3 under way, 5 built and not yet run, 10 decided, 1 being looked into, 7 open.
+As of 2026-12-22, of 49 steps: 22 done, 3 under way, 6 built and not yet run, 10 decided, 1 being looked into, 7 open.
 A check means it runs on a real phone; what is still missing is a step of its own.
 
-#### Stage 0: the base and its tools, 23 of 30 done
+#### Stage 0: the base and its tools, 22 of 30 done
 
 - [x] **The tree**: one folder, `/data/sysroot`, laid out as Linux's own, every path compiled in. Runs on a phone since 2026-12-16.
 - [x] **`bionicbox`**: the base's own program, one static file in Rust; `enter`, `initrc`, `sud` and `af` are its commands. Runs on a phone since 2026-12-16.
@@ -58,7 +58,7 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [x] **dinit**, static: the service manager. Runs on a phone since 2026-12-16.
 - [ ] **SELinux**: sessions and services in domains of their own, as on Fedora, in place of the root solution's. Decided 2026-12-15, still to do.
 - [x] **`af stop` and `af start`**: Android's own side, its apps and its screen, stopped and brought back without a reboot. Runs on a phone since 2026-12-19.
-- [x] What keeps the phone cool stays while Android is stopped: every service named for heat. Runs on a phone since 2026-12-22.
+- [ ] What stays of Android is its owner's list, `etc/solo.conf`: five services, each with what breaks without it. Built 2026-12-22, not yet run on a phone.
 - [x] **A network of its own** while Android is stopped, a service its owner turns on once: Wi-Fi 13 seconds after `af stop`, gone before Android returns. Runs on a phone since 2026-12-22.
 - [x] **Android's killers**: all that can reach andrux, each tried on a phone. A service with a user number under 10000 is safe, unless it has a file open in `/sdcard`: Android ends that one as it starts, and `af stop` names it. Works since 2026-12-22.
 - [x] **A limit on andrux's memory**, one value its owner sets, off as shipped: a job past it is ended by the kernel, where Android would close the apps instead. Runs on a phone since 2026-12-22.
@@ -102,13 +102,13 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [ ] A home for the packages and the releases. Not decided yet.
 - [ ] How the first download is trusted. Not decided yet.
 - [ ] Version numbers. Not decided yet.
-- [ ] Tests on every Android from 7 up, on other makers' phones, and under root solutions other than KernelSU, the one tried so far. Not looked into yet.
+- [ ] Tests on every Android from 7 up, on other makers' phones, and under APatch, the root solution not tried yet. Not looked into yet.
 - [ ] The documentation, complete. Decided 2026-12-19, still to do.
 
 #### After 1.0
 
 - A guide to putting the system in place by hand, command by command.
-- Android left stopped for good, as an option: the phone as a server.
+- Mobile data, sound, Bluetooth and the screen with Android left stopped for good.
 - A console of its own on the phone's screen, with no app.
 - Modules for the phone's own kernel, as an option.
 <!-- /tracker -->

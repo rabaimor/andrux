@@ -53,6 +53,7 @@ etc/periodic/daily                  d base base 755  data
 etc/periodic/weekly                 d base base 755  data
 etc/periodic/monthly                d base base 755  data
 etc/enter.conf                      f base base 644  data
+etc/solo.conf                       f base base 644  data
 etc/hostname                        f base base 644  data
 etc/hosts                           f base base 644  data
 etc/profile                         f base base 644  data

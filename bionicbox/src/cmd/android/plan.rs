@@ -1,7 +1,7 @@
 //! What init runs and what the phone's own files say of it: init's services
 //! by their init.svc.* properties, and from every .rc file init reads each
-//! service's program and its critical and reboot_on_failure marks.
-use super::{FRAMEWORK, HEAT, KEEP};
+//! service's program and its reboot_on_failure mark; and what of it stays.
+use super::{say, CONF, FRAMEWORK, LAST};
 use crate::os;
 
 /// Every service init has started this boot, by name, with its state:
@@ -15,8 +15,9 @@ pub fn services() -> Vec<(String, String)> {
 }
 pub fn state(name: &str) -> String { os::prop(&format!("init.svc.{name}")).unwrap_or_default() }
 
-/// A service as a .rc file writes it; fatal, when the file marks it critical
-/// or reboot_on_failure.
+/// A service as a .rc file writes it; fatal, when the file marks it
+/// reboot_on_failure: since Android 11 init restarts the phone on its end,
+/// and looks at that before the mark of a stop asked of it (read, 11 to 16).
 pub struct Service { pub name: String, pub program: String, pub fatal: bool }
 
 /// Every service the phone's .rc files write.
@@ -33,7 +34,7 @@ pub fn written() -> Vec<Service> {
                     if inside { out.push(Service { name: w[1].to_string(), program: w[2].to_string(), fatal: false }); }
                 }
                 Some("on") | Some("import") => inside = false,
-                Some("critical") | Some("reboot_on_failure") if inside => {
+                Some("reboot_on_failure") if inside => {
                     if let Some(s) = out.last_mut() { s.fatal = true; }
                 }
                 _ => {}
@@ -43,29 +44,50 @@ pub fn written() -> Vec<Service> {
     out
 }
 
-/// Whether a service is one of those that keep the phone cool.
-pub fn cools(name: &str) -> bool { let n = name.to_ascii_lowercase(); HEAT.iter().any(|w| n.contains(w)) }
-
-/// Why a running service stays, or None when the stop takes it.
-pub fn why_kept(name: &str, written: &[Service]) -> Option<&'static str> {
-    if KEEP.contains(&name) { return Some("its role"); }
-    if FRAMEWORK.contains(&name) { return None; }
-    if cools(name) { return Some("the phone's heat"); }
-    if written.iter().any(|s| s.fatal && s.name == name) { return Some("marked critical or reboot_on_failure"); }
-    None
+/// The names of etc/solo.conf, or why it can't be read: then nothing is
+/// stopped, since a stop would take what Android can't come back without.
+fn stays() -> Result<Vec<String>, String> {
+    let path = os::etc(CONF);
+    let t = std::fs::read_to_string(&path).map_err(|e| format!("{path}, which names what stays, can't be read: {e}; nothing stopped"))?;
+    Ok(t.lines().filter_map(|l| l.split('#').next()).flat_map(|l| l.split_whitespace()).map(String::from).collect())
 }
 
-/// The programs of the running services that stay.
-pub fn kept_programs(running: &[String], written: &[Service]) -> Vec<String> {
-    written.iter().filter(|s| running.contains(&s.name) && why_kept(&s.name, written).is_some()).map(|s| s.program.clone()).collect()
-}
+/// What a stop does: the services it takes, in its order; those that stay;
+/// among them those that can't go though the file does not name them; and
+/// what the file names that does not run here.
+pub struct Plan { pub takes: Vec<String>, pub kept: Vec<String>, cant: Vec<String>, unknown: Vec<String>, programs: Vec<String> }
 
-/// The stop's order: Android's own stop's, then every other running
-/// service but the kept, by name.
-pub fn plan(running: &[String], written: &[Service]) -> Vec<String> {
-    let mut v: Vec<String> = FRAMEWORK.iter().filter(|f| running.iter().any(|r| r == *f)).map(|s| s.to_string()).collect();
-    for r in running {
-        if !v.contains(r) && why_kept(r, written).is_none() { v.push(r.clone()); }
+/// The order: Android's own stop's, then every other by name, the managers
+/// last.
+pub fn plan(running: &[String]) -> Result<Plan, String> {
+    let (written, stays) = (written(), stays()?);
+    let mut p = Plan { takes: vec![], kept: vec![], cant: vec![], unknown: stays.clone(), programs: vec![] };
+    let first = FRAMEWORK.iter().map(|f| f.to_string()).filter(|f| running.contains(f));
+    let rest = running.iter().filter(|r| !FRAMEWORK.contains(&r.as_str()) && !LAST.contains(&r.as_str())).cloned();
+    let last = LAST.iter().map(|f| f.to_string()).filter(|f| running.contains(f));
+    for s in first.chain(rest).chain(last) {
+        let lines: Vec<&Service> = written.iter().filter(|w| w.name == s).collect();
+        // a maker's name for a service of Android's: watchdogd-gsi runs watchdogd
+        let names: Vec<&str> = std::iter::once(s.as_str()).chain(lines.iter().filter_map(|w| w.program.rsplit('/').next())).collect();
+        let named = stays.iter().any(|n| names.contains(&n.as_str()));
+        p.unknown.retain(|n| !names.contains(&n.as_str()));
+        if !named && !lines.iter().any(|w| w.fatal) { p.takes.push(s); continue; }
+        if !named { p.cant.push(s.clone()); }
+        p.programs.extend(lines.iter().map(|w| w.program.clone()));
+        p.kept.push(s);
     }
-    v
+    Ok(p)
+}
+impl Plan {
+    /// The programs of the services that stay.
+    pub fn programs(&self) -> &[String] { &self.programs }
+    /// What stays against the file's word, which its owner has to know.
+    pub fn say_cant(&self) {
+        if !self.cant.is_empty() { say(&format!("[!] stays though {} does not name it, since init would restart the phone on its end: {}", os::etc(CONF), self.cant.join(" "))); }
+    }
+    /// The file's names that no running service has: a mistyped one, or one
+    /// this phone does not have.
+    pub fn say_unknown(&self) {
+        if !self.unknown.is_empty() { say(&format!("[*] named there and not running here: {}", self.unknown.join(" "))); }
+    }
 }

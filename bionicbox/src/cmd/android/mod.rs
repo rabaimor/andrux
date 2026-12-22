@@ -7,12 +7,13 @@
 //! stop asks init, by ctl.stop, to stop every service of init's that runs,
 //! the list read from init itself (its init.svc.* properties), never one of
 //! ours: Android's own stop first, the framework and every app with zygote,
-//! then the boot animation that stop starts, then the rest. Kept by role,
-//! the same on every phone: process 1, which is no service; KEEP below,
-//! device nodes, the watchdog's feeder, storage, adb as the way in, and the
-//! binder's service managers; HEAT below, what keeps the phone cool; and
-//! every service the phone's own .rc files mark critical or
-//! reboot_on_failure, but the framework's, which Android's own stop takes.
+//! then the boot animation that stop starts, then the rest, and the apps
+//! Android had frozen, which outlive zygote (apps.rs). What stays is
+//! what etc/solo.conf names, five as shipped, each with what breaks without
+//! it (tried one by one, 2026-12-22); with no such file nothing is stopped.
+//! One more can't go: a service its .rc file marks reboot_on_failure, since
+//! init restarts the phone on its end, a stop's too; that is said. A critical
+//! one goes: init counts its crashes, never a stop asked of it.
 //! A watchdog device that only a stopped process fed, as Samsung's is by
 //! system_server, is fed by busybox's watchdog applet until start
 //! (watchdog.rs). A stop asked of init is a kill of the service's whole
@@ -45,6 +46,7 @@
 //! not stop or come back, said in its line, 2 when its words are wrong.
 //! The record: run/android/stopped, its boot id, the timer's process and
 //! each service stopped, in RAM once andrux runs.
+mod apps;
 mod network;
 mod plan;
 mod record;
@@ -56,17 +58,12 @@ mod storage;
 use crate::{os, sys};
 use std::io::{Read, Write};
 
-/// Kept by role, whatever the phone's files say.
-pub const KEEP: &[&str] = &["ueventd", "watchdogd", "vold", "adbd", "servicemanager", "hwservicemanager", "vndservicemanager"];
-/// Kept for the phone's heat: a service with one of these in its name. The
-/// heat is held by the maker's own thermal service on some phones and by a
-/// daemon beside it on others, thermal-engine or thermal_core, which
-/// Android's registries do not name. horae is Oppo's, OnePlus's and
-/// realme's: its service line stands in their phones' files, its driver
-/// among their kernels' thermal ones (read 12-22). A maker's daemon under a
-/// name not listed here is stopped with the rest, and nothing says so when
-/// a service of these runs beside it.
-pub const HEAT: &[&str] = &["thermal", "horae"];
+/// What stays, a name a line, the owner's file: as shipped, five, each with
+/// what breaks without it.
+pub const CONF: &str = "solo.conf";
+/// The managers Android's services register with: the last to go and so the
+/// first back.
+pub const LAST: &[&str] = &["vndservicemanager", "hwservicemanager", "servicemanager"];
 /// Android's own stop's services, in its order; started again in reverse.
 pub const FRAMEWORK: &[&str] = &["zygote", "zygote_secondary", "audioserver", "surfaceflinger", "netd"];
 /// Minutes until Android comes back by itself after a stop, by default.

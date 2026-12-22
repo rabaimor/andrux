@@ -23,6 +23,23 @@ fn is_process_group(p: &str) -> bool {
 /// Whether a process, by its cgroup file's text, is in one of them.
 pub fn in_process_group(cgroup: &str) -> bool { cgroup.lines().any(|l| l.splitn(3, ':').nth(2).map_or(false, is_process_group)) }
 
+/// Whether a process leads one: the group is named for its own number.
+pub fn leads_process_group(cgroup: &str, pid: i32) -> bool {
+    let own = format!("/pid_{pid}");
+    cgroup.lines().any(|l| l.splitn(3, ':').nth(2).map_or(false, |p| is_process_group(p) && p.ends_with(&own)))
+}
+/// A process out of the group Android's older freezer, cgroup v1's, holds it
+/// in: moved to that hierarchy's root it runs, and a kill reaches it. Under
+/// cgroup v2 a kill needs no such help.
+pub fn thaw(pid: i32) {
+    let (Ok(cg), Ok(mi)) = (std::fs::read_to_string(sysp(&format!("/proc/{pid}/cgroup"))), std::fs::read_to_string(sysp("/proc/self/mountinfo"))) else { return };
+    for l in cg.lines() {
+        let f: Vec<&str> = l.splitn(3, ':').collect();
+        if f.len() < 3 || f[2] == "/" || !f[1].split(',').any(|c| c == "freezer") { continue; }
+        if let Some(mp) = mount_of(f[1], &mi) { let _ = std::fs::write(sysp(&format!("{mp}/cgroup.procs")), pid.to_string()); }
+    }
+}
+
 /// The mount point of the hierarchy a line of /proc/self/cgroup names:
 /// cgroup2 for "0::", else the v1 mount carrying its controllers.
 pub(super) fn mount_of(ctrls: &str, mountinfo: &str) -> Option<String> {

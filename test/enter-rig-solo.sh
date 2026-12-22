@@ -134,7 +134,7 @@ if run_case 63; then
 	want "the shared one runs on" [ "$(sign shared)" = "[{+}     ]" ]
 	want "said" exact "$RIG/out" "[*] in solo, and another service of dinit's needs it too, so it runs on: shared"
 	want "the hung one said" exact "$RIG/out" "[!] still ending after 20 s, and Android comes back beside it: hung"
-	want "every service of Android's back: $(asked start)" [ "$(asked start)" = "vendor.wifi_hal logd netd surfaceflinger audioserver zygote_secondary zygote " ]
+	want "every service of Android's back: $(asked start)" [ "$(asked start)" = "hwservicemanager vendor.wifi_hal vendor.ThermalGuard sec-thermal-1-0 logd lmkd horae netd surfaceflinger audioserver zygote_secondary zygote " ]
 	afend
 fi
 

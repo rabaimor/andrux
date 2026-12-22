@@ -13,13 +13,16 @@
 //!   go to main, as on Linux; and each interface that had another value
 //!   starts its IPv6 afresh, or the route it has goes on standing in
 //!   Android's table, half an hour on the router tried.
+//! - disable_ipv6: Android keeps an interface's IPv6 off until it has joined
+//!   a network with it, and one it left that way never gets an address. At 0
+//!   it is on, Linux's default.
 //! - The word that says which of its firewall lists are on. Its programs at
 //!   the cgroups work on without it: with the battery saver's list on, a user
 //!   number from 10000 up that is not on it reaches nothing. At 0 no list is
 //!   on. Android 7 to 9 keep the lists elsewhere; there they stay.
 //!
 //! Nothing is kept for the start: netd clears every rule when it starts, and
-//! Android sets all three anew (measured too).
+//! Android sets all of it anew (measured too).
 use super::{plan, say};
 use crate::os;
 use std::io;
@@ -56,11 +59,9 @@ pub fn as_linux() {
             Err(e) => not.push(format!("{name}'s routing rules: {e}")),
         }
     }
-    match routes_to_main() {
-        Ok(0) => {}
-        Ok(_) => done.push("a router's IPv6 routes into the main table".to_string()),
-        Err(e) => not.push(format!("accept_ra_rt_table: {e}")),
-    }
+    let (main, on) = ipv6(&mut not);
+    if main { done.push("a router's IPv6 routes into the main table".to_string()); }
+    if !on.is_empty() { done.push(format!("IPv6 on for {}", on.join(" "))); }
     // in one place or the other, by the version; in none on Android 7 to 9
     match LISTS.iter().map(|(map, key)| os::zero_entry(map, *key)).find(|r| !matches!(r, Err(e) if e.kind() == io::ErrorKind::NotFound)) {
         Some(Ok(())) => done.push("Android's firewall lists off".to_string()),
@@ -85,25 +86,27 @@ fn rules(v6: bool) -> io::Result<usize> {
     first.map(|_| out)
 }
 
-/// accept_ra_rt_table at 0 for every interface and those to come; how many
-/// had another value. IPv6 starts afresh by the interface's own switch, off
-/// and on, its link untouched: Android's addresses and routes of it go, and
-/// the kernel asks the router anew once the link is up (measured: the route
-/// in main 0.6 s after).
-fn routes_to_main() -> io::Result<usize> {
+/// IPv6 as Linux has it for every interface and those to come:
+/// accept_ra_rt_table at 0, whether any had another value; and IPv6 on, by
+/// name each where it was off. An interface whose table changed starts its
+/// IPv6 afresh by its own switch, off and on, its link untouched: Android's
+/// addresses and routes of it go, and the kernel asks the router anew once
+/// the link is up (measured: the route in main 0.6 s after).
+fn ipv6(not: &mut Vec<String>) -> (bool, Vec<String>) {
     let value = |f: &str| std::fs::read_to_string(os::sysp(&format!("{}/{f}", os::IPV6))).unwrap_or_default().trim().to_string();
-    let mut n = 0;
-    for d in std::fs::read_dir(os::sysp(os::IPV6)).into_iter().flatten().flatten() {
-        let name = d.file_name().to_string_lossy().into_owned();
+    let mut names: Vec<String> = std::fs::read_dir(os::sysp(os::IPV6)).into_iter().flatten().flatten().map(|d| d.file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    let (mut main, mut on) = (false, vec![]);
+    for name in names {
         let (table, off) = (format!("{name}/accept_ra_rt_table"), format!("{name}/disable_ipv6"));
-        if matches!(value(&table).as_str(), "" | "0") { continue; }
-        os::set_ipv6(&table, "0")?;
-        n += 1;
-        // all and default are no interfaces, and no router speaks on lo
-        if !matches!(name.as_str(), "all" | "default" | "lo") && value(&off) == "0" {
-            os::set_ipv6(&off, "1")?;
-            os::set_ipv6(&off, "0")?;
-        }
+        let mut set = |file: &str, to: &str| os::set_ipv6(file, to).map_err(|e| not.push(format!("{file}: {e}"))).is_ok();
+        let theirs = !matches!(value(&table).as_str(), "" | "0");
+        if theirs && !set(&table, "0") { continue; }
+        main |= theirs;
+        // all's switch is a command to every interface, and no router speaks on lo
+        if name == "all" { continue; }
+        if value(&off) == "1" { if set(&off, "0") { on.push(name); } continue; }
+        if theirs && !matches!(name.as_str(), "default" | "lo") && set(&off, "1") { set(&off, "0"); }
     }
-    Ok(n)
+    (main, on)
 }

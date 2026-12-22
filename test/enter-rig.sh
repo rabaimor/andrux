@@ -18,7 +18,7 @@
 # rig refuses to run outside a scope that caps its tasks and memory:
 #   systemd-run --user --scope -q -p TasksMax=300 -p MemoryMax=1G timeout 600 bash test/enter-rig.sh
 # One case alone: add its number, as  bash test/enter-rig.sh 2
-# Its cases are eight files beside it, by topic, sourced after the harness
+# Its cases are nine files beside it, by topic, sourced after the harness
 # below: enter-rig-door.sh, -boot.sh, -users.sh, -env.sh, -group.sh,
 # -android.sh, -solo.sh and -storage.sh.
 # The stand-ins' shell: RIG_SH, its full path, as
@@ -280,6 +280,7 @@ run_case() {
 . "$HERE/test/enter-rig-android.sh"
 . "$HERE/test/enter-rig-solo.sh"
 . "$HERE/test/enter-rig-storage.sh"
+. "$HERE/test/enter-rig-kept.sh"
 
 if [ -n "${RIG_KEEP:-}" ]; then echo "kept: $RIG"; else case $RIG in /tmp/enter-rig.[0-9]*) /usr/bin/rm -rf "$RIG" ;; esac; fi
 /usr/bin/rm -rf /tmp/enter-rig-build.$$ /tmp/enter-rig-build.$$.log

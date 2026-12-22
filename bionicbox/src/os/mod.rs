@@ -16,7 +16,7 @@ mod memory;
 mod network;
 pub use act::*;
 use cgroup::mount_of;
-pub use cgroup::{in_process_group, leave_process_group, process_groups};
+pub use cgroup::{in_process_group, leads_process_group, leave_process_group, process_groups, thaw};
 pub use ids::*;
 pub use init::*;
 pub use memory::limit_memory;

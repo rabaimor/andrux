@@ -1,29 +1,25 @@
 //! The stop: the plan from init's states and the phone's marks, each
-//! service asked of init, the wait, the kernel's network left as Linux has
-//! it, what is left outside init's services and who of it stands in the
+//! service asked of init, the wait, the apps that outlived it, the kernel's
+//! network left as Linux has it, what is left outside init's services and who of it stands in the
 //! shared storage, the watchdogs let go, the kernel's errors since, the
 //! timer, and last what is enabled in solo.
 use super::watchdog::{self, Fed};
-use super::{name, network, plan, record, say, solo, storage, HEAT, RETURN_MINUTES};
+use super::{apps, name, network, plan, record, say, solo, storage, RETURN_MINUTES};
 use crate::{os, sys};
 use std::io::{Read, Seek, SeekFrom};
 use std::time::Instant;
 
 fn running() -> Vec<String> { plan::services().into_iter().filter(|(_, s)| s == "running").map(|(n, _)| n).collect() }
 
-/// Said when no service that keeps the phone cool is known to stay.
-fn heat(run: &[String]) {
-    if !run.iter().any(|r| plan::cools(r)) { say(&format!("[!] no running service has {} in its name: with Android stopped, nothing but the kernel's own limits is known to hold the phone's heat", HEAT.join(" or "))); }
-}
-
 /// What a stop would take and keep, run by anyone; nothing asked of init.
 pub fn guide() -> i32 {
-    let (run, written) = (running(), plan::written());
-    let p = plan::plan(&run, &written);
-    say(&format!("[*] init runs {} services; a stop asks init for {} of them, in this order:", run.len(), p.len()));
-    say(&format!("    setprop ctl.stop NAME, for each of: {}", p.join(" ")));
-    for r in &run { if let Some(w) = plan::why_kept(r, &written) { say(&format!("[*] kept: {r}, {w}")); } }
-    heat(&run);
+    let run = running();
+    let p = match plan::plan(&run) { Ok(p) => p, Err(e) => { say(&format!("[-] {}: {e}", name())); return 1; } };
+    say(&format!("[*] init runs {} services; a stop asks init for {} of them, in this order:", run.len(), p.takes.len()));
+    say(&format!("    setprop ctl.stop NAME, for each of: {}", p.takes.join(" ")));
+    say(&format!("[*] {} services stay, by {}: {}", p.kept.len(), os::etc(super::CONF), p.kept.join(" ")));
+    p.say_cant();
+    p.say_unknown();
     network::guide();
     solo::guide();
     if os::me() != Some(0) { say("[!] not run as root: init shows some of its services to root alone, so a stop takes more than these"); }
@@ -41,10 +37,11 @@ pub fn run(minutes: Option<u64>, force: bool) -> i32 {
         match minutes { Some(m) => say(&format!("[*] it comes back by itself in {m} minutes")), None => say("[*] no timer: it stays stopped until start") }
         return 0;
     }
-    let (run, written) = (running(), plan::written());
-    let p = plan::plan(&run, &written);
+    let run = running();
+    let planned = match plan::plan(&run) { Ok(p) => p, Err(e) => { say(&format!("[-] {}: {e}", name())); return 1; } };
+    let p = &planned.takes;
     // a watchdog only a stopped process feeds would restart the phone
-    let wd = watchdog::at_risk(&plan::kept_programs(&run, &written));
+    let wd = watchdog::at_risk(planned.programs());
     if !wd.is_empty() && !watchdog::applet() {
         say(&format!("[-] {}: {} is fed by a process the stop may take, and {} has no watchdog applet to feed it after: nothing stopped, since the kernel would restart the phone once its timeout passed", name(), wd.join(" "), os::bin("busybox")));
         return 1;
@@ -60,6 +57,7 @@ pub fn run(minutes: Option<u64>, force: bool) -> i32 {
     say(&format!("[*] Android's userspace stopped through init: {} of its {} running services, nothing written", p.len(), run.len()));
     say(&format!("    setprop ctl.stop NAME, for each of: {}", p.join(" ")));
     say("[!] Wi-Fi goes with it: an ssh session over it stands still until a network is up again, and ends once Android is back");
+    planned.say_cant();
     let mut refused = vec![];
     for (i, s) in p.iter().enumerate() {
         if os::set_prop("ctl.stop", s) { rec.stopped.push(s.clone()); } else { refused.push(s.clone()); }
@@ -80,7 +78,7 @@ pub fn run(minutes: Option<u64>, force: bool) -> i32 {
     if !refused.is_empty() { say(&format!("[!] init refused ctl.stop for {}, still running by its property; the reason is init's line in the kernel's log below", refused.join(" "))); }
     if !left.is_empty() { say(&format!("[-] not stopped after 20 s: {}", left.join(" "))); code = 1; }
     say(&format!("[+] stopped: {} services; kept: {}", rec.stopped.len() - left.len(), running().join(" ")));
-    heat(&run);
+    apps::end();
     network::as_linux();
     // -f may end a watchdog's holder too, so the feeders come after it
     outside(force);

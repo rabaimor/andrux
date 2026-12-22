@@ -2,6 +2,9 @@
 //! to it; it runs the one it was started as, by its name, followed through
 //! links to a name it knows, or by its first word: bionicbox enter ...
 //! bionicbox --list prints the names, one a line, as busybox --list does.
+//! A name of none, for which a package has put its setuid program into sud's
+//! folder, usr/lib/sud, is asked of sud as su and passwd are: the package
+//! brings the program and the link, and no list here knows of it.
 //! Each command is a module of cmd/, its contract and its rig in its doc;
 //! beside them the parts they share: conf, environ, os, say, standin, sys,
 //! table, users.
@@ -60,6 +63,9 @@ fn main() {
         if args.len() == 2 && args[1] == "--list" { println!("{}", names("\n")); std::process::exit(0) }
         let named = args[1].to_string_lossy().into_owned();
         if entry_of(&named).is_some() { args.remove(1); cmd = Some(named); }
+    }
+    if cmd.is_none() && base(&argv0) != "bionicbox" && std::path::Path::new(&os::lib(&format!("sud/{}", base(&argv0)))).is_file() {
+        std::process::exit(standin::run(base(&argv0), args.into_iter().skip(1).collect()))
     }
     let Some((cmd, entry)) = cmd.and_then(|c| entry_of(&c).map(|e| (c, e))) else {
         eprintln!("bionicbox: started as '{argv0}', a name it has no command for; its commands: {}", names(" "));

@@ -41,6 +41,7 @@ Built whole by root at each entry, by the door, `enter` (`bionicbox/src/environ.
 | `etc/enter.conf`, `android` | names of Android's own variables handed to every session beside AOSP's | AOSP's list alone |
 | `etc/enter.conf`, `pass` | names of variables handed on from the caller, beside the five above | those five alone |
 | `etc/enter.conf`, `memory` | the most memory the whole system may use together, as `1500M`, and a third of it more as swap; over it the kernel ends the system's largest process, never one of Android's apps | no limit |
+| `etc/solo.conf` | which of Android's services stay while it is stopped, a name a line; `af stop` takes every other. As shipped five, each with what breaks without it: `ueventd`, `watchdogd`, `vold`, `servicemanager`, `adbd` | `af stop` refuses, since it would take what Android can't come back without |
 
 - A command, `enter -c` or a service's, reads no profile, as on Linux: only what the door hands.
 - `memory` holds for a session from its next `enter`, and for every service once dinit has started under it; a new value is set for all of them by the next `enter`. Files in RAM, `run` and `/dev/shm`, count too.

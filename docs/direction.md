@@ -115,7 +115,7 @@ Every decision so far, and what is still open; started 2026-11-26, brought to 20
 
 - **The recommended preset's form under apk:** a meta package, a `world` file or the installer's list.
 - **The release itself:** where the packages and the releases are hosted, version numbers, and how the first download is trusted.
-- **The boot hook's file:** whether the installer writes it, an opt-in since it lies outside the root, or the owner places it by the documentation alone; and which early hook a phone with no root solution's boot folder uses.
+- **Which early hook a phone with no root solution's boot folder uses.** Where there is one, the documentation shows the way: `initrc` is the one entrance, and no root app's path stands in andrux (12-22).
 - Where Android's own variables are read on a phone: init's own environment holds few of them, and which process's holds them all is to be measured.
 - **The network with Android stopped:** it ran on one phone on 12-22, set up by hand: Wi-Fi by `wpa_supplicant`, an address by busybox's `udhcpc`, name lookups and IPv6, with nothing of Android's network running, and Android's own came back after it. Open: what starts it once Android has stopped and ends it before Android returns.
-- **Heat with Android stopped, on other phones:** `af stop` keeps every service named for heat, `thermal` or `horae` in its name. On the one phone measured, 12-22, all cores busy settled at 85 °C with its thermal service running; without it only 20 seconds were tried, reaching 82. A maker's daemon under a name `af` does not know would be stopped.
+- **Heat with Android stopped, on other phones:** `af stop` keeps no service for the heat unless `etc/solo.conf` names it. On the one phone measured, 12-22, the kernel held it alone: ten minutes with all cores busy and no such service, 85 to 86 °C, the big cores slowed from 1920 to 1728 MHz. Another maker's kernel may leave more to its own daemon.

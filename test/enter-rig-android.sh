@@ -9,7 +9,7 @@
 # program's waits run twenty times as fast in this build. The kernel's
 # routing rules are the files rules4 and rules6, a line each as ip rule
 # prints it, two of netd's among them; the real ones are kernel-rig-net.sh's.
-STOPPED='zygote zygote_secondary audioserver surfaceflinger netd logd vendor.wifi_hal '
+STOPPED='zygote zygote_secondary audioserver surfaceflinger netd horae lmkd logd sec-thermal-1-0 vendor.ThermalGuard vendor.wifi_hal hwservicemanager '
 afstand() {
 	local s
 	LISTS=$RIG/sys/fs/bpf/netd_shared/map_netd_configuration_map
@@ -36,7 +36,8 @@ afstand() {
 	/usr/bin/mkdir -p "$RIG/proc/sys/net/ipv6/conf/all" "$RIG/proc/sys/net/ipv6/conf/default" "$RIG/proc/sys/net/ipv6/conf/wlan0" "$RIG/proc/sys/net/ipv6/conf/lo" "${LISTS%/*}"
 	echo 0 > "$RIG/proc/sys/net/ipv6/conf/all/accept_ra_rt_table"
 	echo -1000 | /usr/bin/tee "$RIG/proc/sys/net/ipv6/conf/default/accept_ra_rt_table" > "$RIG/proc/sys/net/ipv6/conf/wlan0/accept_ra_rt_table"
-	for s in all default lo; do echo 0 > "$RIG/proc/sys/net/ipv6/conf/$s/disable_ipv6"; done
+	for s in default lo; do echo 0 > "$RIG/proc/sys/net/ipv6/conf/$s/disable_ipv6"; done
+	echo 1 > "$RIG/proc/sys/net/ipv6/conf/all/disable_ipv6"
 	/usr/bin/mkdir -p "$RIG/proc/sys/net/ipv6/conf/rmnet9"
 	echo -1000 | /usr/bin/tee "$RIG/proc/sys/net/ipv6/conf/rmnet9/accept_ra_rt_table" > "$RIG/proc/sys/net/ipv6/conf/lo/accept_ra_rt_table"
 	echo 1 > "$RIG/proc/sys/net/ipv6/conf/rmnet9/disable_ipv6"
@@ -86,14 +87,10 @@ if run_case 50; then
 	door init 2000 stop --guide
 	want "exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
 	want "Android's own stop's services first, then the rest: $(/usr/bin/grep NAME "$RIG/out")" has "$RIG/out" "for each of: ${STOPPED% }"
-	want "the count" has "$RIG/out" "init runs 18 services; a stop asks init for 7 of them"
-	want "the maker's thermal service kept" exact "$RIG/out" "[*] kept: sec-thermal-1-0, the phone's heat"
-	want "whatever its letters' case" exact "$RIG/out" "[*] kept: vendor.ThermalGuard, the phone's heat"
-	want "Oppo's, which has another name" exact "$RIG/out" "[*] kept: horae, the phone's heat"
-	want "storage by its role" exact "$RIG/out" "[*] kept: vold, its role"
-	want "a critical one" exact "$RIG/out" "[*] kept: lmkd, marked critical or reboot_on_failure"
-	want "an APEX's reboot_on_failure" exact "$RIG/out" "[*] kept: bpfd, marked critical or reboot_on_failure"
-	want "no line on heat where a service holds it" hasnt "$RIG/out" "horae in its name"
+	want "the count" has "$RIG/out" "init runs 18 services; a stop asks init for 12 of them"
+	want "the shipped file's five and one that can't go: $(/usr/bin/grep 'services stay' "$RIG/out")" exact "$RIG/out" "[*] 6 services stay, by $R/etc/solo.conf: adbd bpfd ueventd vold watchdogd servicemanager"
+	want "that one, an APEX's reboot_on_failure, said" exact "$RIG/out" "[!] stays though $R/etc/solo.conf does not name it, since init would restart the phone on its end: bpfd"
+	want "every name of the shipped file runs here" hasnt "$RIG/out" "not running here"
 	want "what init hides from others is said" has "$RIG/out" "[!] not run as root: init shows some of its services to root alone"
 	want "nothing asked of init" hasnt "$RIG/log" "setprop"
 	/usr/bin/cp "$RIG/out" "$RIG/guide"
@@ -112,21 +109,21 @@ if run_case 51; then
 	door init 0 stop --stay
 	want "exit 0, got $rc: $(/usr/bin/tail -3 "$RIG/out")" [ "$rc" = 0 ]
 	want "asked in the plan's order, then the boot animation: $(asked stop)" [ "$(asked stop)" = "${STOPPED}bootanim " ]
-	want "the thermal service runs on" exact "$RIG/props" "init.svc.sec-thermal-1-0=running"
+	want "storage runs on" exact "$RIG/props" "init.svc.vold=running"
 	want "system_server's watchdog fed" exact "$RIG/log" "watchdog -F /dev/watchdog1"
 	want "init's own left with watchdogd" [ "$(feeders)" = 1 ]
 	want "said" has "$RIG/out" "[+] /dev/watchdog1: its holder gone, fed by busybox's watchdog, process "
-	want "the record: the seven, in order" [ "$(/usr/bin/sed -n '/^feed /,$p' "$R/run/android/stopped" | /usr/bin/tail -n +2 | /usr/bin/tr '\n' ' ')" = "$STOPPED" ]
+	want "the record: the twelve, in order" [ "$(/usr/bin/sed -n '/^feed /,$p' "$R/run/android/stopped" | /usr/bin/tail -n +2 | /usr/bin/tr '\n' ' ')" = "$STOPPED" ]
 	want "with its feeder" [ "$(/usr/bin/grep -c '^feed [0-9]' "$R/run/android/stopped")" = 1 ]
 	want "nobody in the shared storage: nothing said of it" hasnt "$RIG/out" "/sdcard"
 	fed=$(/usr/bin/sed -n 's/^feed //p' "$R/run/android/stopped")
 	want "the feeder lives" [ -e "$RIG/proc/$fed/ours" ]
 	want "the kernel's rules as Linux has them, the VPN's own left: $(prefs 4) | $(prefs 6)" [ "$(prefs 4)|$(prefs 6)" = "0 5210 32766 32767 |0 5210 32766 " ]
 	want "a router's IPv6 routes to main, everywhere: $(/usr/bin/cat "$RIG"/proc/sys/net/ipv6/conf/*/accept_ra_rt_table | /usr/bin/tr '\n' ' ')" [ "$(/usr/bin/cat "$RIG"/proc/sys/net/ipv6/conf/*/accept_ra_rt_table | /usr/bin/tr -d '\n')" = 00000 ]
-	want "IPv6 started afresh where Android had set it apart, never for all, default or lo, nor where it is off: $(/usr/bin/grep disable_ipv6 "$RIG/log" | /usr/bin/tr '\n' ';')" [ "$(/usr/bin/grep 'disable_ipv6' "$RIG/log" | /usr/bin/tr '\n' ';')" = "echo 1 > wlan0/disable_ipv6;echo 0 > wlan0/disable_ipv6;" ]
+	want "IPv6 started afresh where Android had set it apart, never for all, default or lo, and on where it was off: $(/usr/bin/grep disable_ipv6 "$RIG/log" | /usr/bin/tr '\n' ';')" [ "$(/usr/bin/grep 'disable_ipv6' "$RIG/log" | /usr/bin/tr '\n' ';')" = "echo 0 > rmnet9/disable_ipv6;echo 1 > wlan0/disable_ipv6;echo 0 > wlan0/disable_ipv6;" ]
 	want "after its table was set" [ "$(/usr/bin/grep '> wlan0/' "$RIG/log" | /usr/bin/head -n 1)" = "echo 0 > wlan0/accept_ra_rt_table" ]
 	want "no firewall list on: $(/usr/bin/cat "$LISTS")" [ "$(/usr/bin/cat "$LISTS")" = "0 0" ]
-	want "all of it said in one line" exact "$RIG/out" "[+] the kernel's network as Linux has it: 2 of Android's routing rules out for IPv4, 2 of Android's routing rules out for IPv6, a router's IPv6 routes into the main table, Android's firewall lists off"
+	want "all of it said in one line" exact "$RIG/out" "[+] the kernel's network as Linux has it: 2 of Android's routing rules out for IPv4, 2 of Android's routing rules out for IPv6, a router's IPv6 routes into the main table, IPv6 on for rmnet9, Android's firewall lists off"
 	want "after netd's stop" [ "$(/usr/bin/grep '^setprop ctl.stop netd\|^ip rule' "$RIG/log" | /usr/bin/head -n 1)" = "setprop ctl.stop netd" ]
 	want "kept from the OOM killer" [ "$(/usr/bin/cat "$RIG/proc/self/oom_score_adj")" = -1000 ]
 	PROG=enter door init 0 root -c 'echo "$ANDROID_ROOT $BOOTCLASSPATH"'
@@ -138,7 +135,7 @@ if run_case 51; then
 	door init 0 start
 	want "start: exit 0, got $rc: $(/usr/bin/tail -3 "$RIG/out")" [ "$rc" = 0 ]
 	want "the feeder ended by SIGTERM first" [ "$(/usr/bin/grep '^setprop \|^kill ' "$RIG/log" | /usr/bin/head -n 1)" = "kill -15 $fed" ]
-	want "every service back, in reverse: $(asked start)" [ "$(asked start)" = "vendor.wifi_hal logd netd surfaceflinger audioserver zygote_secondary zygote " ]
+	want "every service back, in reverse: $(asked start)" [ "$(asked start)" = "hwservicemanager vendor.wifi_hal vendor.ThermalGuard sec-thermal-1-0 logd lmkd horae netd surfaceflinger audioserver zygote_secondary zygote " ]
 	want "the record gone: $(/usr/bin/ls "$R/run/android")" [ "$(/usr/bin/ls "$R/run/android" | /usr/bin/tr '\n' ' ')" = "last lock " ]
 	door init 0
 	want "the state names the last start, by hand" has "$RIG/out" "[*] last: Android started again by hand, at "
@@ -179,18 +176,6 @@ if run_case 54; then
 	want "after the kill" [ "$(/usr/bin/grep '^kill -9 555$\|^watchdog ' "$RIG/log" | /usr/bin/head -n 1)" = "kill -9 555" ]
 	want "init's watchdogd not touched" [ -e "$RIG/proc/300/cmdline" ]
 	want "nor a kept service's process on Android 16" [ -e "$RIG/proc/310/cmdline" ]
-	afend
-fi
-
-# 55. A phone with no thermal service: said, by the guide and by the stop.
-if run_case 55; then
-	afstand
-	/usr/bin/sed -i '/hermal/d; /horae/d' "$RIG/props"
-	door init 2000 stop --guide
-	want "the guide says it" has "$RIG/out" "[!] no running service has thermal or horae in its name"
-	door init 0 stop --stay
-	want "the stop too" has "$RIG/out" "[!] no running service has thermal or horae in its name"
-	want "and still stops, got $rc" [ "$rc" = 0 ]
 	afend
 fi
 
@@ -250,7 +235,7 @@ if run_case 59; then
 	want "the rules of IPv4" has "$RIG/out" "[!] the kernel's network, not as Linux has it: IPv4's routing rules: Operation not permitted"
 	want "of IPv6" has "$RIG/out" "[!] the kernel's network, not as Linux has it: IPv6's routing rules: Operation not permitted"
 	want "the lists, once" [ "$(lines "$RIG/out" "[!] the kernel's network, not as Linux has it: Android's firewall lists: Operation not permitted")" = 1 ]
-	want "what went right is said alone" exact "$RIG/out" "[+] the kernel's network as Linux has it: a router's IPv6 routes into the main table"
+	want "what went right is said alone" exact "$RIG/out" "[+] the kernel's network as Linux has it: a router's IPv6 routes into the main table, IPv6 on for rmnet9"
 	want "the watchdog fed after it" exact "$RIG/log" "watchdog -F /dev/watchdog1"
 	afend
 fi
@@ -268,7 +253,7 @@ if run_case 60; then
 	want "exit 0, got $rc" [ "$rc" = 0 ]
 	want "entry 1 of its map: $(/usr/bin/cat "$RIG/sys/fs/bpf/map_netd_configuration_map")" [ "$(/usr/bin/cat "$RIG/sys/fs/bpf/map_netd_configuration_map")" = "1 0" ]
 	want "no rule touched" hasnt "$RIG/log" "ip "
-	want "only that said" exact "$RIG/out" "[+] the kernel's network as Linux has it: Android's firewall lists off"
+	want "only that said" exact "$RIG/out" "[+] the kernel's network as Linux has it: IPv6 on for rmnet9, Android's firewall lists off"
 	afend
 fi
 
