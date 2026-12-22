@@ -41,8 +41,9 @@ mkdir -p "$S/w/in"; chmod 711 "$S/w/in"
 (cd "$S/w/in" && as2000 "$R/usr/bin/su") > "$S/o" 2>&1; rc=$?
 check "6  a folder the caller may enter but not list: started there" has "cwd $S/w/in"
 
-# 7. a signal from the caller's terminal goes on: SIGINT, the program's default
-( setpriv --reuid 2000 --regid 2000 --groups 3003,1015 "$R/usr/bin/su" wait > "$S/o7" 2>&1; echo "rc=$?" >> "$S/o7" ) &
+# 7. a signal from the caller's terminal goes on: SIGINT, the program's default.
+# (bash starts a job behind its & with SIGINT ignored, and su keeps it so)
+( env --default-signal=INT setpriv --reuid 2000 --regid 2000 --groups 3003,1015 "$R/usr/bin/su" wait > "$S/o7" 2>&1; echo "rc=$?" >> "$S/o7" ) &
 for _ in $(seq 50); do grep -q waiting "$S/o7" 2>/dev/null && break; sleep 0.1; done
 sp=$(pgrep -f -x "$R/usr/bin/su wait" | head -1)
 [ -n "$sp" ] && kill -INT "$sp"
@@ -84,6 +85,9 @@ check "10 the connector's pid reused by a process of the same uid with groups 30
 	eval 'has "now a process of uid 2000" && has "ids 2000 0 0 / 2000 2000 2000 / 3003" && hasnt "/ 1015 3003"'
 python3 "$S/out/sud-client.py" "$R/run/sud/socket" gone > "$S/o" 2>&1; rc=$?
 check "10 the connector ended, another process sends its request: refused" eval 'has "the process that connected" && hasnt "ids "'
+
+python3 "$S/out/sud-client.py" "$R/run/sud/socket" parts > "$S/o" 2>&1; rc=$?
+check "10 the request's second part from another process: refused" eval 'has "the request came from pid" && hasnt "ids "'
 
 # 11. names sud never starts
 for n in ../test/ids .hidden "a b"; do

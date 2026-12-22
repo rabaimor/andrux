@@ -3,22 +3,22 @@
 # taken out fails it. Each row takes one guard out of a copy, names the case
 # that must then fail and its rig.
 #
-#   rs ROW CASE FILE OLD NEW [kernel-rig]: bionicbox's guards. OLD, exact
+#   rs ROW CASE FILE OLD NEW [kernel-rig CASES]: bionicbox's guards. OLD, exact
 #     text found once in bionicbox/src/FILE, becomes NEW in a copy of
 #     bionicbox/; the copy is built, x86_64, the rig's build (feature rig) for
 #     enter-rig.sh, the kernel rig's (kfault, test/kernel-rig.layout) for
 #     kernel-rig.sh, by a quick profile, no LTO and no optimizing, which
 #     changes no behaviour. A mutant that does not build is a fault of the row.
-#     enter-rig runs its CASE alone; kernel-rig runs whole, and its CASE must
-#     show a FAIL line.
+#     enter-rig runs its CASE alone; kernel-rig its files of CASES, and its
+#     CASE must show a FAIL line. sud's rows are in mutants-sud.sh beside this.
 #   row ROW CASE SED FILE layout-rig: the base's shell tool, base-layout,
 #     edited by sed in a copy of tree/; layout-rig runs whole, CASE 0.
 #
 # Run inside the same capped scope as the rigs, the kernel rig's busybox named:
 #   RIG_BUSYBOX=/tmp/kernel-rig-bb/busybox systemd-run --user --scope -q -p TasksMax=300 -p MemoryMax=1G timeout 3600 bash test/enter-mutants.sh
-# about half an hour: each kernel-rig row runs that rig whole.
+# about an hour: a kernel-rig row runs that rig's files it names.
 # Without RIG_BUSYBOX the kernel rig's rows fail as not run. MUTANTS=<text>
-# runs only the rows whose name holds it.
+# runs only the rows whose name holds it, RIGS=kernel-rig those of that rig.
 #
 # Retired with the shell door on 2026-12-16, a guard of its three starts and
 # no longer anything's: the caller's environment left by env -i before any
@@ -44,11 +44,14 @@ if c != 1:
     sys.exit(1)
 open(p, "w").write(s.replace(o, n))' "$@"
 }
-# MUTANTS=<text>: only the rows whose name holds it
-only() { [ -z "${MUTANTS:-}" ] || case $1 in *"$MUTANTS"*) return 0 ;; *) return 1 ;; esac; }
+# only ROW RIG: whether MUTANTS and RIGS, when set, let the row run
+only() {
+	[ -z "${RIGS:-}" ] || [ "$RIGS" = "$2" ] || return 1
+	[ -z "${MUTANTS:-}" ] || case $1 in *"$MUTANTS"*) return 0 ;; *) return 1 ;; esac
+}
 rs() {
-	local name=$1 case_n=$2 f=$3 old=$4 new=$5 rig=${6:-enter-rig} why
-	only "$name" || return 0
+	local name=$1 case_n=$2 f=$3 old=$4 new=$5 rig=${6:-enter-rig} cases=${7:-sud} why
+	only "$name" "$rig" || return 0
 	/usr/bin/rm -rf "$M"
 	/usr/bin/mkdir -p "$M"
 	/usr/bin/cp -R "$HERE/bionicbox" "$HERE/default.layout" "$M/"
@@ -61,7 +64,7 @@ rs() {
 	local b=$M/out/x86_64-linux-android/bionicbox
 	if [ "$rig" = kernel-rig ]; then
 		if [ -z "${RIG_BUSYBOX:-}" ]; then echo "NOT RUN: $name, kernel-rig needs RIG_BUSYBOX"; bad=1; return; fi
-		RIG_BIONICBOX=$b /bin/bash "$HERE/test/kernel-rig.sh" > "$M.out" 2>&1
+		RIG_CASES=$cases RIG_BIONICBOX=$b /bin/bash "$HERE/test/kernel-rig.sh" > "$M.out" 2>&1
 		if /usr/bin/grep -q "^FAIL $case_n " "$M.out"; then
 			echo "caught: $name, by kernel-rig's case $case_n: $(/usr/bin/grep -c "^FAIL $case_n " "$M.out") checks failed"
 		else
@@ -74,7 +77,7 @@ rs() {
 	fi
 }
 row() { # row <name> <case> <sed program> <the file under tree/> layout-rig
-	only "$1" || return 0
+	only "$1" "$5" || return 0
 	f=$4
 	rig=$5
 	/usr/bin/rm -rf "$M"
@@ -165,26 +168,8 @@ rs "fstab's options checked" 44 cmd/initrc/ram.rs 'if !ft.chars().all(|c| c.is_a
 rs "run/user at a new boot" 18 cmd/initrc/ram.rs 'if newboot || !std::path::Path::new(&ru).is_dir() {' 'if false {'
 rs "sshd's environment written" 18 cmd/initrc/sshenv.rs 'let ok = os::mkdir_all(&s).is_ok()' 'let ok = false && os::mkdir_all(&s).is_ok()'
 
-# ---------------------------------------------------------------- sud, sud.rs, ptrace.rs, standin.rs: the kernel rig
-rs "sud starts only a program with the setuid or setgid bit" 3 cmd/sud/mod.rs 'm.uid() != 0 || mode & 0o6000 == 0 ||' 'm.uid() != 0 ||' kernel-rig
-rs "sud starts only a root-owned program" 4 cmd/sud/mod.rs 'm.uid() != 0 || mode & 0o6000 == 0 ||' 'mode & 0o6000 == 0 ||' kernel-rig
-rs "the setgid bit gives the file's group" 2 cmd/sud/mod.rs 'egid: if mode & 0o2000 != 0 { m.gid() } else { rgid },' 'egid: rgid,' kernel-rig
-rs "effective uid 0 only by the setuid bit" 2 cmd/sud/mod.rs 'euid: if mode & 0o4000 != 0 { 0 } else { ruid },' 'euid: 0,' kernel-rig
-rs "the caller's groups as the kernel took them at its connect" 10 cmd/sud/mod.rs 'let groups = match sys::peer_groups(c.as_raw_fd()) {' 'let groups = match Ok::<Vec<u32>, std::io::Error>(os::ids_of(&os::sysp(&format!("/proc/{pid}/status"))).map(|i| i.groups.iter().filter_map(|g| g.parse().ok()).collect()).unwrap_or_default()) {' kernel-rig
-rs "a caller whose real and effective numbers differ refused" 9 cmd/sud/mod.rs 'if num(&ids.uid, 0) != Some(puid) ||' 'if false && num(&ids.uid, 0) != Some(puid) ||' kernel-rig
-rs "a name sud starts is a plain one" 11 cmd/sud/mod.rs 'if !crate::users::plain_name(&name) {' 'if false {' kernel-rig
-rs "the program's environment sud's alone" 5 cmd/sud/mod.rs '.args(&args).env_clear().envs(env)' '.args(&args).envs(env)' kernel-rig
-rs "TERM only as a terminal's name" 5 cmd/sud/mod.rs $'if !term.is_empty() && term.chars().all(|c| c.is_ascii_alphanumeric() || "-_.+".contains(c)) {' 'if !term.is_empty() {' kernel-rig
-rs "every signal's handling the default in the program" 7 cmd/sud/mod.rs 'for sg in 1..32 {' 'for sg in 1..1 {' kernel-rig
-rs "the program hung up when its stand-in is gone" 8 cmd/sud/mod.rs 'let _ = sys::send_signal(p, 1);' '' kernel-rig
-rs "the program's exit code handed back" 1 cmd/sud/mod.rs 'let code = if st & 0x7f == 0 { (st >> 8) & 0xff }' 'let code = if st & 0x7f == 0 { 0 }' kernel-rig
-rs "the program started in the caller's folder" 1 cmd/sud/mod.rs 'sys::change_dir_fd(cwdfd)?;' '' kernel-rig
-rs "a start whose call failed ends it" 12 cmd/sud/ptrace.rs 'if r1 != 0 || r2 != 0 || r3 != 0 { return Err(err(&line)); }' '' kernel-rig
-rs "a failed start kills the program" 12 cmd/sud/ptrace.rs $'        let _ = sys::pt(PTRACE_KILL, p, 0, 0);\n        let _ = sys::send_signal(p, sys::SIGKILL);' '' kernel-rig
-rs "the program's own instruction put back" 1 cmd/sud/ptrace.rs 'poke(p, PTRACE_POKETEXT, at, word)?;' '' kernel-rig
-rs "nothing sent to a socket whose holder is not root" 14 standin.rs 'Ok((_, 0, _)) => {}' 'Ok(_) => {}' kernel-rig
-rs "the caller's folder by O_PATH, one it may enter but not list" 6 standin.rs '.custom_flags(sys::O_PATH)' '.custom_flags(0)' kernel-rig
-rs "root's stand-in starts the program itself" 13 standin.rs 'if sys::uid() == 0 {' 'if false {' kernel-rig
+# sud and its stand-ins: the kernel rig's rows
+. "$HERE/test/mutants-sud.sh"
 
 # ---------------------------------------------------------------- base-layout, the installer's shell tool
 # layout-rig takes no case: the whole rig runs, 0 standing for it

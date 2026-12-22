@@ -23,9 +23,12 @@
 # From the environment, with no default: NDK and RUST_TOOLS, as
 # bionicbox/build.sh reads them.
 #
-# Its cases are two files beside it, sourced inside the sandbox:
+# Its cases are four files beside it, sourced inside the sandbox:
 # kernel-rig-sud.sh, sud and its stand-ins, 1 to 19; kernel-rig-door.sh, the
-# door, 20 to 27, and the commands' names, 28.
+# door, 20 to 27, and the commands' names, 28; kernel-rig-tty.sh, the caller's
+# terminal under sud, 29 to 50; kernel-rig-hold.sh, a start held at each step,
+# sud's restart, stock su and login on a terminal, from 51 on. RIG_CASES="tty"
+# runs those of one alone, hold only after tty.
 #
 # Start it inside a scope that caps its tasks and memory:
 #   RIG_BUSYBOX=/tmp/kernel-rig-bb/busybox systemd-run --user --scope -q -p TasksMax=300 -p MemoryMax=1G timeout 600 bash test/kernel-rig.sh
@@ -58,9 +61,11 @@ if [ "${1-}" != --inside ]; then
 		|| { echo "sud-ids.c did not build: nothing ran"; exit 2; }
 	bb=${RIG_BUSYBOX:-}
 	if [ -n "$bb" ] && ! grep -aq "$R/etc/shadow" "$bb"; then echo "RIG_BUSYBOX, $bb, names no $R/etc/shadow: built for another root; nothing ran"; exit 2; fi
-	cp "$HERE/test/sud-client.py" "$S/out/"
+	"$CLANG" --target=x86_64-linux-android24 -static -O2 -o "$S/out/sud-tty" "$HERE/test/sud-tty.c" \
+		|| { echo "sud-tty.c did not build: nothing ran"; exit 2; }
+	cp "$HERE/test/sud-client.py" "$HERE"/test/tty*.py "$S/out/"
 	unshare --user --map-root-user --map-auto --setgroups allow --pid --fork --mount-proc --mount --net \
-		env -i PATH=/usr/bin RIG_BUSYBOX="$bb" bash "$0" --inside
+		env -i PATH=/usr/bin RIG_BUSYBOX="$bb" RIG_CASES="${RIG_CASES:-sud door tty hold}" bash "$0" --inside
 	rc=$?
 	rm -f "$S/lock"
 	exit $rc
@@ -131,8 +136,7 @@ ok "sud listens on @$R/run/sud/socket"
 cd "$S/w" || exit 2
 
 # the cases, by topic
-. "$HERE/test/kernel-rig-sud.sh"
-. "$HERE/test/kernel-rig-door.sh"
+for f in $RIG_CASES; do . "$HERE/test/kernel-rig-$f.sh"; done
 
 kill "$sudpid" 2>/dev/null
 echo "sud's own lines:"; sed 's/^/  /' "$S/sud.err"

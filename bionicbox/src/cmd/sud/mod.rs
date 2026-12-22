@@ -4,8 +4,9 @@
 //! it (measured on the a53 on 12-16: adb's shell may write no socket file
 //! under /data, and reaches an abstract one held by root), and a name of the
 //! tree's own, so two trees never meet. A stand-in, su, passwd, doas or
-//! login, sends its words, its terminal's kind, its standard input, output
-//! and error and its folder, and states its real uid and gid beside them as
+//! login, sends its words, its terminal's kind and its umask, its standard
+//! input, output and error, its folder and, when it has a terminal, a new one
+//! for the program, and states its real uid and gid beside them as
 //! SCM_CREDENTIALS, which the kernel lets through only from a process that
 //! holds them (unix(7)). sud takes the caller's effective numbers and its
 //! groups as the kernel took them at its connect, by SO_PEERCRED and
@@ -15,36 +16,48 @@
 //! on a mount without nosuid: root's with the setuid bit, effective and
 //! saved uid 0, the real uid the caller's; the setgid bit, the file's group
 //! as effective and saved gid; neither, refused. A bit not set leaves that
-//! side's effective number the caller's, as the kernel's exec does. The start is ptrace's, before the program's first
-//! instruction (ptrace.rs); its environment clean, PATH, TERM and LANG,
-//! since the kernel sets no AT_SECURE for it; every signal's handling the
-//! default.
+//! side's effective number the caller's, as the kernel's exec does.
 //!
-//! Contract: sud takes no word; as root only; 1 when it can't listen. Each
-//! start answers its stand-in "E <code>", the program's exit code, 128 and
-//! the signal when a signal ended it, or "R <why>" when nothing of it ran.
+//! A start is a process of its own, its parts beside this file: request.rs
+//! reads and checks what is asked; start.rs forks and execs the program, held
+//! by ptrace until ptrace.rs has made its ids the caller's, before its first
+//! instruction; watch.rs stays with it to its end. The program's environment
+//! is clean, PATH, TERM and LANG, since the kernel sets no AT_SECURE for it;
+//! every signal's handling is the default. The process leads a session of its
+//! own, so an end of sud, for an upgrade, ends no start; the program's
+//! terminal, when it has one, is that session's.
+//!
+//! Contract: sud takes no word; as root only; 1 when it can't listen.
+//!
+//! The words of a connection, one start each. The stand-in's: its request
+//! (request.rs), then a line for each event: "K <signal>", a signal its own
+//! process got; "F" and "B", its terminal is in front or behind by now, let
+//! the program go on there. sud's: "R <why>" when nothing of it ran; "S
+//! <signal>", the program was stopped; "T <signal>", then "E <code>", when a
+//! signal ended it, the code 128 and the signal; "E <code>" when it ended.
 //!
 //! What its rig proves, test/kernel-rig.sh, by the kernel itself in a user
-//! namespace, cases 1 to 19: each of the stand-ins' cases (cmd/su.rs), the
+//! namespace: cases 1 to 19, each of the stand-ins' cases (cmd/su.rs), the
 //! refusals of names with a slash, a dot first or a space, or no link (11),
 //! a real uid kept apart from the effective one and a false one refused by
 //! the kernel (9), a request sent by another process than the connector
-//! refused (10), and each of the three injected calls failed by the kernel ending the
-//! start with nothing run and nothing left (12).
-//!
-//! The protocol, one connection a start: the stand-in's one message,
-//! "sud 1", NAME, TERM, then each word, each ended by a zero byte, with four
-//! open files beside it, 0, 1, 2 and its folder, and its pid, real uid and
-//! real gid as SCM_CREDENTIALS; then lines "K <signal>"
-//! from the stand-in, and from sud "R <why>" for a refusal or "E <code>".
+//! refused (10), and each of the three injected calls failed by the kernel
+//! ending the start with nothing run and nothing left (12); from 29 on, the
+//! terminal, each case held to the kernel's own setuid start of the same
+//! program.
 mod ptrace;
-use crate::environ;
+mod request;
+mod start;
+mod watch;
 use crate::os;
 use crate::sys;
-use std::io::{BufRead, BufReader, Write};
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use crate::sys::event;
+use std::io::Write;
+use std::os::fd::AsRawFd;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::os::unix::process::CommandExt;
+
+/// What a request opens with: its form's name and number.
+pub const KIND: &str = "sud 2";
 
 pub fn socket_path() -> String { os::run("sud/socket") }
 /// The abstract socket of that name.
@@ -53,8 +66,10 @@ pub fn abstract_addr(name: &str) -> std::io::Result<std::os::unix::net::SocketAd
     std::os::unix::net::SocketAddr::from_abstract_name(name.as_bytes())
 }
 
+/// A line to sud's log. A start outlives sud, and so its log: a line that
+/// finds none is dropped.
 fn log(s: &str) {
-    eprintln!("sud: {s}");
+    let _ = writeln!(std::io::stderr(), "sud: {s}");
     #[cfg(feature = "rig")]
     os::log(&format!("sud: {s}"));
 }
@@ -107,119 +122,31 @@ fn refuse(c: &mut UnixStream, why: &str) -> i32 {
     1
 }
 
+/// One start, in a process of its own.
 fn handle(mut c: UnixStream) -> i32 {
-    let mut buf = vec![0u8; 65536];
-    if let Err(e) = sys::pass_creds(c.as_raw_fd()) { return refuse(&mut c, &format!("the caller's numbers can't be taken: {e}")); }
-    let (n, fds, cred) = match sys::recv_with_fds(c.as_raw_fd(), &mut buf, 4) {
-        Ok(x) => x,
-        Err(e) => return refuse(&mut c, &format!("no request: {e}")),
+    // dinit ends sud by a signal to its whole group: this start is not in it
+    if let Err(e) = sys::new_session() { return refuse(&mut c, &format!("no session of its own: {e}")); }
+    let r = match request::read(&c) {
+        Ok(r) => r,
+        Err(why) => return refuse(&mut c, &why),
     };
-    let fds: Vec<OwnedFd> = fds.into_iter().map(|f| unsafe { OwnedFd::from_raw_fd(f) }).collect();
-    if fds.len() != 4 { return refuse(&mut c, "a request comes with four open files: 0, 1, 2 and its folder"); }
-    let words: Vec<String> = buf[..n].split(|b| *b == 0).map(|w| String::from_utf8_lossy(w).into_owned()).collect();
-    if words.len() < 3 || words[0] != "sud 1" { return refuse(&mut c, "no request of this sud's kind"); }
-    let name = words[1].clone();
-    let term = words[2].clone();
-    // the trailing zero leaves one empty word at the end
-    let args: Vec<String> = words[3..words.len().saturating_sub(1)].to_vec();
-
-    // the caller, as the kernel took it at its connect: its effective
-    // numbers by SO_PEERCRED, its groups by SO_PEERGROUPS; its real ones as
-    // it stated them in its request, the kernel's check on them. The two
-    // come from one process: the request's sender is the connector, so a
-    // socket handed to another process brings a refusal, and a pid seen in
-    // no namespace of sud's, 0 to both, never counts as the same one.
-    let (pid, puid, pgid) = match sys::peer(c.as_raw_fd()) {
-        Ok(x) => x,
-        Err(e) => return refuse(&mut c, &format!("the caller can't be read: {e}")),
-    };
-    let groups = match sys::peer_groups(c.as_raw_fd()) {
-        Ok(g) => g,
-        Err(e) => return refuse(&mut c, &format!("the caller's groups can't be read: {e}")),
-    };
-    let Some((spid, ruid, rgid)) = cred else { return refuse(&mut c, "no numbers came with the request") };
-    if pid == 0 { return refuse(&mut c, "the caller is in a pid namespace sud can't see"); }
-    if spid != pid { return refuse(&mut c, &format!("the request came from pid {spid}, not from {pid}, the process that connected")); }
-
-    // the program: usr/lib/sud/<name>, by the kernel's own rule
-    if !crate::users::plain_name(&name) { return refuse(&mut c, &format!("'{name}' is no plain name")); }
-    let path = os::lib(&format!("sud/{name}"));
-    let m = match std::fs::metadata(&path) {
-        Ok(m) => m,
-        Err(_) => return refuse(&mut c, &format!("{name} is no program sud starts: {path} is not there")),
-    };
-    use std::os::unix::fs::{MetadataExt, PermissionsExt};
-    let mode = m.permissions().mode();
-    if !m.is_file() || m.uid() != 0 || mode & 0o6000 == 0 || mode & 0o111 == 0 {
-        return refuse(&mut c, &format!("{name} is no program sud starts: {path} is not root's with the setuid or setgid bit"));
+    if let Some((t, _)) = &r.tty {
+        // the caller holds the terminal's other side, and with it its keys
+        // and its hangup: none of them may end or stop this process
+        for s in [event::SIGHUP, event::SIGINT, event::SIGQUIT, event::SIGTSTP, event::SIGTTIN, event::SIGTTOU] { sys::set_signal(s, sys::SIG_IGN); }
+        if let Err(e) = sys::tty::take(t.as_raw_fd()) { return refuse(&mut c, &format!("the terminal handed over can't be the program's: {e}")); }
     }
-    let id = ptrace::Ids {
-        ruid,
-        euid: if mode & 0o4000 != 0 { 0 } else { puid },
-        rgid,
-        egid: if mode & 0o2000 != 0 { m.gid() } else { pgid },
-        groups,
+    let ends = match event::Signals::hold(&[event::SIGCHLD]) {
+        Ok(s) => s,
+        Err(e) => return refuse(&mut c, &format!("its program's end can't be waited for: {e}")),
     };
-
-    // a clean environment, built here
-    let mut env: Vec<(String, String)> = vec![("PATH".into(), environ::build(None).path), ("LANG".into(), "C.UTF-8".into())];
-    if !term.is_empty() && term.chars().all(|c| c.is_ascii_alphanumeric() || "-_.+".contains(c)) { env.push(("TERM".into(), term)); }
-
-    let mut it = fds.into_iter();
-    let (f0, f1, f2, cwd) = (it.next().unwrap(), it.next().unwrap(), it.next().unwrap(), it.next().unwrap());
-    let cwdfd = cwd.as_raw_fd();
-    let mut cmd = std::process::Command::new(&path);
-    cmd.arg0(&name).args(&args).env_clear().envs(env).stdin(f0).stdout(f1).stderr(f2);
-    unsafe {
-        cmd.pre_exec(move || {
-            // every signal's handling back to the default: a program starts
-            // as a fresh login's would, never with sud's own
-            for sg in 1..32 { if sg != sys::SIGKILL && sg != 19 { sys::set_signal(sg, sys::SIG_DFL); } }
-            sys::change_dir_fd(cwdfd)?;
-            ptrace::traceme()
-        });
-    }
-    let child = match cmd.spawn() {
-        Ok(ch) => ch,
-        Err(e) => return refuse(&mut c, &format!("{name} could not be started: {e}")),
+    let p = match start::start(&r) {
+        Ok((p, line)) => { log(&format!("{} for uid {}, pid {p}: {line}", r.name, r.ids.ruid)); p }
+        Err(e) => return refuse(&mut c, &format!("the start of {} failed, nothing of it ran: {e}", r.name)),
     };
-    drop(cwd);
-    let p = child.id() as sys::pid_t;
-    match ptrace::set_ids(p, &id) {
-        Ok(line) => log(&format!("{name} for uid {ruid}, pid {p}: {line}")),
-        Err(e) => {
-            let _ = sys::wait(p, 0);
-            return refuse(&mut c, &format!("the start of {name} failed, nothing of it ran: {e}"));
-        }
-    }
-
-    // the signals the stand-in hands on, until the program ends
-    let _ = c.set_read_timeout(Some(std::time::Duration::from_millis(100)));
-    let mut rd = BufReader::new(c.try_clone().expect("a socket's copy"));
-    let mut open = true;
-    loop {
-        if let Ok((q, st)) = sys::wait(p, 1 /* WNOHANG */) {
-            if q == p {
-                let code = if st & 0x7f == 0 { (st >> 8) & 0xff } else { 128 + (st & 0x7f) };
-                let _ = writeln!(c, "E {code}");
-                return 0;
-            }
-        }
-        if !open { std::thread::sleep(std::time::Duration::from_millis(100)); continue; }
-        let mut l = String::new();
-        match rd.read_line(&mut l) {
-            Ok(0) => {
-                // the stand-in is gone: its program gets the hangup a closed
-                // terminal would give it
-                let _ = sys::send_signal(p, 1);
-                open = false;
-            }
-            Ok(_) => {
-                if let Some(s) = l.trim().strip_prefix("K ").and_then(|s| s.parse::<i32>().ok()) {
-                    if [1, 2, 3, 15].contains(&s) { let _ = sys::send_signal(p, s); }
-                }
-            }
-            Err(_) => {}
-        }
-    }
+    // of the open files only the terminal is this process's business now
+    let request::Request { tty, files, .. } = r;
+    drop(files);
+    watch::Watch { c, ends, p, tty: tty.map(|(t, _)| t) }.run();
+    0
 }

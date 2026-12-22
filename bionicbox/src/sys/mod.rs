@@ -1,10 +1,13 @@
 //! bionic's functions and the kernel's calls, declared by hand from the NDK's
 //! headers: no crate. Each wrapper gives an io::Error with errno. sock.rs
 //! holds the unix socket's: its peer, its groups, open files and the
-//! sender's numbers sent beside a message; props.rs Android's properties.
+//! sender's numbers sent beside a message; tty.rs the terminal's; event.rs
+//! the waiting, poll and held signals; props.rs Android's properties.
 #![allow(non_camel_case_types)]
+pub mod event;
 mod props;
 mod sock;
+pub mod tty;
 #[cfg_attr(feature = "rig", allow(unused_imports))]
 pub use props::*;
 pub use sock::*;
@@ -24,6 +27,10 @@ extern "C" {
     fn getuid() -> uid_t;
     fn getgid() -> gid_t;
     fn getpid() -> pid_t;
+    fn getppid() -> pid_t;
+    fn getpgrp() -> pid_t;
+    fn setpgid(pid: pid_t, group: pid_t) -> c_int;
+    fn prctl(option: c_int, ...) -> c_int;
     fn umask(mask: c_uint) -> c_uint;
     fn mount(src: *const c_char, tgt: *const c_char, fs: *const c_char, flags: c_ulong, data: *const c_void) -> c_int;
     fn umount2(tgt: *const c_char, flags: c_int) -> c_int;
@@ -128,6 +135,14 @@ pub fn set_label(path: &str, label: &str) -> io::Result<()> {
     chk(unsafe { setxattr(p.as_ptr(), n.as_ptr(), label.as_ptr() as *const c_void, label.len(), 0) })
 }
 pub fn new_session() -> io::Result<()> { chk(unsafe { setsid() }) }
+pub fn parent() -> pid_t { unsafe { getppid() } }
+pub fn group() -> pid_t { unsafe { getpgrp() } }
+/// A group of its own for this process.
+pub fn new_group() -> io::Result<()> { chk(unsafe { setpgid(0, 0) }) }
+/// The signal the kernel sends this process when its parent ends, 0 for none.
+pub fn at_parents_end(sig: c_int) -> io::Result<()> { chk(unsafe { prctl(1 /* PR_SET_PDEATHSIG */, sig as c_ulong, 0 as c_ulong, 0 as c_ulong, 0 as c_ulong) }) }
+/// No core of this process, whatever ends it.
+pub fn no_core() { unsafe { prctl(4 /* PR_SET_DUMPABLE */, 0 as c_ulong, 0 as c_ulong, 0 as c_ulong, 0 as c_ulong); } }
 pub fn do_fork() -> io::Result<pid_t> {
     let p = unsafe { fork() };
     if p < 0 { Err(io::Error::last_os_error()) } else { Ok(p) }
@@ -147,6 +162,12 @@ pub fn wait(pid: pid_t, opts: c_int) -> io::Result<(pid_t, c_int)> {
 pub fn send_signal(pid: pid_t, sig: c_int) -> io::Result<()> { chk(unsafe { kill(pid, sig) }) }
 pub fn exit_now(code: i32) -> ! { unsafe { _exit(code) } }
 pub fn set_signal(sig: c_int, h: usize) { unsafe { signal(sig, h); } }
+/// Whether this process came with sig ignored; it stays so.
+pub fn ignored(sig: c_int) -> bool {
+    let was = unsafe { signal(sig, SIG_IGN) } == SIG_IGN;
+    if !was { set_signal(sig, SIG_DFL); }
+    was
+}
 pub fn change_dir_fd(fd: c_int) -> io::Result<()> { chk(unsafe { fchdir(fd) }) }
 /// fd `old` copied onto `new`, which is closed first.
 pub fn dup_onto(old: c_int, new: c_int) { unsafe { dup2(old, new); } }
@@ -176,6 +197,11 @@ pub fn ids_of_name(n: &str) -> Option<(uid_t, gid_t)> {
     Some(unsafe { ((*p).pw_uid, (*p).pw_gid) })
 }
 
+/// execve with words and environment ready made, for a child just forked.
+pub fn exec_ptrs(path: &CStr, argv: &[*const c_char], envp: &[*const c_char]) -> io::Error {
+    unsafe { execve(path.as_ptr(), argv.as_ptr(), envp.as_ptr()) };
+    io::Error::last_os_error()
+}
 /// execve with the given words and environment, nothing else.
 pub fn exec(path: &str, argv: &[String], env: &[String]) -> io::Error {
     let p = cs(path);

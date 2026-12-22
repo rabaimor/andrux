@@ -12,9 +12,12 @@
 #                                     its pid is handed to a new process of
 #                                     UID with groups 3003 1015 by ns_last_pid,
 #                                     which sends the request on that socket
+#   sud-client.py SOCKET parts        uid 2000 sends its request's first part,
+#                                     another process of its the rest
 #   sud-client.py SOCKET claim UID    uid 2000 states UID as its real uid
 #                                     beside its request, SCM_CREDENTIALS
-# The request is sud's own, "sud 1", NAME, TERM, words, with 0, 1, 2 and the
+# The request is sud's own, cmd/sud/request.rs's: "sud 2" and the length of the
+# rest, then NAME, no field, an empty word and the words, with 0, 1, 2 and the
 # folder beside it. Exit: 0 when sud answered, 3 when the rig's own setup failed.
 import os
 import socket
@@ -32,7 +35,8 @@ def drop(uid, groups):
 
 
 def request(s, name, words=(), uid=None):
-    msg = b"".join(w.encode() + b"\0" for w in ("sud 1", name, "", *words))
+    body = b"".join(w.encode() + b"\0" for w in (name, "", *words))
+    msg = b"sud 2\0%d\0" % len(body) + body
     d = os.open(".", os.O_RDONLY | os.O_DIRECTORY)
     anc = [(socket.SOL_SOCKET, socket.SCM_RIGHTS, struct.pack("4i", 0, 1, 2, d))]
     if uid is not None:
@@ -132,6 +136,17 @@ elif mode == "reuse":
     s.close()
     _, st = os.waitpid(d, 0)
     sys.exit(os.waitstatus_to_exitcode(st))
+elif mode == "parts":
+    drop(2000, [3003])
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    connect(s)
+    d = os.open(".", os.O_RDONLY | os.O_DIRECTORY)
+    socket.send_fds(s, [b"sud 2\0" + b"14\0su\0\0"], [0, 1, 2, d])
+    if os.fork() == 0:
+        time.sleep(0.2)
+        s.sendall(b"exit\0" + b"0005\0")
+        os._exit(0)
+    print("sud:", s.recv(4096).decode().strip(), flush=True)
 elif mode == "claim":
     pid = os.fork()
     if pid == 0:

@@ -5,11 +5,15 @@
 //! run by root changes nothing, the caller's environment kept. Run by anyone
 //! else, it asks sud, at the abstract socket @<root>/run/sud/socket and only
 //! when that socket's holder is root, to start usr/lib/sud/su as the kernel
-//! would start a setuid file: its words, terminal, standard input, output
-//! and error and its folder handed over; the signals its terminal sends,
-//! SIGHUP, SIGINT, SIGQUIT and SIGTERM, passed on. It ends with the
-//! program's exit code, or 1 with one line saying why nothing ran: sud not
-//! answering, the socket not root's, or sud's refusal.
+//! would start a setuid file: its words, umask, standard input, output and
+//! error and its folder handed over. With a terminal the program gets one of
+//! its own in its place, as sudo's and run0's do, a pair this process opens
+//! and stands behind: keys, size, Ctrl+C, Ctrl+Z, fg and bg work as with a
+//! setuid file, and what the program leaves running loses that terminal with
+//! it. SIGHUP, SIGINT, SIGQUIT, SIGTERM and SIGTSTP to this process are passed
+//! on, one it came with ignored is not. It ends as the program does, by its
+//! exit code or by its signal, or 1 with one line saying why nothing ran: sud
+//! not answering, the socket not root's, or sud's refusal.
 //!
 //! What its rig proves, test/kernel-rig.sh: uid 2000 with groups 1015 and 3003
 //! reaches a setuid program as real 2000, effective and saved 0, those groups
@@ -21,8 +25,11 @@
 //! start with nothing run (12); root starts it directly (13); sud gone, said
 //! (14); a holder of the socket that is not root, sent nothing (14); stock
 //! busybox su lets 2000 in as sys by sys's password and refuses a wrong one
-//! (15, 16, 19).
+//! (15, 16, 19); on a terminal, each case the same to the byte as the kernel's
+//! own setuid start of the same program: its size, keys, stops, pipes, a
+//! megabyte each way, its end and the terminal's (29 to 50), and stock su's
+//! shell with its jobs (55).
 
-pub fn main(args: Vec<String>) -> i32 {
+pub fn main(args: Vec<std::ffi::OsString>) -> i32 {
     crate::standin::run("su", args)
 }

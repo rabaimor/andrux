@@ -1,0 +1,94 @@
+//! The part the four stand-ins share, su, passwd, doas and login; each
+//! command's own module, cmd/<name>.rs, holds its contract and its rig.
+//! Here the request to sud; term.rs is the caller's terminal, relay.rs what
+//! passes between it and the program until its end.
+mod relay;
+mod term;
+use crate::cmd::sud;
+use crate::os;
+use crate::sys;
+use relay::{End, Relay};
+use std::ffi::OsString;
+use std::io::Write;
+use std::os::fd::AsRawFd;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::net::UnixStream;
+use std::os::unix::process::CommandExt;
+
+/// A line to the error output, which may be a terminal gone by now.
+fn say(name: &str, s: &str) -> i32 {
+    let _ = writeln!(std::io::stderr(), "{name}: {s}");
+    1
+}
+
+/// The request, cmd/sud/request.rs's: its length, the name, what goes with
+/// it, one field a word, an empty one, then the program's words, each ended
+/// by a zero byte.
+fn request(name: &str, args: &[OsString], front: Option<bool>) -> Vec<u8> {
+    let mask = sys::set_umask(0o077);
+    sys::set_umask(mask);
+    let mut fields = vec![name.to_string(), format!("UMASK={mask:o}")];
+    if let Ok(t) = std::env::var("TERM") { fields.push(format!("TERM={t}")); }
+    if let Some(f) = front { fields.push(format!("TTY={}", if f { "front" } else { "back" })); }
+    fields.push(String::new());
+    let mut body = vec![];
+    for w in fields.iter().map(|f| f.as_bytes()).chain(args.iter().map(|a| a.as_bytes())) {
+        body.extend_from_slice(w);
+        body.push(0);
+    }
+    let mut msg = format!("{}\0{}\0", sud::KIND, body.len()).into_bytes();
+    msg.append(&mut body);
+    msg
+}
+
+pub fn run(name: &str, args: Vec<OsString>) -> i32 {
+    let path = os::lib(&format!("sud/{name}"));
+    if sys::uid() == 0 {
+        let e = std::process::Command::new(&path).arg0(name).args(&args).exec();
+        return say(name, &format!("{path} could not be started: {e}"));
+    }
+    let sock = sud::socket_path();
+    let c = match sud::abstract_addr(&sock).and_then(|a| UnixStream::connect_addr(&a)) {
+        Ok(c) => c,
+        Err(e) => return say(name, &format!("sud does not answer at @{sock}: {e}; as root: dinitctl start sud")),
+    };
+    // an abstract name is anyone's to take: its holder must be root's sud
+    match sys::peer(c.as_raw_fd()) {
+        Ok((_, 0, _)) => {}
+        Ok((pid, u, _)) => return say(name, &format!("@{sock} is held by uid {u}, pid {pid}, not root's sud: nothing was sent")),
+        Err(e) => return say(name, &format!("the holder of @{sock} can't be read: {e}; nothing was sent")),
+    }
+    // the folder by O_PATH: it needs no right to read it, only to be in it,
+    // as a setuid program keeps a folder its caller may enter but not list
+    let opath = || { use std::os::unix::fs::OpenOptionsExt; std::fs::OpenOptions::new().read(true).custom_flags(sys::O_PATH).open(".") };
+    let Ok(cwd) = opath().or_else(|_| std::fs::File::open("/")) else { return say(name, "no folder to start in") };
+
+    // the signals first: from here on none ends this process between the
+    // terminal's change and its way back
+    let mut term = term::Term::open();
+    let held = match relay::hold(term.is_some()) {
+        Ok(h) => h,
+        Err(e) => return say(name, &format!("its signals can't be held: {e}")),
+    };
+    let mut fds = term.as_ref().map_or([0, 1, 2], |t| t.files()).to_vec();
+    fds.push(cwd.as_raw_fd());
+    fds.extend(term.as_ref().and_then(|t| t.side.as_ref()).map(|s| s.as_raw_fd()));
+    // raw before the program can ask for a password
+    let front = term.as_mut().map(|t| t.look());
+    // its real numbers stated beside the request, which the kernel lets
+    // through only if this process holds them: sud gives them to the
+    // program as its real ones, as a setuid start keeps its caller's
+    let me = Some((sys::pid(), sys::uid(), sys::gid()));
+    if let Err(e) = sys::send_with_fds(c.as_raw_fd(), &request(name, &args, front), &fds, me) {
+        if let Some(t) = &mut term { t.back(); }
+        return say(name, &format!("sud could not be asked: {e}"));
+    }
+    drop(cwd);
+    if let Some(t) = &mut term { t.side = None; }
+    match Relay::new(c, held, term).run() {
+        End::Code(n) => n,
+        End::Signal(n, whole_group) => sys::event::end_by(n, whole_group),
+        End::Refused(why) => say(name, &why),
+        End::Lost => say(name, "sud ended the start with no exit code"),
+    }
+}

@@ -16,20 +16,24 @@ mod sys;
 mod table;
 mod users;
 
-/// A command's entry: its own path, then its words.
-type Entry = fn(String, Vec<String>) -> i32;
+use std::ffi::OsString;
+
+/// A command's entry: its own path, then its words, as they came.
+type Entry = fn(String, Vec<OsString>) -> i32;
+/// Words read as text, for a command whose words are its own.
+fn text(a: Vec<OsString>) -> Vec<String> { a.iter().map(|w| w.to_string_lossy().into_owned()).collect() }
 /// Every command: its link's name and its module's entry. A name is written
 /// here alone: build.sh takes the links a package makes, bionicbox.links,
 /// from these lines, and a command's own lines name it as it was started.
 const COMMANDS: &[(&str, Entry)] = &[
-    ("enter", cmd::enter::main),
-    ("initrc", cmd::initrc::main),
-    ("sud", |_, a| cmd::sud::main(a)),
+    ("enter", |p, a| cmd::enter::main(p, text(a))),
+    ("initrc", |p, a| cmd::initrc::main(p, text(a))),
+    ("sud", |_, a| cmd::sud::main(text(a))),
     ("su", |_, a| cmd::su::main(a)),
     ("passwd", |_, a| cmd::passwd::main(a)),
     ("doas", |_, a| cmd::doas::main(a)),
     ("login", |_, a| cmd::login::main(a)),
-    ("af", cmd::android::main),
+    ("af", |p, a| cmd::android::main(p, text(a))),
 ];
 
 fn entry_of(name: &str) -> Option<Entry> { COMMANDS.iter().find(|(n, _)| *n == name).map(|(_, e)| *e) }
@@ -49,17 +53,18 @@ fn command_of(path: &str) -> Option<String> {
 }
 
 fn main() {
-    let mut args: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
-    let argv0 = args.first().cloned().unwrap_or_default();
+    let mut args: Vec<OsString> = std::env::args_os().collect();
+    let argv0 = args.first().map(|a| a.to_string_lossy().into_owned()).unwrap_or_default();
     let mut cmd = command_of(&argv0);
     if cmd.is_none() && base(&argv0) == "bionicbox" && args.len() > 1 {
         if args.len() == 2 && args[1] == "--list" { println!("{}", names("\n")); std::process::exit(0) }
-        if entry_of(&args[1]).is_some() { cmd = Some(args.remove(1)); }
+        let named = args[1].to_string_lossy().into_owned();
+        if entry_of(&named).is_some() { args.remove(1); cmd = Some(named); }
     }
     let Some((cmd, entry)) = cmd.and_then(|c| entry_of(&c).map(|e| (c, e))) else {
         eprintln!("bionicbox: started as '{argv0}', a name it has no command for; its commands: {}", names(" "));
         std::process::exit(2)
     };
-    let rest: Vec<String> = args.into_iter().skip(1).collect();
+    let rest: Vec<OsString> = args.into_iter().skip(1).collect();
     std::process::exit(entry(os::bin(&cmd), rest))
 }
