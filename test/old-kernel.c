@@ -48,8 +48,8 @@ int main(int argc, char **argv)
 #define ADD(...) do { struct sock_filter s[] = { __VA_ARGS__ }; memcpy(f + n, s, sizeof s); n += sizeof s / sizeof *s; } while (0)
 	ADD(LOAD(arch), BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AUDIT_ARCH_X86_64, 1, 0), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS));
 	ADD(LOAD(nr), BPF_JUMP(BPF_JMP | BPF_JGT | BPF_K, last, 0, 1), ANSWER(ENOSYS));
-	/* a call with this word in that argument answers with the error; the last
-	 * jump of a miss leads to the next */
+	/* a call whose argument ARG is WORD answers with the error; the last jump
+	 * of a miss leads to the next */
 #define WORD(call, arg, word, e) ADD(LOAD(nr), BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, call, 0, 3), \
 	LOAD(args[arg]), BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, word, 0, 1), ANSWER(e))
 	if (code < 414)
