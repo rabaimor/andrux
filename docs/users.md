@@ -1,17 +1,16 @@
-# Which user do I choose?
+# Every Android user
 
-Every user Android defines, what each one's number gives, and which one andrux suggests; started 2026-11-26, rewritten 2026-11-27, its choice and its measurements brought up to 2026-12-22.
+What a user is on Android, and every one it defines: what each one's number gives and who shares it; started 2026-11-26, its choice and its measurements brought up to 2026-12-22.
+To pick one, start at [Which user is the best pick for me?](../wiki/which-user.md); for a user of your own name, at [Android users, and a user of your own name](../wiki/android-users.md).
 It grows as findings come in: a measurement that settles an open item, or a phone of another maker, goes where it belongs.
-Checked against AOSP's source at `android16-qpr2-release`, on two Samsung phones on Android 16, "both phones" below, read without root, and on a third on Android 14, read as root: [section 7](#7-how-this-was-checked).
+Checked against AOSP's source at `android16-qpr2-release`, on two Samsung phones on Android 16, "both phones" below, read without root, and on a third on Android 14, read as root: [section 5](#5-how-this-was-checked).
 Each claim says how it is known: **read** in source code, **measured** on a device, or **inferred**, a conclusion drawn from those.
 
 - [1. What a user is on Android](#1-what-a-user-is-on-android)
 - [2. How andrux names and homes its users](#2-how-andrux-names-and-homes-its-users)
-- [3. The suggested user, sys](#3-the-suggested-user-sys)
-- [4. Every AOSP user](#4-every-aosp-user)
-- [5. Choosing another user](#5-choosing-another-user)
-- [6. What is still open](#6-what-is-still-open)
-- [7. How this was checked](#7-how-this-was-checked)
+- [3. Every AOSP user](#3-every-aosp-user)
+- [4. What is still open](#4-what-is-still-open)
+- [5. How this was checked](#5-how-this-was-checked)
 
 ## 1. What a user is on Android
 
@@ -25,7 +24,7 @@ Each claim says how it is known: **read** in source code, **measured** on a devi
 ### AOSP's users
 
 - At `android16-qpr2-release` the header defines 120 users below 10000: `root` 0, `daemon`, `bin` and `sys` 1 to 3, 98 users from 1000 to 1097, `shell`, `cache` and `diag` 2000 to 2002, twelve groups from 3001 to 3013, and `everybody`, `misc` and `nobody` 9997 to 9999, **read**.
-- 29 of them are in the oldest header available, Android 1.6's, and the newest, `ap_firmware` 1097, came with Android 16 QPR2, **read** at the release tags; [section 4](#4-every-aosp-user) dates each one.
+- 29 of them are in the oldest header available, Android 1.6's, and the newest, `ap_firmware` 1097, came with Android 16 QPR2, **read** at the release tags; [section 3](#3-every-aosp-user) dates each one.
 - The header's rule is "DO NOT EVER RENUMBER", **read**, yet numbers have moved: NFC went from 1022 to 1025 in Android 4.0 and on to 1027 in 4.1, leaving `unused1` and `unused2`, and 1081 was `virtmanager` in Android 12 and `virtualizationservice` from 13, **read** at those tags.
 - A phone's C library names only the users of its own version's header, so on an older phone a newer user shows as a bare number, **inferred** from the lookup.
 
@@ -52,29 +51,16 @@ Each claim says how it is known: **read** in source code, **measured** on a devi
 ## 2. How andrux names and homes its users
 
 - andrux keeps Android's users as they are: each is Linux's system account until someone takes it, with no login and a locked password.
-- An install ends with root alone, as Alpine's does; a user is taken only when the phone's owner asks: [section 3](#3-the-suggested-user-sys).
-- Taking one is root's work with stock tools: its line in `etc/passwd`, which names its shell, its line in `etc/shadow`, its name among `inet`'s members in `etc/group`, then `passwd` for its password: [direction](direction.md).
+- An install ends with root alone, as Alpine's does; a user is taken only when the phone's owner asks; whom to take, and how: [Which user is the best pick for me?](../wiki/which-user.md)
+- Taking one is root's work with stock tools: its line in `etc/passwd`, which names its shell, its line in `etc/shadow`, its name among `inet`'s members in `etc/group`, then `passwd` for its password: [the lines](../wiki/which-user.md#7-taking-one-and-changing-your-mind).
 - Its home is made at its first login, never ahead of time, from `etc/skel` and closed to every other user, so a phone holds homes only for the users someone has used.
 - A user goes by its Android name everywhere: `whoami` prints it, `ls -l` shows its files as its own, and its home is `home/<name>` under `/data/sysroot`.
 - `root` is the one exception: its home is `/data/sysroot/root`, beside `home/`, as on Linux: [layout](layout.md).
 - An alias, a second name for a user, is always opt-in.
 - A user no line lists, an app's among them, is answered by the compat library, `libbionic-compat`, from Android's own ids, as an untaken account, written nowhere.
-- A name only andrux's files hold shows in andrux's tools alone: Android's own, such as `ls -l` and `ps` in `/system/bin`, print the bare number, **inferred** from bionic's lookup in section 1, and its `id` stops on one, "bad uid 9000", **measured**.
+- A name only andrux's files hold shows in andrux's tools alone: Android's own, such as `ls -l` and `ps` in `/system/bin`, print the bare number, and its `id` stops on one, "bad uid 9000", **measured**.
 - Abilities come mostly from supplementary groups, the lists of members in `etc/group`: a taken user joins `inet` alone, every other group is opt-in.
 - Root enters any user, taken or not, with `enter <user>`; `enter` alone is root's own session, until a `user` line in `etc/enter.conf` names someone else; between users `su` goes through a small root service: [su](su.md).
-
-## 3. The suggested user, sys
-
-- andrux suggests `sys`, uid 3, the same on every phone, and takes no one by itself.
-- Taken, `whoami` prints `sys`, files show as owned by `sys`, and the home is `home/sys` under `/data/sysroot`.
-- **Its number means one name wherever a file goes:** 3 is `sys` on Android, on Debian and, as a group, on Arch Linux and Alpine, which have no user 3, **measured** on Arch Linux and **read** in the others' own files.
-  1 and 2 trade places: `bin` 1 and `daemon` 2 on Arch Linux and Alpine, `daemon` 1 and `bin` 2 on Android and Debian.
-  So a file owned by 2 shows as `bin` on the phone and as `daemon` on Arch Linux when a copy keeps the number, as `tar` can, **inferred**.
-- **Nothing runs as it:** no program on the phone read as root, and no service in the boot files of the other two, read short of root, **measured**.
-- **Nothing trusts it:** no code and no test in AOSP names it, **read**, and by itself it reached only what every number below 10000 does, **measured**: no shared storage, no other program's log, no other program in `ps`, no screenshot, no key press, no setting.
-- It is one of AOSP's own users, so bionic names it from its built-in table and no maker's file can rename it, **read** in `getpwuid_internal`.
-- AOSP keeps it, with `daemon` and `bin`, "for tests like LTP and should only be used for testing", and calls it "A group with the same gid on Linux/macOS/Android", **read** in the header; LTP is the Linux Test Project, which checks the kernel and expects the classic accounts to exist.
-- **Its price:** it is named from Android 14 on, **read** in the header at `android-13.0.0_r1` and `android-14.0.0_r1`; before that, Android's own tools show a bare 3, while andrux's show `sys` from its line in `etc/passwd`, **inferred**.
 
 ### Why a name matters
 
@@ -83,26 +69,7 @@ Each claim says how it is known: **read** in source code, **measured** on a devi
 - A user namespace is a view in which the kernel shows a process another number for itself, so the test needed no root.
 - andrux's programs ask its compat library, which reads `etc/passwd` first, so a taken user always has a name there; Android's own tools ask bionic alone, **read** in `libbionic-compat/pwd.c`.
 
-### The alternatives
-
-- **`bin`, 2, and `daemon`, 1, are as free:** nothing runs as them and nothing trusts them, and they are named from Android 9 on, **read** and **measured**, so on Android 9 to 13 either has a name where `sys` has none.
-  AOSP's own tests use `bin` as the user that must be refused, by the screen in `Credentials_test.cpp` and by the log in `logd_test.cpp`, **read**, so a change that let it in would fail them, **inferred**.
-  `daemon` loses on one point: some Linux programs still run as it; upstream `at`, the scheduler of one-off jobs, looks its service user up by name and installs itself setuid to it, `daemon` by default, **read** in `at`'s `configure.ac` and in the lines Termux's `at` recipe removes.
-  Setuid means a program runs as its file's owner, whoever starts it: with people logged in as `daemon`, such a program would run as them for every user, so a fault in it would reach their files, **inferred**.
-- **A free low number, such as 4 or 10, has no name:** both phones answer "no such user", **measured**, so Android's own tools show it bare.
-  bionic could name it only from a passwd file laid over a partition's own, and then only with that partition's prefix, such as `system_`, **read**.
-  And free today is not free for good: AOSP took 1 and 2 for tests in Android 9 and 3 in Android 14, **read**.
-- **A number in the makers' range, 5000 to 5999, is named `oem_` and the number,** **read**, but makers fill that range: Samsung's own users run from 5003 or 5004 to 5678 on both phones, and Samsung runs an app and a daemon on two numbers no passwd file names, **measured**.
-  So a number free on one maker's phone may be taken on another's, **inferred**.
-- **`compass`, 1008, is named on every version since 1.6,** the one to weigh on a phone older than Android 9: [section 5](#5-choosing-another-user).
-
-### What would change it
-
-- A phone where a program runs as 3 or a file is owned by 3.
-- A phone of another maker naming 3 anything but `sys`, which `id 3` shows.
-- A program andrux ports that refuses uid 3.
-
-## 4. Every AOSP user
+## 3. Every AOSP user
 
 - Every user in the header at `android16-qpr2-release`, by number.
 - **Since** is the first release, of those read, whose header has the user under this name: 1.6, 2.3, 4.0, 4.1, 4.4, 6, 7, 8, 9 to 15, 16 and 16 QPR2.
@@ -235,55 +202,16 @@ Each claim says how it is known: **read** in source code, **measured** on a devi
 | 9998 `misc` | 1.6 | The group of the system's misc folder. As a group, new folders in `/data/misc`. Nothing runs as it. | read; measured |
 | 9999 `nobody` | 1.6 | The account for untrusted work. Only what every number below 10000 gets. 15 services on each phone, tracing among them. | read; measured |
 
-## 5. Choosing another user
+## 4. What is still open
 
-- A user's number carries at most one area of privilege: a power that comes from the number alone is held by every program that user runs, and the number is shared with whatever of Android's runs as it, **inferred** from section 4.
-- Every other ability is a group, added to a user while it keeps its own number.
-- Any of them is taken the same way as `sys`, and root enters any of them untaken.
-- The numbers worth weighing, by area, each with what it gives and what it shares:
-  - **Nothing at all:** `sys`, the suggested one, `bin` and `daemon`, section 3; `compass` 1008, named since Android 1.6, so the one with a name on a phone older than Android 9, though no AOSP test pins it, and AOSP's device rules gave it sensor devices through Android 9, **read**, as a maker's rules still could, **inferred**; and `trunks` 1049, whose TPM daemon ran as it in Android 8, **read**.
-  - **The screen:** `graphics` 1003 captures and mirrors any display and sets its brightness, **read**, a screenshot as it **measured** on Android 14; it shares the number only with the boot animation, **measured**, which ends once the phone has booted; every program of that user could then take screenshots unasked, or blank or tint the screen until undone, **inferred**.
-  - **Sound:** `audioserver` 1041 plays, records the microphone and captures what others play, with no app, every check **read**, none run on Android 16; it shares the number with Android's sound server and the makers' sound services, so a stray `kill -9 -1`, which kills every process its user may signal, stops the phone's sound until init restarts them, **inferred**.
-  - **The camera:** `cameraserver` 1047 owns the camera's devices, plays sound with no app and may change other apps' permission switches, **read** and **measured**; it shares the number with the camera service.
-  - **adb's powers without root:** `shell` 2000 has `pm`, `am`, `cmd`, `input`, `screencap`, every secure setting and `/sdcard` with no app, **read**, a key press, a screenshot, a setting read and `/sdcard` **measured** on Android 14; it shares the number with every adb session.
-  - **The log:** no number; the group `log` carries the same trust as the number, **read**, for a user below 10000, **measured**.
-  - **Shared storage:** no number; the group `media_rw` opens `/data/media/0`, **measured**.
-  - **Never:** `root` 0 and `system` 1000, the two numbers every check obeys, **read**.
+What is open about picking one, sound and the camera among it, is in [Which user is the best pick for me?](../wiki/which-user.md#8-what-is-still-open)
 
-### Groups worth knowing
-
-Each is a group a user can hold beside its own number; a taken user gets `inet`, the rest are opt-in.
-**Measured** on Android 14 as `sys`, without the group and with it, unless the last column says otherwise.
-
-| Group | What it gives | Known |
-|---|---|---|
-| `media_rw` 1023 | every file in `/data/media/0`, the folder behind shared storage | measured, on Android 16 too |
-| `inet` 3003 | host names: without it none resolves, while a connection by address works; on a kernel up to 4.9, or 4.14 as Android 9 had it, every socket is refused without it | measured; the kernels read |
-| `readproc` 3009 | every process in `/proc`, mounted `hidepid=invisible,gid=3009`: `ps` went from 3 programs to all 712 | measured |
-| `log` 1007 | every program's log with `logcat`, to read, clear and resize; nothing for a number above 10000 with no app | reading measured, the rest read |
-| `package_info` 1032 | the installed-apps list, `/data/system/packages.list`, which maps app numbers to names | measured |
-| `wakelock` 3010 | the wake-lock files, to keep the phone awake for a job | measured that they open, no lock tried |
-| `input` 1004 | the raw key and touch events in `/dev/input`, every key typed among them | measured |
-| `uhid` 3011 | `/dev/uinput` and `/dev/uhid`: keyboards and touchscreens Android can't tell from real ones | measured that they open, the rest read |
-| `external_storage` 1077 | `/mnt/media_rw`, where SD cards and USB drives are mounted | measured that it opens |
-| `graphics` 1003 | the display devices in `/dev/dri` and `/dev/graphics`, for a native compositor; the screen-capture power stays with the number | measured on Android 16, inferred |
-| `audio` 1005 | the sound card's raw devices, held by the maker's sound driver while Android runs | measured that they open, inferred |
-
-## 6. What is still open
-
-- **The numbers of new users,** those `adduser` makes for a name of one's own.
-  They start at 89000 today, and Android takes every number from 10000 up for an app: in Doze, the deep sleep of a phone lying still, and in battery saver such a number lost its whole network, while 3 and 9000 kept theirs, **measured** on Android 14 in three runs.
-  From Android 15 on the same rule is on all the time, **read** in `NetworkPolicyManagerService.java`; a range below 10000, where it never applies, is being weighed.
-- **Sound on Android 16 QPR2, and the sound server's user.**
-  A number with no app is refused there, **measured**, and only `root`, `system`, `shell`, `media`, `audioserver` and `cameraserver` pass, **read**, not run.
-  So andrux needs one sound server that every user's programs send sound to, such as PulseAudio; it could run as `audioserver`, as `shell`, as `root` or as an app of andrux's own.
-- **Recording, the camera's devices and the sound card's own:** which of them work for a user that holds the number or the group is not tried.
 - **The files each number owns:** not counted yet as root on any phone.
 - **With Android's own userspace stopped:** who may open a connection then, with `inet` and without it, is not measured.
 - **Other makers and other versions.**
   Everything measured comes from three Samsung phones, two on Android 16 and one on Android 14; a phone of another maker, and Android 7 to 13 and 15, are not measured.
 
-## 7. How this was checked
+## 5. How this was checked
 
 - **AOSP's source** at `android16-qpr2-release`, 28 projects cloned from android.googlesource.com on 2026-11-26: `bionic`; eleven of `system/`, `core`, `logging`, `security`, `netd`, `vold`, `memory/lmkd`, `extras`, `gsid`, `update_engine`, `media` and `chre`; four of `frameworks/`, `base`, `av`, `native` and `opt/telephony`; nine of `packages/modules/`, `Connectivity`, `adb`, `StatsD`, `Virtualization`, `Uwb`, `DnsResolver`, `NetworkStack`, `Wifi` and `Bluetooth`; `packages/providers/MediaProvider`, `hardware/interfaces` and `external/perfetto`.
 - **The header's history:** `android_filesystem_config.h` at the first tag of 1.6, 2.3, 4.0.1, 4.1.1, 4.4 and 6.0 to 15, and at `android16-release`, fetched from android.googlesource.com on 2026-11-26.

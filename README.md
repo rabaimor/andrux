@@ -35,7 +35,7 @@ Every decision, with what is still open: [direction](docs/direction.md).
 
 ### The way to 1.0: stages 0 to 5, now in stage 0
 
-As of 2026-12-22, of 46 steps: 21 done, 1 under way, 1 built and not yet run, 13 decided, 1 being looked into, 9 open.
+As of 2026-12-22, of 46 steps: 21 done, 1 under way, 1 built and not yet run, 14 decided, 1 being looked into, 8 open.
 A check means it runs on a real phone; what is still missing is a step of its own.
 
 #### Stage 0: the base and its tools, 21 of 30 done
@@ -52,7 +52,7 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [x] A shell from `su` with a terminal of its own, so Ctrl+Z, `fg` and ssh's password prompt work in it. Runs on a phone since 2026-12-22.
 - [x] **`login`**, busybox's own, for a terminal with no app behind it. Runs on a phone since 2026-12-22.
 - [x] **Users**: every Android user, apps included, is a locked system account until its owner takes it, by giving it a shell and a password. Runs on a phone since 2026-12-16.
-- [ ] A new user of one's own name, whose network Android does not cut when the phone sleeps or saves battery. Not decided yet.
+- [ ] A new user of one's own name, whose network Android does not cut when the phone sleeps or saves battery. Decided 2026-12-22, still to do.
 - [x] **`libbionic-compat`**: the one library for what Android's C library lacks, linked into every package. Runs on a phone since 2026-12-19.
 - [x] **busybox**, static: the shell and the everyday tools. Runs on a phone since 2026-12-16.
 - [x] **dinit**, static: the service manager. Runs on a phone since 2026-12-16.
@@ -133,7 +133,8 @@ Not yet: no release is out. The `install` at the top of this repository belongs 
 
 - [Direction](docs/direction.md): every decision so far, and what is open.
 - [Layout](docs/layout.md): the tree under `/data/sysroot`.
-- [Users](docs/users.md): which user to choose: every Android user, andrux's homes, and the suggested one, `sys`.
+- The wiki: [which user is the best pick for me?](wiki/which-user.md), and [a user of your own name](wiki/android-users.md).
+- [Every Android user](docs/users.md): what each one's number gives.
 - [bionicbox](docs/bionicbox.md): the base's own program, its commands and how each is proven.
 - [su](docs/su.md): how `su` works where `/data` allows no setuid program.
 - [Configuration](docs/config.md): every value andrux reads, and a user's shell.
