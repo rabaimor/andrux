@@ -1,0 +1,3 @@
+# valid login shells
+/data/sysroot/usr/bin/sh
+/data/sysroot/usr/bin/ash

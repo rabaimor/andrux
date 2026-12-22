@@ -1,5 +1,5 @@
 # users: base-layout's users' files, sourced by usr/bin/base-layout for its
-# words passwd and group alone: etc/passwd and etc/group as a new system
+# words passwd, group and shadow alone: those files of etc as a new system
 # starts them, from Android's own ids, read now. It runs inside base-layout,
 # with its PATH, ROOT, NL, put and die; nothing here runs on its own.
 
@@ -40,5 +40,20 @@ users_file() {
 		ufgs="$ufgs${ux#*:} "
 		ufg="$ufg${ux%%:*}:x:${ux#*:}:$NL"
 	done
-	if [ "$1" = passwd ]; then put "${ufp%"$NL"}"; else put "${ufg%"$NL"}"; fi
+	case $1 in
+	passwd) put "${ufp%"$NL"}" ;;
+	group) put "${ufg%"$NL"}" ;;
+	shadow)
+		# each user locked until its password is set, as Alpine's own shadow:
+		# root by *, which takes no password and still lets its key in over
+		# ssh, every other by !, a system account's
+		ufs=
+		while [ -n "$ufp" ]; do
+			un=${ufp%%:*}
+			ufp=${ufp#*"$NL"}
+			if [ "$un" = root ]; then uw='*'; else uw='!'; fi
+			ufs="$ufs$un:$uw::0:::::$NL"
+		done
+		put "${ufs%"$NL"}" ;;
+	esac
 }

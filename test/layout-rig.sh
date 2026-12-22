@@ -71,15 +71,15 @@ L read --root /data/sysroot > "$RIG/read"
 want "the read-back: four lines, stat's, the links' stat, their labels by ls, readlink" [ "$(/usr/bin/wc -l < "$RIG/read")" = 4 ]
 want "stat's two lines name every path" [ "$(/usr/bin/sed -n 1,2p "$RIG/read" | /usr/bin/tr ' ' '\n' | /usr/bin/grep -c '^/data/sysroot')" = "$(/usr/bin/grep -c '^[0-9].* /data/sysroot' "$RIG/expect")" ]
 want "the links' stat line reads no label, which toybox's stat takes through the link" [ "$(/usr/bin/sed -n 2p "$RIG/read" | /usr/bin/cut -d"'" -f2)" = "%a %u %g %F %n" ]
-want "each link's own label read by ls -Z" [ "$(/usr/bin/sed -n 3p "$RIG/read")" = 'for p in /data/sysroot/usr/sbin /data/sysroot/bin /data/sysroot/sbin /data/sysroot/lib; do ls -1Zd $p; done' ]
+want "each link's own label read by ls -Z" [ "$(/usr/bin/sed -n 3p "$RIG/read")" = 'for p in /data/sysroot/usr/sbin /data/sysroot/bin /data/sysroot/sbin /data/sysroot/lib /data/sysroot/etc/os-release; do ls -1Zd $p; done' ]
 want "expect: a folder's line as toybox prints it" /usr/bin/grep -qxF "755 0 0 u:object_r:system_file:s0 directory /data/sysroot/usr/bin" "$RIG/expect"
 want "expect: a link's" /usr/bin/grep -qxF "777 0 0 symbolic link /data/sysroot/sbin" "$RIG/expect"
 want "expect: a link's own label, as ls -1Zd prints it" /usr/bin/grep -qxF "u:object_r:media_rw_data_file:s0 /data/sysroot/sbin" "$RIG/expect"
-want "expect: the links' targets last" [ "$(/usr/bin/tail -n 4 "$RIG/expect" | /usr/bin/tr '\n' ' ')" = "bin usr/bin usr/bin usr/lib " ]
+want "expect: the links' targets last" [ "$(/usr/bin/tail -n 5 "$RIG/expect" | /usr/bin/tr '\n' ' ')" = "bin usr/bin usr/bin usr/lib ../usr/lib/os-release " ]
 /usr/bin/grep '^[0-9].* /data/sysroot' "$RIG/expect" | /usr/bin/sed 's/^\(.*\) \(\/data\/sysroot[^ ]*\)$/\2|\1/' > "$RIG/state"
 /usr/bin/grep '^u:.* /data/sysroot' "$RIG/expect" | /usr/bin/sed 's/^\(.*\) \(\/data\/sysroot[^ ]*\)$/\2|\1/' > "$RIG/lslabels"
 /usr/bin/cp "$RIG/lslabels" "$RIG/lslabels.good"
-printf '%s\n' '/data/sysroot/usr/sbin>bin' '/data/sysroot/bin>usr/bin' '/data/sysroot/sbin>usr/bin' '/data/sysroot/lib>usr/lib' > "$RIG/links"
+printf '%s\n' '/data/sysroot/usr/sbin>bin' '/data/sysroot/bin>usr/bin' '/data/sysroot/sbin>usr/bin' '/data/sysroot/lib>usr/lib' '/data/sysroot/etc/os-release>../usr/lib/os-release' > "$RIG/links"
 L check --root /data/sysroot > "$RIG/check"; want "check on a tree as the table has it: exit 0" [ $? = 0 ]
 /usr/bin/cp "$RIG/state" "$RIG/state.good"
 # one difference at a time
@@ -91,10 +91,10 @@ want "one difference" /usr/bin/grep -qF "1 differences" "$RIG/check"
 L check --root /data/sysroot > "$RIG/check"; want "a label a rename carried: exit 1" [ $? = 1 ]
 /usr/bin/cp "$RIG/state.good" "$RIG/state"; /usr/bin/sed -i '\#^/data/sysroot/run|#d' "$RIG/state"
 L check --root /data/sysroot > "$RIG/check"; want "a folder that is not there: exit 1" [ $? = 1 ]
-/usr/bin/cp "$RIG/state.good" "$RIG/state"; printf '%s\n' '/data/sysroot/usr/sbin>bin' '/data/sysroot/bin>usr/lib' '/data/sysroot/sbin>usr/bin' '/data/sysroot/lib>usr/lib' > "$RIG/links"
+/usr/bin/cp "$RIG/state.good" "$RIG/state"; printf '%s\n' '/data/sysroot/usr/sbin>bin' '/data/sysroot/bin>usr/lib' '/data/sysroot/sbin>usr/bin' '/data/sysroot/lib>usr/lib' '/data/sysroot/etc/os-release>../usr/lib/os-release' > "$RIG/links"
 L check --root /data/sysroot > "$RIG/check"; want "a link that leads elsewhere: exit 1" [ $? = 1 ]
 /usr/bin/cp "$RIG/state.good" "$RIG/state"; /usr/bin/sed -i 's#^\(/data/sysroot/tmp|\)1777 0 0#\11777 2 2#' "$RIG/state"
-printf '%s\n' '/data/sysroot/usr/sbin>bin' '/data/sysroot/bin>usr/bin' '/data/sysroot/sbin>usr/bin' '/data/sysroot/lib>usr/lib' > "$RIG/links"
+printf '%s\n' '/data/sysroot/usr/sbin>bin' '/data/sysroot/bin>usr/bin' '/data/sysroot/sbin>usr/bin' '/data/sysroot/lib>usr/lib' '/data/sysroot/etc/os-release>../usr/lib/os-release' > "$RIG/links"
 L check --root /data/sysroot > "$RIG/check"; want "an owner: exit 1" [ $? = 1 ]
 /usr/bin/cp "$RIG/state.good" "$RIG/state"; /usr/bin/sed -i 's#^\(/data/sysroot/bin|\).*#\1u:object_r:system_file:s0#' "$RIG/lslabels"
 L check --root /data/sysroot > "$RIG/check"; want "a link's own label: exit 1" [ $? = 1 ]
@@ -117,6 +117,8 @@ want "the tool copied in before a line runs it" /usr/bin/awk '/^cp .*\/usr\/bin\
 want "its users' part copied in before it too" /usr/bin/awk '/^cp .*\/usr\/lib\/base\/users /{c=NR} /base-layout passwd >/{if (!c || c > NR) bad=1} END{exit bad}' "$RIG/lines"
 want "expect: a users' file as a file" /usr/bin/grep -qxF "644 0 0 u:object_r:media_rw_data_file:s0 regular file /data/sysroot/etc/passwd" "$RIG/expect"
 want "undo: a users' file by rm" /usr/bin/grep -qxF "rm /data/sysroot/etc/group" "$RIG/undo"
+want "etc/shadow's the same way" /usr/bin/grep -qxF "[ -e /data/sysroot/etc/shadow ] || [ -L /data/sysroot/etc/shadow ] || /data/sysroot/usr/bin/base-layout shadow > /data/sysroot/etc/shadow.new" "$RIG/lines"
+want "expect: etc/shadow root's, 600" /usr/bin/grep -qxF "600 0 0 u:object_r:media_rw_data_file:s0 regular file /data/sysroot/etc/shadow" "$RIG/expect"
 L passwd > "$RIG/passwd" 2> "$RIG/err"; want "passwd: exit 0" [ $? = 0 ]
 want "passwd: root, system and shell, from the ids, then Alpine's sshd, homes under the tool's root; no line for the main user, which the take writes" [ "$(/usr/bin/cat "$RIG/passwd")" = "root:x:0:0::$RIG/root/root:
 system:x:1000:1000::$RIG/root/home/system:
@@ -128,6 +130,12 @@ shell:x:2000:
 inet:x:3003:system,shell
 sshd:x:22:
 nogroup:x:65533:" ]
+L shadow > "$RIG/shadow" 2> "$RIG/err"; want "shadow: exit 0" [ $? = 0 ]
+want "shadow: a line for each user of passwd, locked, root by *, the rest by !" [ "$(/usr/bin/cat "$RIG/shadow")" = "root:*::0:::::
+system:!::0:::::
+shell:!::0:::::
+sshd:!::0:::::" ]
+want "shadow: the users of passwd and no other" [ "$(/usr/bin/cut -d: -f1 "$RIG/shadow")" = "$(/usr/bin/cut -d: -f1 "$RIG/passwd")" ]
 L passwd --root /data/sysroot > "$RIG/passwd2"; want "homes under the root named" /usr/bin/grep -qxF "system:x:1000:1000::/data/sysroot/home/system:" "$RIG/passwd2"
 printf '%s\n' 'user alice' > "$RIG/root/etc/enter.conf"
 L passwd > "$RIG/passwd"; want "enter.conf's main user names no line" [ "$(/usr/bin/grep -c '^alice:' "$RIG/passwd")" = 0 ]
@@ -177,9 +185,9 @@ want "Android giving no id: no etc/passwd made" [ ! -e "$S/etc/passwd" ]
 want "by default, no line of the base names a user" [ "$(/usr/bin/grep -c 'chown [1-9][0-9]*:\|chown -h [1-9][0-9]*:' "$RIG/lines2")" = 0 ]
 /usr/bin/sed -i 's/^= base 0$/= base 2/' "$RIG/root/usr/lib/base/layout"
 L lines --root /data/sysroot > "$RIG/lines3"
-want "one value changes every line of the base's owner" [ "$(/usr/bin/grep -c 'chown 0:0\|chown -h 0:0' "$RIG/lines3")" = 2 ]
+want "one value changes every line of the base's owner" [ "$(/usr/bin/grep -c 'chown 0:0\|chown -h 0:0' "$RIG/lines3")" = 3 ]
 want "and no other line" [ "$(/usr/bin/diff "$RIG/lines2" "$RIG/lines3" | /usr/bin/grep '^[<>]' | /usr/bin/grep -vc '^[<>] chown ')" = 0 ]
-want "tmp and root's home stay root's either way" [ "$(/usr/bin/grep -c 'chown 0:0 /data/sysroot/tmp\|chown 0:0 /data/sysroot/root' "$RIG/lines3")" = 2 ]
+want "tmp, root's home and etc/shadow stay root's either way" [ "$(/usr/bin/grep -c 'chown 0:0 /data/sysroot/tmp\|chown 0:0 /data/sysroot/root\|chown 0:0 /data/sysroot/etc/shadow' "$RIG/lines3")" = 3 ]
 # a table with a fault ends before any line is printed for it
 printf '%s\n' 'usr d base base 75 data' >> "$RIG/root/usr/lib/base/layout"
 L lines --root /data/sysroot > /dev/null 2> "$RIG/err"; want "a bad mode: exit 2" [ $? = 2 ]

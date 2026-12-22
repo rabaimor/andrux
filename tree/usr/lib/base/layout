@@ -7,9 +7,9 @@
 #
 # A line: path, kind, owner, group, mode, label, and for a link its target.
 # Paths are under the system's root.
-#   kind   d a folder, f a file, l a link, u a users' file, etc/passwd or
-#          etc/group: written once from Android's own ids when it is
-#          missing, base-layout's words of its name, never replaced
+#   kind   d a folder, f a file, l a link, u a users' file, etc/passwd,
+#          etc/group or etc/shadow: written once from Android's own ids when
+#          it is missing, base-layout's words of its name, never replaced
 #   owner  a number, or a word set by a line that begins with =
 #   mode   as chmod takes it; - for a link, which has none of its own
 #   label  the SELinux context, whole, or a word set by a line with =
@@ -36,10 +36,14 @@ lib                                 l base base -    data usr/lib
 etc                                 d base base 755  data
 etc/skel                            d base base 755  data
 etc/enter.conf                      f base base 644  data
+etc/hostname                        f base base 644  data
+etc/hosts                           f base base 644  data
 etc/profile                         f base base 644  data
 etc/profile.d                       d base base 755  data
 etc/profile.d/20locale.sh           f base base 644  data
 etc/profile.d/README                f base base 644  data
+etc/shells                          f base base 644  data
+etc/os-release                      l base base -    data ../usr/lib/os-release
 var                                 d base base 755  data
 var/lib                             d base base 755  data
 var/log                             d base base 755  data
@@ -51,5 +55,7 @@ root                                d 0    0    700  data
 usr/bin/base-layout                 f base base 755  prog
 usr/lib/base/layout               f base base 644  prog
 usr/lib/base/users                f base base 644  prog
+usr/lib/os-release                  f base base 644  prog
 etc/passwd                          u base base 644  data
 etc/group                           u base base 644  data
+etc/shadow                          u 0    0    600  data

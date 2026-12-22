@@ -23,17 +23,18 @@
 #       difference; ends with 1 when there is one. It changes nothing.
 #   base-layout passwd [--root DIR]
 #   base-layout group  [--root DIR]
+#   base-layout shadow [--root DIR]
 #       a users' file as a new system starts it, from Android's own ids,
 #       read now: root, system and shell, each with its own group, and
 #       inet's line naming each but root; then Alpine's own fixed lines,
-#       sshd, 22, and the group nogroup, 65533. No line for an id bionic
-#       has no name for: the main user's lines are the take's, the
-#       installer's appends, as any user's. Printed whole, or
-#       nothing when Android can't give one of them. The two lines of
-#       `lines` for the file run it on the phone, so the ids are that
-#       phone's, and write the file only when it is missing: it is the
-#       system's from then on, and nothing here writes it again. Its code
-#       is usr/lib/base/users, beside the table, read for these two alone.
+#       sshd, 22, and the group nogroup, 65533; in shadow a line for each
+#       user of passwd, locked until its password is set. No line for an id
+#       bionic has no name for: a user's lines are its take's appends.
+#       Printed whole, or nothing when Android can't give one of them. The
+#       two lines of `lines` for the file run it on the phone, so the ids
+#       are that phone's, and write the file only when it is missing: it is
+#       the system's from then on, and nothing here writes it again. Its
+#       code is usr/lib/base/users, beside the table, read for these alone.
 #
 # --root names the tree the lines are for; without it, the tree this file is
 # in. The table is always this file's own, <its root>/usr/lib/base/layout.
@@ -72,8 +73,8 @@ while [ $# -gt 0 ]; do
 	-h|--help) word=help ;;
 	--root) [ $# -ge 2 ] || die "--root needs a folder after it"; ROOT=$2; shift ;;
 	--from) [ $# -ge 2 ] || die "--from needs a folder after it"; FROM=$2; shift ;;
-	lines|undo|read|expect|check|passwd|group) [ -z "$word" ] || die "one word at a time: $word and $1"; word=$1 ;;
-	*) die "no word '$1' here: lines, undo, read, expect, check, passwd and group are; -h shows them" ;;
+	lines|undo|read|expect|check|passwd|group|shadow) [ -z "$word" ] || die "one word at a time: $word and $1"; word=$1 ;;
+	*) die "no word '$1' here: lines, undo, read, expect, check, passwd, group and shadow are; -h shows them" ;;
 	esac
 	shift
 done
@@ -92,6 +93,7 @@ if [ -z "$word" ] || [ "$word" = help ]; then
 	put "       $self check  [--root DIR]                reads the tree back and names each difference"
 	put "       $self passwd [--root DIR]                etc/passwd as a new system starts it, from Android's ids now"
 	put "       $self group  [--root DIR]                etc/group the same way"
+	put "       $self shadow [--root DIR]                etc/shadow the same way, every user locked"
 	[ "$word" = help ] && exit 0
 	exit 2
 fi
@@ -126,7 +128,7 @@ rows() {
 		case $p in /*|*/|*//*|*..*|*[!A-Za-z0-9._/-]*) die "line $n of the table: '$p' is no plain path under the root" ;; esac
 		case $k in d|f|l|u) ;; *) die "line $n of the table: the kind of $p is '$k', and d, f, l and u are" ;; esac
 		if [ "$k" = u ]; then
-			case $p in etc/passwd|etc/group) ;; *) die "line $n of the table: a users' file is etc/passwd or etc/group, and $p is neither" ;; esac
+			case $p in etc/passwd|etc/group|etc/shadow) ;; *) die "line $n of the table: a users' file is etc/passwd, etc/group or etc/shadow, and $p is none" ;; esac
 		fi
 		lookup "$o"; o=$lv
 		lookup "$g"; g=$lv
@@ -261,7 +263,7 @@ expect)
 	n=0
 	rows row_targets
 	;;
-passwd|group)
+passwd|group|shadow)
 	[ -r "$OWN/usr/lib/base/users" ] || die "its users' part, $OWN/usr/lib/base/users, can't be read; nothing was done"
 	. "$OWN/usr/lib/base/users"
 	ufseen=
