@@ -2,19 +2,48 @@
 
 The one library for what bionic, Android's C library, lacks that a Linux program expects.
 Every package is linked with it ahead of bionic, so a gap found later is fixed here, never by a rebuild of the packages.
-Every program and library names it, as each one on Linux names its libc, and the library itself is marked global (`DF_1_GLOBAL`), which Android's loader searches ahead of everything a program names: so one that names bionic's `libc.so` first still finds these. Bionic's own function behind one of these is taken out of `libc.so` by name.
 
-- Today it answers users and groups from the system's `etc/passwd` and `etc/group` first, then bionic's own ids, and gives the shadow file's functions and glibc's walks bionic has none of.
-- It also holds the functions bionic gained after API 24, the oldest Android supported, which the sysroot's headers declare at every level: `mblen`, `getsubopt`, `futimes`, `lutimes`, `futimesat`, `getrandom`, `getentropy`, `aligned_alloc` (`levels.c`), `glob`, `globfree` (`glob.c`), `posix_spawn` with its 26 attribute and file-action calls (`spawn.cpp`) `backtrace`, `backtrace_symbols`, `backtrace_symbols_fd` (`execinfo.cpp`) and the 19 complex calls of API 26, `clog`, `cpow` and the long-double ones (`complex.c`, bionic's libm files by the recipe). They are in the shared library alone, since a static program links a `libc.a` that has them.
-- `glob`, `posix_spawn` and `backtrace` are bionic's own code, its `glob.c` (FreeBSD's), `spawn.cpp` and `execinfo.cpp` at the bionic commit the recipe pins, fetched and compiled unchanged; what they call that bionic gained later (`sigaction64` and the 64-bit signal sets, `close_range`, `memfd_create`) is given hidden beside them, bionic's own function where the phone has it, else the same system call. Their headers are the NDK's own, kept in the build machine's toolchain with the level guard lifted from every call the library exports; a header alias with no symbol of its own (`spawn.h`'s `addchdir`, a rename of `addchdir_np`) keeps its guard, since a configure test links the name itself.
-- The complex calls are bionic's libm files, FreeBSD's msun and NetBSD's complex code, each compiled by the recipe as its own unit with libm's flags, `libm.h` exporting what `complex.h` declares; on 32-bit the six inverse long-double calls are the double ones, as bionic aliases them (`complex.c`). The library needs `libm.so` for them.
-- `wordexp` and `wordfree`, which bionic has at no level, are musl's own `wordexp.c` at a pinned release, forking the tree's `sh` as POSIX's way does, the layout's path written where musl names `/bin/sh` (`wordexp.c`); in the archive too, `libc.a` having none, and its header, musl's, in the library's `-dev`.
-- `confstr`, which bionic has at no level and make's `posix_spawn` way needs, is musl's own `confstr.c`, answering `_CS_PATH` with the tree's bin (`confstr.c`); in the archive too, its names in the toolchain's `unistd.h`. Of the 142 calls musl has and bionic at no level, measured 2026-12-22 against what 191 builds looked for, it is the one a program could not do without.
-- `sem_open`, `sem_close`, `sem_unlink`, `shm_open` and `shm_unlink`, which bionic lacks at every level, are musl's own files, glibc's way too: a file on the tmpfs initrc mounts at `/dev/shm`, opened and mapped, a new semaphore linked into place whole (`shm.c`); the other semaphore calls stay bionic's. In the archive too, the `sem_` ones by `wrap.flags`, `libc.a` holding ENOSYS stubs of them. `shm_open`'s declaration is andrux's own line in the toolchain's `sys/mman.h`.
-- A static program's name lookups go to netd's `dnsproxyd` while Android runs, as a dynamic one's do: `libc.a` holds bionic's whole proxy client but leaves its socket-opening slot, `__netdClientDispatch.dnsOpenProxy`, at a fallback that fails; `netd.c` fills it before `main` with Android's own `dns_open_proxy` from `libnetd_client`, so every request and answer is bionic's code (`server-mode/resolver.md`). The static archive alone; `wrap.flags` names it so every static link takes it.
-- Every name lookup is decided per call (`resolver.c`): while Android's `dnsproxyd` takes a connect, bionic's own lookup answers; when it is absent, Android stopped or not yet up, musl's stub resolver answers from the root's `etc/resolv.conf` and `etc/hosts`, musl's own files compiled each as its own unit behind `musl-net.h`, their names renamed into the library's own, the root's `etc` written by the recipe where musl names `/etc`. netd's answer is final, a failure included. musl's `getaddrinfo` answer is copied into bionic's shape, so bionic's `freeaddrinfo` frees it. In both libraries, the static one by `wrap.flags`.
-- Termux's `libandroid-utimes` is `levels.c`'s three calls, folded with no code of its own. C++ with no C++ runtime: the library needs `libc.so` and `libdl.so` alone.
-- One source file a topic, each opening with what it does; `compat.h` is what they share. No file passes 300 lines, and the build stops on one that does.
-- The system's paths are compiled in from the layout file: `BIONIC_COMPAT_SYSCONFDIR`, `BIONIC_COMPAT_HOMEDIR`, `BIONIC_COMPAT_NOLOGIN`; `shadow.h` carries `@BIONIC_COMPAT_SYSCONFDIR@` for the build to fill.
-- A dynamic program loads `libbionic-compat.so` ahead of `libc.so`; a static one links `libbionic-compat.a` with the linker's `--wrap` flags in `wrap.flags`.
-- Its package recipe reads this folder as `COMPAT_SRC`. The lookups are checked by `test/pwd-rule.sh`.
+- [What it gives](#what-it-gives)
+- [How a program finds it](#how-a-program-finds-it)
+- [What stands behind the calls](#what-stands-behind-the-calls)
+- [Its files](#its-files)
+- [How it is proven](#how-it-is-proven)
+
+## What it gives
+
+- **`calls.tsv` is the whole list:** each call, the header that declares it, the Android it first stands in, and how the static archive holds it. The builder opens the NDK's headers by it, the recipe exports by it and stops at a difference either way, and the test tries every name in it.
+- **The rule:** every call musl has and bionic lacks on Android 7, the oldest Android supported, and those bionic answers as Android's own system, not as Linux's. What stays out, with its reason, is at the top of the list.
+- **Answered as on Linux where bionic answers otherwise:**
+  - users and groups from the system's `etc/passwd` and `etc/group` first, then bionic's own ids;
+  - names on the network from `etc/resolv.conf` and `etc/hosts` while Android's own resolver is absent, services from `etc/services` first;
+  - `system`, `popen` and `wordexp` run the system's `sh`; temporary files go to its `tmp`;
+  - `setlocale` goes by `LC_ALL`, the category's variable and `LANG`, one category at a time;
+  - a letter is a letter in every script, by musl's tables, where bionic asks a library that newer Androids hide from a program outside them;
+  - `syslog` goes to the syslogd its owner started, else to Android's log, else nowhere;
+  - `faccessat` knows `AT_EACCESS`, and `tcsetattr`'s `TCSAFLUSH` works where Android's policy refuses it.
+
+## How a program finds it
+
+- **A dynamic program** names it as each on Linux names its libc, and it is marked global (`DF_1_GLOBAL`), which Android's loader searches ahead of everything a program names from Android 9 on; before that, the naming does it. Bionic's own function behind one of these is taken out of `libc.so` by name.
+- **A static program** links `libbionic-compat.a` with the linker flags in `wrap.flags`, which the recipe writes from the list. The archive holds no call r30's `libc.a` has right.
+- **Its headers:** the NDK's own, with the level guard lifted from every call the list names and a few lines added (`andrux-aports/builder/headers`); and those bionic lacks whole, in the package's `-dev`: `shadow.h`, `libintl.h`, `wordexp.h`, `sys/kd.h` and twelve more.
+
+## What stands behind the calls
+
+- **musl's own files** at one release, unchanged but for the paths the layout forces, each compiled as its own unit behind `musl.h` or `musl-net.h`, which give what they take from musl's insides.
+- **bionic's own files** at one commit, for what a phone with a newer Android has: `glob`, `posix_spawn`, `backtrace`, the complex calls, `nl_langinfo`, the hash tables.
+- **andrux's own**, where neither fits: one file a topic, each opening with what it does and why.
+- **A call bionic has on newer phones** is given there too, the same code on every level. One trap: where bionic's own newer call is made of the one given here (the `_unlocked` ones), ours asks bionic's by name, or the two would call each other for ever.
+- **A static program's name lookups** go to netd's `dnsproxyd` while Android runs, as a dynamic one's do (`netd.c`).
+
+## Its files
+
+- No file passes 300 lines, and the build stops on one that does.
+- The system's paths are compiled in from the layout file, by `BIONIC_COMPAT_` names the recipe gives.
+- It needs `libc.so`, `libm.so` and `libdl.so` alone, no C++ runtime.
+- Its recipe is `andrux-aports/main/libbionic-compat`, which reads this folder as `COMPAT_SRC`.
+
+## How it is proven
+
+- `test/compat-calls.sh`: every call tried on Google's own Android 7, 8, 9 and 14, dynamic and static, with no phone.
+- `test/pwd-rule.sh`: users and groups, on a phone.

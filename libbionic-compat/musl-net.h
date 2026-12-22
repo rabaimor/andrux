@@ -3,7 +3,8 @@
  * insides is given here; every name they define is renamed into this
  * library's own, __bionic_compat_musl_*, so neither libc.a's lookups in a
  * static link nor libc.so's in a dynamic one ever meet them: resolver.c
- * alone calls them, when Android's dnsproxyd is absent. Never installed. */
+ * alone calls them, when Android's dnsproxyd is absent, and serv.c the two
+ * for services. Never installed. */
 #ifndef BIONIC_COMPAT_MUSL_NET_H
 #define BIONIC_COMPAT_MUSL_NET_H
 #define _GNU_SOURCE
@@ -26,6 +27,34 @@
  * so musl's unused one can be declared) */
 #define __fopen_rb_ca(path, f, buf, len) ((void)(f), (void)(buf), fopen(path, "re"))
 #define __fclose_ca(f) fclose(f)
+
+/* musl's errors are negative, so one number can be a count or an error, where
+ * bionic's are positive: in these files each is bionic's own, negated, and
+ * resolver.c turns it back */
+#undef EAI_ADDRFAMILY
+#define EAI_ADDRFAMILY (-1)
+#undef EAI_AGAIN
+#define EAI_AGAIN (-2)
+#undef EAI_BADFLAGS
+#define EAI_BADFLAGS (-3)
+#undef EAI_FAIL
+#define EAI_FAIL (-4)
+#undef EAI_FAMILY
+#define EAI_FAMILY (-5)
+#undef EAI_MEMORY
+#define EAI_MEMORY (-6)
+#undef EAI_NODATA
+#define EAI_NODATA (-7)
+#undef EAI_NONAME
+#define EAI_NONAME (-8)
+#undef EAI_SERVICE
+#define EAI_SERVICE (-9)
+#undef EAI_SOCKTYPE
+#define EAI_SOCKTYPE (-10)
+#undef EAI_SYSTEM
+#define EAI_SYSTEM (-11)
+#undef EAI_OVERFLOW
+#define EAI_OVERFLOW (-14)
 
 /* its raw close */
 #define __syscall(n, ...) syscall(n, __VA_ARGS__)
@@ -64,6 +93,8 @@ static inline int __bionic_compat_musl_setcancelstate(int state, int *old)
 #define gethostbyname2_r __bionic_compat_musl_gethostbyname2_r
 #define gethostbyaddr __bionic_compat_musl_gethostbyaddr
 #define gethostbyaddr_r __bionic_compat_musl_gethostbyaddr_r
+#define getservbyname_r __bionic_compat_musl_getservbyname_r
+#define getservbyport_r __bionic_compat_musl_getservbyport_r
 #define res_query __bionic_compat_musl_res_query
 #define __res_send __bionic_compat_musl_res_send
 #define __res_mkquery __bionic_compat_musl_res_mkquery
@@ -88,6 +119,8 @@ int gethostbyname_r(const char *, struct hostent *, char *, size_t, struct hoste
 int gethostbyname2_r(const char *, int, struct hostent *, char *, size_t, struct hostent **, int *);
 struct hostent *gethostbyaddr(const void *, socklen_t, int);
 int gethostbyaddr_r(const void *, socklen_t, int, struct hostent *, char *, size_t, struct hostent **, int *);
+int getservbyname_r(const char *, const char *, struct servent *, char *, size_t, struct servent **);
+int getservbyport_r(int, const char *, struct servent *, char *, size_t, struct servent **);
 int res_query(const char *, int, int, unsigned char *, int);
 
 /* a flag bionic has none of, so no program sets it: musl's default path */

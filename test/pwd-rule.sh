@@ -5,7 +5,7 @@
 # since what it hands over is bionic's own: the static build's is the NDK's
 # libc.a, the shared build's the phone's own libc.so.
 #
-#   NDK=<ndk> LIB=<folder of pwd.c and wrap.flags> sh test/pwd-rule.sh build OUT
+#   NDK=<ndk> LIB=<folder of pwd.c and calls.tsv> sh test/pwd-rule.sh build OUT
 #       on a machine with the NDK: test/pwd-ask.c built both ways into OUT,
 #       the library's etc, home and nologin a scratch folder's on the phone
 #   sh test/pwd-rule.sh phone OUT SERIAL
@@ -30,7 +30,7 @@ build)
 	for c in pwd grp lines; do $CC -c -DBIONIC_COMPAT_STATIC "$LIB/$c.c" -o "$2/$c-static.o" || exit 2; done
 	"$T/llvm-ar" rcs "$2/libbionic-compat.a" "$2/pwd-static.o" "$2/grp-static.o" "$2/lines-static.o" &&
 	$CC -shared -fPIC -fvisibility=hidden "$LIB/pwd.c" "$LIB/grp.c" "$LIB/lines.c" -o "$2/libbionic-compat.so" &&
-	$CC -static "$here/pwd-ask.c" $(cat "$LIB/wrap.flags") "$2/libbionic-compat.a" -o "$2/ask-static" &&
+	$CC -static "$here/pwd-ask.c" -Wl,$(awk -F"\\t" '/^(get|set|end)(pw|gr|login)/ && $4 == "wrap" { printf "%s--wrap=%s", s, $1; s = "," }' "$LIB/calls.tsv") "$2/libbionic-compat.a" -o "$2/ask-static" &&
 	$CC "$here/pwd-ask.c" -L"$2" -lbionic-compat -Wl,-rpath,$P -o "$2/ask-dyn" || exit 2
 	echo "built: $2/ask-static, $2/ask-dyn, $2/libbionic-compat.so" ;;
 phone)

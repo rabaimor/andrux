@@ -1,24 +1,23 @@
-/* levels.c: the functions bionic gained after the oldest Android andrux runs
- * on, API 24, which the sysroot's headers declare at every level
- * (ndk-patches: stdlib.h, sys/time.h; toolchain.sh): mblen, getsubopt and
- * futimes, lutimes and futimesat, all bionic's from API 26, and getrandom,
- * getentropy and aligned_alloc, from 28. Termux's libandroid-support holds
- * some of them; here they are the one library's, since one library and one
- * program hold what Android forces (2026-12-19). musl's implementations, MIT:
- * each needs only what bionic has had since before API 24.
+/* levels.c: calls bionic gained after the oldest Android andrux runs on, API
+ * 24, which the sysroot's headers declare at every level, small enough to
+ * stand here: each needs only what bionic has had since before, or is one
+ * system call, whose ENOSYS on an older kernel programs know from Linux.
+ * The rest of them are musl's and bionic's own files, compiled unchanged by
+ * the recipe (calls.tsv).
  * In the shared library alone: a static program links r30's libc.a, which
- * has them all, and an archive member of ours beside it could collide. On a
- * phone with API 26 or newer, loaded ahead of bionic, these answer as
- * bionic's would. */
+ * has them all. On a phone whose bionic has them, loaded ahead of it, these
+ * answer as bionic's would. */
 #include "compat.h"
 
 #ifndef BIONIC_COMPAT_STATIC
 #include <fcntl.h>
-#include <string.h>
+#include <sys/mman.h>
 #include <sys/random.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/time.h>
+#include <sys/uio.h>
+#include <wchar.h>
 
 EXPORT int mblen(const char *s, size_t n)
 {
@@ -136,5 +135,86 @@ EXPORT int futimes(int fd, const struct timeval tv[2])
 	if (t == (struct timespec *)-1)
 		return -1;
 	return futimens(fd, t);
+}
+
+/* the mode of a link itself, which Linux has none of: bionic's fchmodat
+ * says so, and a file that is no link gets its mode */
+EXPORT int lchmod(const char *path, mode_t mode)
+{
+	return fchmodat(AT_FDCWD, path, mode, AT_SYMLINK_NOFOLLOW);
+}
+
+/* the program an open file holds; by its name in /proc on a kernel older
+ * than 3.19 */
+EXPORT int fexecve(int fd, char *const argv[], char *const env[])
+{
+	char path[32];
+
+	syscall(SYS_execveat, fd, "", argv, env, AT_EMPTY_PATH);
+	if (errno != ENOSYS)
+		return -1;
+	snprintf(path, sizeof path, "/proc/self/fd/%d", fd);
+	execve(path, argv, env);
+	if (errno == ENOENT)
+		errno = EBADF;
+	return -1;
+}
+
+EXPORT size_t wcsftime_l(wchar_t *s, size_t n, const wchar_t *format, const struct tm *t, locale_t l)
+{
+	(void)l;
+	return wcsftime(s, n, format, t);
+}
+
+EXPORT ssize_t copy_file_range(int in, off64_t *in_at, int out, off64_t *out_at, size_t len, unsigned flags)
+{
+	return syscall(SYS_copy_file_range, in, in_at, out, out_at, len, flags);
+}
+
+EXPORT int mlock2(const void *addr, size_t len, int flags)
+{
+	return flags ? syscall(SYS_mlock2, addr, len, flags) : mlock(addr, len);
+}
+
+/* a 64-bit number as the kernel takes it: whole, or as two */
+#ifdef __LP64__
+#define WHOLE(x) (x)
+#else
+#define WHOLE(x) (long)(x), (long)((unsigned long long)(x) >> 32)
+#endif
+
+EXPORT int sync_file_range(int fd, off64_t at, off64_t len, unsigned flags)
+{
+#ifdef __arm__
+	return syscall(SYS_arm_sync_file_range, fd, flags, WHOLE(at), WHOLE(len));
+#else
+	return syscall(SYS_sync_file_range, fd, WHOLE(at), WHOLE(len), flags);
+#endif
+}
+
+/* with no flags, the older calls, which every kernel has; the kernel takes
+ * the place in the file as two numbers on every machine */
+EXPORT ssize_t preadv64v2(int fd, const struct iovec *v, int n, off64_t at, int flags)
+{
+	if (!flags)
+		return at == -1 ? readv(fd, v, n) : preadv64(fd, v, n, at);
+	return syscall(SYS_preadv2, fd, v, n, (long)at, (long)(at >> 32), flags);
+}
+
+EXPORT ssize_t pwritev64v2(int fd, const struct iovec *v, int n, off64_t at, int flags)
+{
+	if (!flags)
+		return at == -1 ? writev(fd, v, n) : pwritev64(fd, v, n, at);
+	return syscall(SYS_pwritev2, fd, v, n, (long)at, (long)(at >> 32), flags);
+}
+
+EXPORT ssize_t preadv2(int fd, const struct iovec *v, int n, off_t at, int flags)
+{
+	return preadv64v2(fd, v, n, at, flags);
+}
+
+EXPORT ssize_t pwritev2(int fd, const struct iovec *v, int n, off_t at, int flags)
+{
+	return pwritev64v2(fd, v, n, at, flags);
 }
 #endif

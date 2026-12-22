@@ -1,0 +1,394 @@
+# calls.tsv: every call the library gives, one a line, read by the recipe
+# (what it exports and what the archive holds), by the builder's headers.py
+# (which declarations it opens to every level) and by the rig's test.
+#
+# The call; the header that declares it, - where none does, as on Linux; the
+# API level bionic has it from, 0 for always, - for none at any level; and
+# how the archive for static programs holds it: own, under its name, ahead
+# of libc.a's; wrap, through the linker's --wrap, since it calls bionic's or
+# lies in one object with calls that stay bionic's; -, not there, libc.a's
+# own being right.
+#
+# It is every call musl has and bionic lacks at API 24, the oldest Android,
+# and those bionic answers as Android's own system, not as Linux's (0). Left
+# out: what needs the inside of bionic's threads (cancellation, robust and
+# priority mutexes, a timed join) or its loader (dlinfo); message queues and
+# asynchronous I/O, whose kernel options Android leaves off; System V's
+# queues, semaphores and shared memory, as Android's kernels have none; C11's
+# threads, which the header gives below API 30; iconv and crypt, which the
+# packages libiconv and libxcrypt give; and h_errno, atexit and the dn_ and
+# res_ calls, which bionic's headers name otherwise.
+
+# users and groups: etc/passwd and etc/group first (pwd.c, grp.c)
+getpwnam	pwd.h	0	wrap
+getpwuid	pwd.h	0	wrap
+getpwnam_r	pwd.h	0	wrap
+getpwuid_r	pwd.h	0	wrap
+getpwent	pwd.h	26	wrap
+setpwent	pwd.h	26	wrap
+endpwent	pwd.h	26	wrap
+fgetpwent	pwd.h	-	own
+putpwent	pwd.h	-	own
+getgrnam	grp.h	0	wrap
+getgrgid	grp.h	0	wrap
+getgrnam_r	grp.h	0	wrap
+getgrgid_r	grp.h	0	wrap
+getgrouplist	grp.h	0	wrap
+initgroups	grp.h	0	wrap
+getgrent	grp.h	26	wrap
+setgrent	grp.h	26	wrap
+endgrent	grp.h	26	wrap
+fgetgrent	grp.h	-	own
+putgrent	grp.h	-	own
+getlogin	unistd.h	0	wrap
+getlogin_r	unistd.h	28	wrap
+
+# the shadow file, its lock, the shells (shadow.c, lock.c, shells.c)
+getspnam	shadow.h	-	own
+getspnam_r	shadow.h	-	own
+getspent	shadow.h	-	own
+setspent	shadow.h	-	own
+endspent	shadow.h	-	own
+fgetspent	shadow.h	-	own
+sgetspent	shadow.h	-	own
+putspent	shadow.h	-	own
+lckpwdf	shadow.h	-	own
+ulckpwdf	shadow.h	-	own
+getusershell	unistd.h	-	own
+setusershell	unistd.h	-	own
+endusershell	unistd.h	-	own
+
+# names on the network (resolver.c, serv.c, stubs.c)
+getaddrinfo	netdb.h	0	wrap
+getnameinfo	netdb.h	0	wrap
+gethostbyname	netdb.h	0	wrap
+gethostbyname2	netdb.h	0	wrap
+gethostbyname_r	netdb.h	0	wrap
+gethostbyname2_r	netdb.h	0	wrap
+gethostbyaddr	netdb.h	0	wrap
+gethostbyaddr_r	netdb.h	0	wrap
+getservbyname	netdb.h	0	wrap
+getservbyport	netdb.h	0	wrap
+getservbyname_r	netdb.h	-	own
+getservbyport_r	netdb.h	-	own
+getprotobyname	netdb.h	0	wrap
+getprotobynumber	netdb.h	0	wrap
+getprotoent	netdb.h	28	wrap
+setprotoent	netdb.h	28	wrap
+endprotoent	netdb.h	28	wrap
+sethostent	netdb.h	28	-
+endhostent	netdb.h	28	-
+getnetent	netdb.h	28	-
+setnetent	netdb.h	28	-
+endnetent	netdb.h	28	-
+ether_line	netinet/ether.h	-	own
+ether_ntohost	netinet/ether.h	-	own
+ether_hostton	netinet/ether.h	-	own
+sockatmark	sys/socket.h	-	own
+
+# a command by the shell, processes (musl's system.c, shell.c, spawn.cpp, levels.c)
+system	stdlib.h	0	own
+popen	stdio.h	0	wrap
+pclose	stdio.h	0	wrap
+posix_spawn	spawn.h	28	-
+posix_spawnp	spawn.h	28	-
+posix_spawnattr_init	spawn.h	28	-
+posix_spawnattr_destroy	spawn.h	28	-
+posix_spawnattr_setflags	spawn.h	28	-
+posix_spawnattr_getflags	spawn.h	28	-
+posix_spawnattr_setpgroup	spawn.h	28	-
+posix_spawnattr_getpgroup	spawn.h	28	-
+posix_spawnattr_setsigmask	spawn.h	28	-
+posix_spawnattr_setsigmask64	spawn.h	28	-
+posix_spawnattr_getsigmask	spawn.h	28	-
+posix_spawnattr_getsigmask64	spawn.h	28	-
+posix_spawnattr_setsigdefault	spawn.h	28	-
+posix_spawnattr_setsigdefault64	spawn.h	28	-
+posix_spawnattr_getsigdefault	spawn.h	28	-
+posix_spawnattr_getsigdefault64	spawn.h	28	-
+posix_spawnattr_setschedparam	spawn.h	28	-
+posix_spawnattr_getschedparam	spawn.h	28	-
+posix_spawnattr_setschedpolicy	spawn.h	28	-
+posix_spawnattr_getschedpolicy	spawn.h	28	-
+posix_spawn_file_actions_init	spawn.h	28	-
+posix_spawn_file_actions_destroy	spawn.h	28	-
+posix_spawn_file_actions_addopen	spawn.h	28	-
+posix_spawn_file_actions_addclose	spawn.h	28	-
+posix_spawn_file_actions_adddup2	spawn.h	28	-
+posix_spawn_file_actions_addchdir_np	spawn.h	34	-
+posix_spawn_file_actions_addfchdir_np	spawn.h	34	-
+fexecve	unistd.h	28	-
+wait3	sys/wait.h	-	own
+program_invocation_name	errno.h	-	own
+program_invocation_short_name	errno.h	-	own
+
+# the rights a program has (access.c)
+faccessat	unistd.h	0	own
+eaccess	unistd.h	-	own
+euidaccess	unistd.h	-	own
+issetugid	unistd.h	-	own
+secure_getenv	stdlib.h	-	own
+
+# files, folders and mounts (tmp.c, levels.c, glob.c, shm.c, musl's)
+tmpfile	stdio.h	0	own
+tmpfile64	stdio.h	0	own
+tmpnam	stdio.h	0	own
+tempnam	stdio.h	0	own
+setmntent	mntent.h	0	own
+endmntent	mntent.h	0	own
+getmntent	mntent.h	0	own
+getmntent_r	mntent.h	0	own
+hasmntopt	mntent.h	26	own
+addmntent	mntent.h	-	own
+versionsort	dirent.h	-	own
+getdents	dirent.h	-	own
+posix_getdents	dirent.h	-	own
+glob	glob.h	28	-
+globfree	glob.h	28	-
+futimes	sys/time.h	26	-
+lutimes	sys/time.h	26	-
+futimesat	sys/time.h	26	-
+lchmod	sys/stat.h	36	-
+statx	sys/stat.h	30	-
+renameat2	stdio.h	30	-
+copy_file_range	unistd.h	34	-
+syncfs	unistd.h	28	-
+sync_file_range	fcntl.h	26	-
+name_to_handle_at	fcntl.h	-	own
+open_by_handle_at	fcntl.h	-	own
+preadv2	sys/uio.h	33	-
+pwritev2	sys/uio.h	33	-
+preadv64v2	sys/uio.h	33	-
+pwritev64v2	sys/uio.h	33	-
+quotactl	sys/quota.h	26	-
+fanotify_init	sys/fanotify.h	-	own
+fanotify_mark	sys/fanotify.h	-	own
+get_current_dir_name	unistd.h	-	own
+posix_close	unistd.h	-	own
+pivot_root	-	-	own
+sem_open	semaphore.h	0	wrap
+sem_close	semaphore.h	0	wrap
+sem_unlink	semaphore.h	0	wrap
+shm_open	sys/mman.h	-	own
+shm_unlink	sys/mman.h	-	own
+
+# streams (stdio.c, musl's)
+fflush_unlocked	stdio.h	28	-
+fgetc_unlocked	stdio.h	28	-
+fputc_unlocked	stdio.h	28	-
+fread_unlocked	stdio.h	28	-
+fwrite_unlocked	stdio.h	28	-
+fputs_unlocked	stdio.h	28	-
+fgets_unlocked	stdio.h	28	-
+ctermid	stdio.h	26	-
+fopencookie	stdio.h	-	own
+getw	stdio.h	-	own
+putw	stdio.h	-	own
+cuserid	stdio.h	-	own
+fgetwc_unlocked	wchar.h	-	own
+fgetws_unlocked	wchar.h	-	own
+fputwc_unlocked	wchar.h	-	own
+fputws_unlocked	wchar.h	-	own
+getwc_unlocked	wchar.h	-	own
+getwchar_unlocked	wchar.h	-	own
+putwc_unlocked	wchar.h	-	own
+putwchar_unlocked	wchar.h	-	own
+
+# the system's log and records of logins (syslog.c, stubs.c)
+syslog	syslog.h	0	wrap
+vsyslog	syslog.h	0	wrap
+openlog	syslog.h	0	wrap
+closelog	syslog.h	0	wrap
+setlogmask	syslog.h	0	wrap
+setutxent	-	-	own
+getutxent	-	-	own
+getutxid	-	-	own
+getutxline	-	-	own
+pututxline	-	-	own
+endutxent	-	-	own
+updwtmpx	utmpx.h	-	own
+utmpxname	utmpx.h	-	own
+getutid	utmp.h	-	own
+getutline	utmp.h	-	own
+updwtmp	utmp.h	-	own
+
+# text and numbers (musl's, text.c, levels.c)
+strverscmp	string.h	-	own
+explicit_bzero	string.h	-	own
+bcmp	-	-	own
+bcopy	-	-	own
+bzero	-	-	own
+index	-	-	own
+rindex	-	-	own
+ffsl	-	26	-
+ffsll	-	26	-
+swab	-	28	-
+a64l	stdlib.h	-	own
+l64a	stdlib.h	-	own
+ecvt	stdlib.h	-	own
+fcvt	stdlib.h	-	own
+gcvt	stdlib.h	-	own
+strtod_l	-	26	-
+strtof_l	-	26	-
+getsubopt	stdlib.h	26	-
+mblen	stdlib.h	26	-
+qsort_r	stdlib.h	36	-
+hcreate	search.h	28	-
+hdestroy	search.h	28	-
+hsearch	search.h	28	-
+hcreate_r	search.h	28	-
+hdestroy_r	search.h	28	-
+hsearch_r	search.h	28	-
+wordexp	wordexp.h	-	own
+wordfree	wordexp.h	-	own
+wcswcs	wchar.h	-	own
+wcsftime_l	wchar.h	28	-
+wctrans	bits/wctype.h	26	-
+towctrans	bits/wctype.h	26	-
+wctrans_l	wctype.h	26	-
+towctrans_l	wctype.h	26	-
+strfmon	monetary.h	-	own
+strfmon_l	monetary.h	-	own
+fmtmsg	fmtmsg.h	-	own
+
+# the language a program is asked for (locale.c)
+setlocale	locale.h	0	wrap
+newlocale	locale.h	0	wrap
+
+# what a letter is, in every script, by musl's tables: bionic asks a library of Android's that newer ones hide from a program outside it
+iswalnum	bits/wctype.h	0	-
+iswalpha	bits/wctype.h	0	-
+iswblank	bits/wctype.h	0	-
+iswcntrl	bits/wctype.h	0	-
+iswdigit	bits/wctype.h	0	-
+iswgraph	bits/wctype.h	0	-
+iswlower	bits/wctype.h	0	-
+iswprint	bits/wctype.h	0	-
+iswpunct	bits/wctype.h	0	-
+iswspace	bits/wctype.h	0	-
+iswupper	bits/wctype.h	0	-
+iswxdigit	bits/wctype.h	0	-
+iswctype	bits/wctype.h	0	-
+towlower	bits/wctype.h	0	-
+towupper	bits/wctype.h	0	-
+wctype	bits/wctype.h	0	-
+iswalnum_l	wctype.h	0	-
+iswalpha_l	wctype.h	0	-
+iswblank_l	wctype.h	0	-
+iswcntrl_l	wctype.h	0	-
+iswdigit_l	wctype.h	0	-
+iswgraph_l	wctype.h	0	-
+iswlower_l	wctype.h	0	-
+iswprint_l	wctype.h	0	-
+iswpunct_l	wctype.h	0	-
+iswspace_l	wctype.h	0	-
+iswupper_l	wctype.h	0	-
+iswxdigit_l	wctype.h	0	-
+iswctype_l	wctype.h	0	-
+towlower_l	wctype.h	0	-
+towupper_l	wctype.h	0	-
+wctype_l	wctype.h	0	-
+wcwidth	wchar.h	0	-
+wcswidth	wchar.h	0	-
+
+# languages: the text asked for, given back (text.c); bionic's langinfo.cpp, nl_types.cpp
+gettext	libintl.h	-	own
+dgettext	libintl.h	-	own
+dcgettext	libintl.h	-	own
+ngettext	libintl.h	-	own
+dngettext	libintl.h	-	own
+dcngettext	libintl.h	-	own
+textdomain	libintl.h	-	own
+bindtextdomain	libintl.h	-	own
+bind_textdomain_codeset	libintl.h	-	own
+nl_langinfo	langinfo.h	26	-
+nl_langinfo_l	langinfo.h	26	-
+catopen	nl_types.h	26	-
+catgets	nl_types.h	26	-
+catclose	nl_types.h	26	-
+
+# time (musl's)
+timespec_get	time.h	29	-
+getdate	time.h	-	own
+getdate_err	time.h	-	own
+stime	time.h	-	own
+adjtime	sys/time.h	-	own
+ftime	sys/timeb.h	-	own
+ualarm	unistd.h	-	own
+
+# memory and random numbers (levels.c, musl's)
+aligned_alloc	stdlib.h	28	-
+reallocarray	malloc.h	29	-
+valloc	stdlib.h	-	own
+memfd_create	sys/mman.h	30	-
+mlock2	sys/mman.h	30	-
+remap_file_pages	sys/mman.h	-	own
+membarrier	sys/membarrier.h	-	own
+getrandom	sys/random.h	28	-
+getentropy	bits/getentropy.h	28	-
+
+# threads and signals (threads.c, signal.c, musl's)
+pthread_getname_np	pthread.h	26	-
+pthread_setschedprio	pthread.h	28	-
+pthread_getaffinity_np	pthread.h	36	-
+pthread_setaffinity_np	pthread.h	36	-
+pthread_getconcurrency	pthread.h	-	own
+pthread_setconcurrency	pthread.h	-	own
+sighold	signal.h	26	-
+sigignore	signal.h	26	-
+sigpause	signal.h	26	-
+sigrelse	signal.h	26	-
+sigset	signal.h	26	-
+sigandset	signal.h	-	own
+sigorset	signal.h	-	own
+sigisemptyset	signal.h	-	own
+bsd_signal	signal.h	-	own
+
+# the system (musl's, confstr.c)
+confstr	unistd.h	-	own
+getdtablesize	unistd.h	-	own
+gethostid	unistd.h	-	own
+getpass	unistd.h	-	own
+vhangup	unistd.h	-	own
+getdomainname	unistd.h	26	-
+setdomainname	unistd.h	26	-
+getloadavg	stdlib.h	29	-
+ulimit	ulimit.h	-	own
+isastream	stropts.h	-	own
+
+# the stack, for a crash report (execinfo.cpp)
+backtrace	execinfo.h	33	-
+backtrace_symbols	execinfo.h	33	-
+backtrace_symbols_fd	execinfo.h	33	-
+
+# complex and decimal mathematics (bionic's libm, musl's)
+clog	complex.h	26	-
+clogf	complex.h	26	-
+clogl	complex.h	26	-
+cpow	complex.h	26	-
+cpowf	complex.h	26	-
+cpowl	complex.h	26	-
+cacosl	complex.h	26	-
+casinl	complex.h	26	-
+catanl	complex.h	26	-
+cacoshl	complex.h	26	-
+casinhl	complex.h	26	-
+catanhl	complex.h	26	-
+ccosl	complex.h	26	-
+csinl	complex.h	26	-
+ctanl	complex.h	26	-
+ccoshl	complex.h	26	-
+csinhl	complex.h	26	-
+ctanhl	complex.h	26	-
+cexpl	complex.h	26	-
+exp10	math.h	-	own
+exp10f	math.h	-	own
+exp10l	math.h	-	own
+pow10	math.h	-	own
+pow10f	math.h	-	own
+pow10l	math.h	-	own
+
+# the terminal (tty.c)
+tcsetattr	termios.h	0	wrap
+tcgetwinsize	-	35	-
+tcsetwinsize	-	35	-

@@ -17,6 +17,7 @@
 #include <glob.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <unistd.h>
 
 #define REPLACE_GETOPT
 #define issetugid() 0

@@ -93,14 +93,14 @@ EXPORT int OURS(getaddrinfo)(const char *host, const char *serv, const struct ad
 		return REAL(getaddrinfo)(host, serv, hint, res);
 	struct addrinfo *m;
 	int r = MUSL(getaddrinfo)(host, serv, hint, &m);
-	return r ? r : bionic_shape(m, res);
+	return r ? -r : bionic_shape(m, res);
 }
 
 EXPORT int OURS(getnameinfo)(const struct sockaddr *sa, socklen_t len, char *host, size_t hl, char *serv, size_t sl, int flags)
 {
 	if (android_dns())
 		return REAL(getnameinfo)(sa, len, host, hl, serv, sl, flags);
-	return MUSL(getnameinfo)(sa, len, host, hl > INT32_MAX ? INT32_MAX : (socklen_t)hl,
+	return -MUSL(getnameinfo)(sa, len, host, hl > INT32_MAX ? INT32_MAX : (socklen_t)hl,
 		serv, sl > INT32_MAX ? INT32_MAX : (socklen_t)sl, flags);
 }
 
