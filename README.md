@@ -35,10 +35,10 @@ Every decision, with what is still open: [direction](docs/direction.md).
 
 ### The way to 1.0: stages 0 to 5, now in stage 0
 
-As of 2026-12-22, of 47 steps: 21 done, 2 under way, 2 built and not yet run, 14 decided, 1 being looked into, 7 open.
+As of 2026-12-22, of 48 steps: 22 done, 3 under way, 2 built and not yet run, 13 decided, 1 being looked into, 7 open.
 A check means it runs on a real phone; what is still missing is a step of its own.
 
-#### Stage 0: the base and its tools, 21 of 30 done
+#### Stage 0: the base and its tools, 22 of 30 done
 
 - [x] **The tree**: one folder, `/data/sysroot`, laid out as Linux's own, every path compiled in. Runs on a phone since 2026-12-16.
 - [x] **`bionicbox`**: the base's own program, one static file in Rust; `enter`, `initrc`, `sud` and `af` are its commands. Runs on a phone since 2026-12-16.
@@ -60,8 +60,8 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [x] **`af stop` and `af start`**: Android's own side, its apps and its screen, stopped and brought back without a reboot, nothing written. Runs on a phone since 2026-12-19.
 - [x] What keeps the phone cool stays while Android is stopped: every service named for heat. Runs on a phone since 2026-12-22.
 - [x] **A network of its own** while Android is stopped, a service its owner turns on once: Wi-Fi with an address, names and IPv6 13 seconds after `af stop`, gone before Android returns. Runs on a phone since 2026-12-22.
-- [x] **Android's killers**: all that can reach andrux are known and were tried on a phone. A service with a user number under 10000 is safe from them, unless it has a file open in `/sdcard`: Android ends whoever is there each time it starts, and `af stop` names them. A job that takes too much memory makes Android close the apps; with Android stopped, the kernel ends the job itself. Works since 2026-12-22.
-- [ ] **A limit on andrux's memory**, one value its owner sets, off as shipped: with Android running, a job that takes too much is then ended and the apps stay. Decided 2026-12-22, still to do.
+- [x] **Android's killers**: all that can reach andrux are known and were tried on a phone. A service with a user number under 10000 is safe from them, unless it has a file open in `/sdcard`: Android ends whoever is there as it starts, and `af stop` names them. Works since 2026-12-22.
+- [x] **A limit on andrux's memory**, one value its owner sets, off as shipped: a job past it is ended by the kernel, where Android would close the apps instead. Runs on a phone since 2026-12-22.
 - [ ] **Services asked to stop in order** when the phone restarts or goes off, as on Linux, from Android 8 on. Built 2026-12-22, not yet run on a phone; left: a real restart with it.
 - [x] **apk and abuild**: Alpine's package manager and builder, against Android's C library. Runs on a phone since 2026-12-19.
 - [ ] **The recipes**, how each package is built: converted once from Termux's, our own from then on; 273 of 381 by script. Works since 2026-12-19; left: the rest, by hand.
@@ -71,10 +71,11 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [ ] The key that signs the packages. Decided 2026-12-16, still to do.
 - [ ] **The gate**: a dozen typical packages, built as they will ship, run on the test phone with Android stopped before the rest are built. Decided 2026-12-19, still to do.
 
-#### Stage 1: the base alone, on phones, 0 of 6 done
+#### Stage 1: the base alone, on phones, 0 of 7 done
 
 - [ ] The base put on the test phone by the release alone, and taken away again. Decided 2026-12-19, still to do.
 - [ ] The base on phones in daily use, beside what they run today. Decided 2026-12-20, still to do.
+- [ ] **The base for 32-bit phones**, armv7, tried whole on a phone. Runs on a phone since 2026-12-22; left: one whose kernel is 32-bit too.
 - [ ] When the phone may sleep while andrux works. Not looked into yet.
 - [ ] Sound and shared storage for a plain user. Being looked into since 2026-12-22.
 - [ ] Logs and timed jobs. Not decided yet.
