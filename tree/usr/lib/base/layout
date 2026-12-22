@@ -31,12 +31,27 @@ usr/bin                             d base base 755  prog
 usr/lib                             d base base 755  prog
 usr/lib/base                      d base base 755  prog
 usr/local                           d base base 755  data
+usr/local/bin                       d base base 755  data
+usr/local/lib                       d base base 755  data
+usr/local/share                     d base base 755  data
+usr/share                           d base base 755  data
+usr/share/man                       d base base 755  data
+usr/share/misc                      d base base 755  data
 usr/sbin                            l base base -    data bin
 bin                                 l base base -    data usr/bin
 sbin                                l base base -    data usr/bin
 lib                                 l base base -    data usr/lib
 etc                                 d base base 755  data
 etc/skel                            d base base 755  data
+etc/opt                             d base base 755  data
+etc/crontabs                        d base base 755  data
+etc/crontabs/root                   f 0    0    600  data
+etc/periodic                        d base base 755  data
+etc/periodic/15min                  d base base 755  data
+etc/periodic/hourly                 d base base 755  data
+etc/periodic/daily                  d base base 755  data
+etc/periodic/weekly                 d base base 755  data
+etc/periodic/monthly                d base base 755  data
 etc/enter.conf                      f base base 644  data
 etc/hostname                        f base base 644  data
 etc/hosts                           f base base 644  data
@@ -48,11 +63,27 @@ etc/shells                          f base base 644  data
 etc/os-release                      l base base -    data ../usr/lib/os-release
 var                                 d base base 755  data
 var/lib                             d base base 755  data
+var/lib/misc                        d base base 755  data
 var/log                             d base base 755  data
+var/cache                           d base base 755  data
+var/cache/misc                      d base base 755  data
+var/local                           d base base 755  data
+var/mail                            d base base 755  data
+var/opt                             d base base 755  data
+var/spool                           d base base 755  data
+var/spool/cron                      d base base 755  data
+var/spool/cron/crontabs             l base base -    data ../../../etc/crontabs
+var/spool/mail                      l base base -    data ../mail
+var/run                             l base base -    data ../run
+var/lock                            l base base -    data ../run/lock
+var/tmp                             d 0    0    1777 data
+var/empty                           d 0    0    555  data
 run                                 d base base 755  data
 tmp                                 d 0    0    1777 data
 home                                d base base 755  data
 home/*                              d user user 0700 data
+opt                                 d base base 755  data
+srv                                 d base base 755  data
 root                                d 0    0    700  data
 usr/bin/base-layout                 f base base 755  prog
 usr/lib/base/layout               f base base 644  prog
