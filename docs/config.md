@@ -39,8 +39,10 @@ Built whole by root at each entry, by the door, `enter` (`bionicbox/src/environ.
 | `etc/enter.conf`, `shell` | the shell of a user whose `etc/passwd` line names none, as Android's own users have no lines | busybox's `sh`, `usr/bin/sh` |
 | `etc/enter.conf`, `android` | names of Android's own variables handed to every session beside AOSP's | AOSP's list alone |
 | `etc/enter.conf`, `pass` | names of variables handed on from the caller, beside the five above | those five alone |
+| `etc/enter.conf`, `memory` | the most memory the whole system may use together, as `1500M`, and a third of it more as swap; over it the kernel ends the system's largest process, never one of Android's apps | no limit |
 
 - A command, `enter -c` or a service's, reads no profile, as on Linux: only what the door hands.
+- `memory` holds for a session from its next `enter`, and for every service once dinit has started under it; a new value is set for all of them by the next `enter`. Files in RAM, `run` and `/dev/shm`, count too.
 - busybox's `sh` reads `/etc/profile` by a path compiled in, which its recipe must point at the tree's `etc/profile`; until it does, a login of busybox's `sh` reads none.
 
 ## 4. A user's shell

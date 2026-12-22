@@ -11,9 +11,9 @@
 //! run/user/<uid> for each user of etc/passwd; tmp stays on storage unless
 //! etc/fstab names it a tmpfs; dinit's OOM score is Linux's default, 0,
 //! never its caller's; dinit starts at the root of the cgroups, out of any
-//! process group Android gave its caller (os/cgroup.rs). When it mounted
-//! run itself, a new boot, it
-//! runs tmpfiles' rules once. /dev/shm becomes a RAM folder when it is not
+//! process group Android gave its caller (os/cgroup.rs), or in the memory
+//! group of an owner's limit (os/memory.rs). When it mounted run itself, a
+//! new boot, it runs tmpfiles' rules once. /dev/shm becomes a RAM folder when it is not
 //! there; etc/machine-id is written once. It writes Android's environment
 //! for sshd's logins into run/sshd/android-environ.conf. Then it starts
 //! dinit as root in its own session, in its container mode, -o, with
@@ -33,10 +33,11 @@
 //! context that may not run it (19); its own path proven in init's view
 //! (21); run and tmp as RAM folders by the table and fstab, left as they are
 //! when mounted, unmounted again when a label fails, /dev/shm and
-//! machine-id kept (18, 43, 44). No kernel rig yet: its mounts run for real
-//! only on a phone. On the a53, 12-19, from adb's root shell: its mounts,
-//! and dinit with a service, in their own session, outlived Android's own
-//! stop and start, adbd's restart among it.
+//! machine-id kept (18, 43, 44); dinit under the memory limit (69). No
+//! kernel rig yet: its mounts run for real only on a phone. On the a53,
+//! 12-19, from adb's root shell: its mounts, and dinit with a service, in
+//! their own session, outlived Android's own stop and start, adbd's restart
+//! among it.
 mod ram;
 mod sshenv;
 use crate::environ;
@@ -182,6 +183,8 @@ pub fn main(me: String, args: Vec<String>) -> i32 {
             Err(e) => say(&format!("[!] still in Android's process group, {e}: dinit ends when Android ends this caller")),
         }
     }
+    // Under the owner's limit on the system's memory, when enter.conf sets one.
+    if let Err(e) = os::limit_memory(false, |l| say(&format!("    {l}"))) { say(&format!("[!] the memory limit could not be set: {e}")); }
     // One umask for dinit and its services, Linux's own.
     crate::sys::set_umask(0o022);
     // One OOM score for dinit and every service, Linux's default, never the

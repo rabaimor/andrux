@@ -18,7 +18,8 @@
 //!   4. into init's own view of the mounts, setns, unless there already;
 //!   5. in init's view, checked: the home made on a first entry, with the
 //!      table's mode, and run/user/<uid>; out of the process group of the app
-//!      the caller's shell is in, if it is in one;
+//!      the caller's shell is in, if it is in one; into the memory group of
+//!      enter.conf's memory line, if it has one;
 //!   6. the session's environment built whole; the drop, setgroups with the
 //!      whole list, then the group, then the number, all three of each;
 //!   7. the drop read back from /proc/self/status; umask 022; the home, with
@@ -34,15 +35,16 @@
 //! on keep their own bytes.
 //!
 //! What its rigs prove. test/enter-rig.sh, its logic against a stand-in
-//! kernel (each act a logged line, each fault a file), cases 1 to 44: the
-//! refusals, the default user, the home and skel, the environment whole and
-//! zygote's, the users' files, the groups, --dir, the read-back.
+//! kernel (each act a logged line, each fault a file), cases 1 to 45 and 66
+//! to 68: the refusals, the default user, the home and skel, the environment
+//! whole and zygote's, the users' files, the groups, --dir, the read-back,
+//! the memory limit.
 //! test/kernel-rig.sh, by the kernel itself in a user namespace (cases 20 to
 //! 27): from another view of the mounts into init's, uid, gid and the whole
 //! group list set and read back, the home 0700 and run/user/<uid> made, skel
 //! once, an app by number with bionic's name, root without a drop, uid 2000
 //! refused, --dir in the same folder or another view's, --guide making
-//! nothing.
+//! nothing; and the memory limit held by the kernel (61 to 63).
 mod inside;
 mod landed;
 mod user;

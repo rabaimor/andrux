@@ -15,7 +15,7 @@
 #     edited by sed in a copy of tree/; layout-rig runs whole, CASE 0.
 #
 # Run inside the same capped scope as the rigs, the kernel rig's busybox named:
-#   RIG_BUSYBOX=/tmp/kernel-rig-bb/busybox systemd-run --user --scope -q -p TasksMax=300 -p MemoryMax=1G timeout 3600 bash test/enter-mutants.sh
+#   RIG_BUSYBOX=/tmp/kernel-rig-bb/busybox systemd-run --user --scope -q -p Delegate=yes -p TasksMax=300 -p MemoryMax=1G timeout 3600 bash test/enter-mutants.sh
 # about an hour: a kernel-rig row runs that rig's files it names.
 # Without RIG_BUSYBOX the kernel rig's rows fail as not run. MUTANTS=<text>
 # runs only the rows whose name holds it, RIGS=kernel-rig those of that rig.
@@ -172,6 +172,21 @@ rs "a passwd line's home a full path" 33 users.rs $'if !get(5).starts_with(\'/\'
 rs "a passwd line's number digits alone" 33 users.rs $'if number(get(2)).is_none() { bad = Some(format!("its number, \'{}\', is none", get(2))); }' ''
 rs "a group by its members alone" 33 users.rs "if !members.split(',').any(|m| m == name) { continue; }" ''
 rs "a group line's number digits alone" 33 users.rs 'match number(num) {' 'match Some(num.parse::<u32>().unwrap_or(0)) {'
+
+# ---------------------------------------------------------------- the memory limit, os/memory.rs
+rs "the memory limit in a session" 66 cmd/enter/inside.rs 'os::limit_memory(g, |l| note(&format!("    {l}")))' 'Ok::<(), String>(())'
+rs "the memory limit before dinit" 69 cmd/initrc/mod.rs 'os::limit_memory(false, |l| say(&format!("    {l}")))' 'Ok::<(), String>(())'
+rs "the memory limit's guide does nothing" 66 os/memory.rs 'if guide { return Ok(()); }' ''
+rs "the memory limit's least" 67 os/memory.rs '.filter(|n| *n >= LEAST)' ''
+rs "the memory limit in whole pages" 66 os/memory.rs 'mem / 3 & PAGES' 'mem / 3'
+rs "the memory limit written only when it is another" 66 os/memory.rs 'if read(&f) != n { write(&f, &n)?; }' 'write(&f, &n)?;'
+rs "the memory limit raised in v1's order" 66 os/memory.rs 'mem > now' 'false'
+rs "no group left without its memory limit" 67 os/memory.rs 'if set.is_err() && new {' 'if false {'
+rs "a group that was there kept when its new limit is refused" 67 os/memory.rs 'if set.is_err() && new {' 'if set.is_err() {'
+rs "memory groups told by what the kernel has" 68 os/memory.rs 'names_memory(&format!("{m}/cgroup.controllers")).then_some((m, false))' 'Some((m, false))'
+rs "memory handed on to v2's groups" 61 os/memory.rs 'write(&handed, "+memory")?;' '' kernel-rig mem
+rs "the memory limit's swap" 61 os/memory.rs '("memory.swap.max", swap)' '("memory.swap.max", mem)' kernel-rig mem
+rs "a session in the memory group" 62 os/memory.rs 'write(&format!("{dir}/cgroup.procs"), "$$")?;' '' kernel-rig mem
 
 # ---------------------------------------------------------------- the boot entry, initrc.rs
 rs "the boot entry's proof of its own path" 21 cmd/initrc/mod.rs 'if !same_file(&format!("{}{me}", os::sysp("/proc/1/root")), &me) {' 'if false {'

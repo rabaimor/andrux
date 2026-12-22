@@ -25,7 +25,7 @@ pub fn in_process_group(cgroup: &str) -> bool { cgroup.lines().any(|l| l.splitn(
 
 /// The mount point of the hierarchy a line of /proc/self/cgroup names:
 /// cgroup2 for "0::", else the v1 mount carrying its controllers.
-fn mount_of(ctrls: &str, mountinfo: &str) -> Option<String> {
+pub(super) fn mount_of(ctrls: &str, mountinfo: &str) -> Option<String> {
     for l in mountinfo.lines() {
         let Some((left, right)) = l.split_once(" - ") else { continue };
         let Some(mp) = left.split_whitespace().nth(4) else { continue };

@@ -84,6 +84,17 @@ pub fn rename(a: &str, b: &str) -> io::Result<()> {
     log(&format!("mv -f {a} {b}"));
     std::fs::rename(a, b)
 }
+/// Words into a file of the kernel's, one that is there already: with the
+/// flag that makes a file, a missing one would read as "permission denied".
+pub fn put(p: &str, words: &str) -> io::Result<()> {
+    use std::io::Write;
+    #[cfg(feature = "rig")]
+    {
+        log(&format!("echo {words} > {p}"));
+        if fault(&format!("fail-{}", p.rsplit('/').next().unwrap_or(""))) { return Err(failed()); }
+    }
+    std::fs::OpenOptions::new().write(true).create(cfg!(feature = "rig")).truncate(true).open(p)?.write_all(words.as_bytes())
+}
 pub fn mount_tmpfs(tgt: &str, opts: &str) -> io::Result<()> {
     #[cfg(feature = "rig")]
     {

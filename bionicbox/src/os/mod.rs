@@ -5,16 +5,21 @@
 //!
 //! This part: the system's folders, compiled in from its layout file, and
 //! Android's own paths; act.rs the acts, ids.rs the numbers read back,
-//! init.rs what Android's init is asked, network.rs the kernel's network.
+//! init.rs what Android's init is asked, network.rs the kernel's network,
+//! cgroup.rs the way out of Android's process group, memory.rs the limit on
+//! the system's memory.
 mod act;
 mod cgroup;
 mod ids;
 mod init;
+mod memory;
 mod network;
 pub use act::*;
-pub use cgroup::*;
+use cgroup::mount_of;
+pub use cgroup::{in_process_group, leave_process_group, process_groups};
 pub use ids::*;
 pub use init::*;
+pub use memory::limit_memory;
 pub use network::*;
 
 // The system's folders, from its layout file, compiled in by build.sh as

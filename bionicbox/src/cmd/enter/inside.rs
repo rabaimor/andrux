@@ -118,6 +118,8 @@ pub(super) fn in_init(d: &Door, w: &Who, c: &str) -> ! {
             }
         }
     }
+    // Under the owner's limit on the system's memory, when enter.conf sets one.
+    if let Err(e) = os::limit_memory(g, |l| note(&format!("    {l}"))) { say(&format!("[!] the memory limit could not be set: {e}")); }
     // A normal process: the kernel may pick it when memory runs out.
     let oom = os::sysp("/proc/self/oom_score_adj");
     if !g {

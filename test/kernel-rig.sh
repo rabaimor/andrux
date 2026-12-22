@@ -23,19 +23,22 @@
 # From the environment, with no default: NDK and RUST_TOOLS, as
 # bionicbox/build.sh reads them.
 #
-# Its cases are five files beside it, sourced inside the sandbox:
+# Its cases are six files beside it, sourced inside the sandbox:
 # kernel-rig-sud.sh, sud and its stand-ins, 1 to 19; kernel-rig-door.sh, the
 # door, 20 to 27, and the commands' names, 28; kernel-rig-tty.sh, the caller's
 # terminal under sud, 29 to 50 and 57; kernel-rig-hold.sh, a start held at each
 # step, sud's restart, stock su and login on a terminal, 51 to 56;
-# kernel-rig-net.sh, the kernel's routing rules after af stop, 58 to 60.
+# kernel-rig-net.sh, the kernel's routing rules after af stop, 58 to 60;
+# kernel-rig-mem.sh, an owner's limit on the system's memory, 61 to 63.
 # RIG_CASES="tty" runs those of one alone, hold only after tty.
 #
 # test/app-tty.c is no part of it: an app in miniature for a real phone, which
 # has the one thing no sandbox does, Android's SELinux domains.
 #
 # Start it inside a scope that caps its tasks and memory:
-#   RIG_BUSYBOX=/tmp/kernel-rig-bb/busybox systemd-run --user --scope -q -p TasksMax=300 -p MemoryMax=1G timeout 600 bash test/kernel-rig.sh
+#   RIG_BUSYBOX=/tmp/kernel-rig-bb/busybox systemd-run --user --scope -q -p Delegate=yes -p TasksMax=300 -p MemoryMax=1G timeout 600 bash test/kernel-rig.sh
+# Delegate=yes hands the scope's groups to the rig: without it systemd ends the
+# whole scope once the kernel ends one process of it for memory, as 62 asks.
 set -u
 PATH=/usr/bin
 export PATH
@@ -68,10 +71,15 @@ if [ "${1-}" != --inside ]; then
 	"$CLANG" --target=x86_64-linux-android24 -static -O2 -o "$S/out/sud-tty" "$HERE/test/sud-tty.c" \
 		|| { echo "sud-tty.c did not build: nothing ran"; exit 2; }
 	cp "$HERE/test/sud-client.py" "$HERE"/test/tty*.py "$S/out/"
+	# the memory cases' tree is this scope: its processes into one group under it
+	cg=/sys/fs/cgroup$(sed -n 's/^0:://p' /proc/self/cgroup); cg=${cg%/rig-own}
+	[ "$(systemctl --user show -p Delegate --value "${cg##*/}")" = yes ] || { echo "the scope is not delegated: start it by the line in this file's head; nothing ran"; rm -f "$S/lock"; exit 2; }
+	mkdir -p "$cg/rig-own" || exit 2
+	for p in $(cat "$cg/cgroup.procs"); do echo "$p" > "$cg/rig-own/cgroup.procs"; done 2>/dev/null
 	# every signal's handling the default inside, whatever the rig was started
 	# under: nohup's ignored hangup would hide a guard against one
 	unshare --user --map-root-user --map-auto --setgroups allow --pid --fork --mount-proc --mount --net \
-		env -i --default-signal PATH=/usr/bin RIG_BUSYBOX="$bb" RIG_CASES="${RIG_CASES:-sud door tty hold net}" bash "$0" --inside
+		env -i --default-signal PATH=/usr/bin RIG_BUSYBOX="$bb" RIG_CG="$cg" RIG_CASES="${RIG_CASES:-sud door tty hold net mem}" bash "$0" --inside
 	rc=$?
 	rm -f "$S/lock"
 	exit $rc
