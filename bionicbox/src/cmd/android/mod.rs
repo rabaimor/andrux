@@ -21,13 +21,14 @@
 //! leaves the kernel's network as Linux has it, for whatever network its
 //! owner uses next (network.rs), and last it starts solo, the service of
 //! dinit's in which an owner enables what shall run only while Android is
-//! stopped (solo.rs). It names what is left outside init's
-//! services and kills nothing of it, or with -f every one of them but its own
-//! callers and their session, andrux's processes and init's own helpers, the
-//! root solution's daemons and other root shells among them; and it reads
-//! the kernel's log since the stop for errors, and init's states for
-//! a service restarting. By default Android comes back by itself after
-//! RETURN_MINUTES, since a stop takes Wi-Fi and with it a way in over ssh.
+//! stopped (solo.rs). It names what is left outside init's services and kills
+//! nothing of it, or with -f every one of them but its own callers and their
+//! session, andrux's processes and init's own helpers, the root solution's
+//! daemons and other root shells among them; it names who of it stands in the
+//! shared storage, which Android's return ends (storage.rs); and it reads the
+//! kernel's log since the stop for errors, and init's states for a service
+//! restarting. By default Android comes back by itself after RETURN_MINUTES,
+//! since a stop takes Wi-Fi and with it a way in over ssh.
 //!
 //! start ends solo and what runs in it, then asks init, by ctl.start, for
 //! every service the stop took, in the reverse order, and waits until each
@@ -52,6 +53,7 @@ mod solo;
 mod watchdog;
 mod start;
 mod stop;
+mod storage;
 use crate::{os, sys};
 pub use record::kept_environ;
 use std::io::{Read, Write};
@@ -120,8 +122,9 @@ pub fn main(me: String, args: Vec<String>) -> i32 {
     }
 }
 
-/// The work in a process of its own session at the cgroups' root, its lines
-/// relayed to the caller while the caller lasts; its exit code returned.
+/// The work in a process of its own session at the cgroups' root, standing in
+/// /, its lines relayed to the caller while the caller lasts; its exit code
+/// returned.
 fn apart(work: impl Fn() -> i32) -> i32 {
     let Ok((mut mine, theirs)) = std::os::unix::net::UnixStream::pair() else { return work() };
     match sys::do_fork() {
@@ -129,6 +132,9 @@ fn apart(work: impl Fn() -> i32) -> i32 {
             drop(mine);
             let _ = sys::new_session();
             let _ = os::leave_process_group();
+            // the timer and a watchdog's feeder come of it: in the caller's
+            // folder, /sdcard say, Android's return would end them (storage.rs)
+            let _ = std::env::set_current_dir("/");
             sys::set_signal(1, sys::SIG_IGN);
             use std::os::fd::AsRawFd;
             sys::dup_onto(theirs.as_raw_fd(), 1);

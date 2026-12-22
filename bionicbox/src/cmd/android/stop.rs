@@ -1,9 +1,10 @@
 //! The stop: the plan from init's states and the phone's marks, each
 //! service asked of init, the wait, the kernel's network left as Linux has
-//! it, what is left outside init's services, the watchdogs let go, the
-//! kernel's errors since, the timer, and last what is enabled in solo.
+//! it, what is left outside init's services and who of it stands in the
+//! shared storage, the watchdogs let go, the kernel's errors since, the
+//! timer, and last what is enabled in solo.
 use super::watchdog::{self, Fed};
-use super::{name, network, plan, record, say, solo, HEAT, RETURN_MINUTES};
+use super::{name, network, plan, record, say, solo, storage, HEAT, RETURN_MINUTES};
 use crate::{os, sys};
 use std::io::{Read, Seek, SeekFrom};
 use std::time::Instant;
@@ -84,6 +85,7 @@ pub fn run(minutes: Option<u64>, force: bool) -> i32 {
     network::as_linux();
     // -f may end a watchdog's holder too, so the feeders come after it
     outside(force);
+    storage::standing();
     for d in &wd {
         match watchdog::feed(d) {
             Fed::By(pid) => { rec.feeders.push(pid); say(&format!("[+] {d}: its holder gone, fed by busybox's watchdog, process {pid}")); }

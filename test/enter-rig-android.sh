@@ -117,6 +117,7 @@ if run_case 51; then
 	want "said" has "$RIG/out" "[+] /dev/watchdog1: its holder gone, fed by busybox's watchdog, process "
 	want "the record: the seven, in order" [ "$(/usr/bin/sed -n '/^feed /,$p' "$R/run/android/stopped" | /usr/bin/tail -n +2 | /usr/bin/tr '\n' ' ')" = "$STOPPED" ]
 	want "with its feeder" [ "$(/usr/bin/grep -c '^feed [0-9]' "$R/run/android/stopped")" = 1 ]
+	want "nobody in the shared storage: nothing said of it" hasnt "$RIG/out" "/sdcard"
 	fed=$(/usr/bin/sed -n 's/^feed //p' "$R/run/android/stopped")
 	want "the feeder lives" [ -e "$RIG/proc/$fed/ours" ]
 	want "the kernel's rules as Linux has them, the VPN's own left: $(prefs 4) | $(prefs 6)" [ "$(prefs 4)|$(prefs 6)" = "0 5210 32766 32767 |0 5210 32766 " ]

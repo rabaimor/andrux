@@ -125,6 +125,18 @@ rs "solo: a release waits for nothing" 63 cmd/android/solo.rs '"release", "--no-
 rs "solo: what still starts is said" 70 cmd/android/solo.rs 'if !starting.is_empty() {' 'if false {'
 rs "solo: what still starts is no failure" 70 cmd/android/solo.rs '!up.split('"' '"').chain(starting.split('"' '"'))' '!up.split('"' '"')'
 rs "solo: on with nothing in it" 62 cmd/android/solo.rs 'let asked = dinitctl(end, &["start"' 'if names.is_empty() { return; } let asked = dinitctl(end, &["start"'
+rs "storage: said by the stop" 71 cmd/android/stop.rs 'storage::standing();' ''
+rs "storage: the stop's own processes in /" 71 cmd/android/mod.rs 'let _ = std::env::set_current_dir("/");' ''
+rs "storage: an open file" 71 cmd/android/storage.rs '.chain(files)' '.chain(files.take(0))'
+rs "storage: a mapping" 71 cmd/android/storage.rs 'links.chain(mapped)' 'links.chain(mapped.take(0))'
+rs "storage: a root" 71 cmd/android/storage.rs '["cwd", "root", "exe"]' '["cwd", "exe"]'
+rs "storage: a card's own file system" 71 cmd/android/storage.rs '"/mnt/media_rw/"' '"/none/"'
+rs "storage: the volume by another mount" 71 cmd/android/storage.rs '"/mnt/user/"' '"/none/"'
+rs "storage: not all of /mnt" 71 cmd/android/storage.rs '"/mnt/user/"' '"/mnt/"'
+rs "storage: never the stop itself" 71 cmd/android/storage.rs '!ours.contains(p)' 'true || ours.contains(p)'
+rs "storage: never one of init's" 71 cmd/android/storage.rs '!os::in_process_group(' 'true || os::in_process_group('
+rs "storage: the way in, for /sdcard alone" 71 cmd/android/storage.rs 'w.contains("/emulated/")' '!w.is_empty()'
+rs "storage: nobody, nothing said" 51 cmd/android/storage.rs 'if found.is_empty() { return; }' ''
 rs "network: netd's first rule" 58 cmd/android/network.rs '= 10000..=32000;' '= 10001..=32000;' kernel-rig net
 rs "network: nothing outside netd's" 59 cmd/android/network.rs '= 10000..=32000;' '= 9999..=32001;' kernel-rig net
 rs "network: a rule by its own bytes" 58 sys/netlink.rs 'ACK, &r.bytes,' 'ACK, &r.bytes[..RULE_HEAD],' kernel-rig net
