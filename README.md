@@ -35,10 +35,10 @@ Every decision, with what is still open: [direction](docs/direction.md).
 
 ### The way to 1.0: stages 0 to 5, now in stage 0
 
-As of 2026-12-22, of 42 steps: 12 done, 1 under way, 5 built and not yet run, 12 decided, 3 being looked into, 9 open.
+As of 2026-12-22, of 43 steps: 12 done, 1 under way, 5 built and not yet run, 12 decided, 4 being looked into, 9 open.
 A check means it runs on a real phone; what is still missing is a step of its own.
 
-#### Stage 0: the base and its tools, 12 of 26 done
+#### Stage 0: the base and its tools, 12 of 27 done
 
 - [x] **The tree**: one folder, `/data/sysroot`, laid out as Linux's own, every path compiled in. Runs on a phone since 2026-12-16.
 - [x] **`bionicbox`**: the base's own program, one static file in Rust; `enter`, `initrc`, `sud` and `af` are its commands. Runs on a phone since 2026-12-16.
@@ -51,6 +51,7 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [x] **`su` and `passwd`**, busybox's own, started by **`sud`**: Android's `/data` lets no program be setuid, so a small root service starts them as the kernel would. Runs on a phone since 2026-12-16.
 - [ ] **`login`**, busybox's own, for a terminal with no app behind it. Built 2026-12-16, not yet run on a phone.
 - [x] **Users**: every Android user, apps included, is a locked system account until its owner takes it, by giving it a shell and a password. Runs on a phone since 2026-12-16.
+- [ ] A new user of one's own name, on a number whose network Android never cuts. Not decided yet.
 - [x] **`libbionic-compat`**: the one library for what Android's C library lacks, linked into every package. Runs on a phone since 2026-12-19.
 - [x] **busybox**, static: the shell and the everyday tools. Runs on a phone since 2026-12-16.
 - [x] **dinit**, static: the service manager. Runs on a phone since 2026-12-16.
@@ -72,7 +73,7 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [ ] The base put on the test phone by the release alone, and taken away again. Decided 2026-12-19, still to do.
 - [ ] The base on phones in daily use, beside what they run today. Decided 2026-12-20, still to do.
 - [ ] When the phone may sleep while andrux works. Not looked into yet.
-- [ ] Sound and shared storage for a plain user. Not looked into yet.
+- [ ] Sound and shared storage for a plain user. Being looked into since 2026-12-22.
 - [ ] Logs and timed jobs. Not decided yet.
 - [ ] The base upgrading itself while it runs. Not looked into yet.
 
