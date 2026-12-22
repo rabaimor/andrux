@@ -30,7 +30,9 @@ Read before touching anything of andrux's. The current direction, short; its rec
 - **Small files, in code as in docs:** one module per command, each opening with its own summary; a source file past 300 lines splits by topic, and a check fails the build that keeps one.
 - **A change updates its piece's `status.md` in the same go;** the map is `private/README.md`, and what is left before 1.0 is `private/release/to-1.0.md`.
 - **Committed and pushed as it lands:** every bit of progress, the day it is made, in every repository of the project; no pile waits before 1.0.
+- **A commit keeps its `Co-Authored-By` line and never a session link:** a link that opens for one person has no place in a public project; the hook `private/commit-msg.sh` takes it out.
 - **The README says where the project stands:** until 1.0 it says the first real release is still ahead, and it is kept current on decisions, directions and how much is done.
+- **No license until its owner picks one:** none is added, proposed or asked about, and having none holds nothing back.
 - **The install ends with root alone,** as Alpine's: a user is taken only when its owner asks, `sys` the one suggested.
 - **A strong core, not a friendly distribution:** a path is named as it is, with no link or shortcut of ours; friendlier systems can be built on top.
 - **One library and one program hold what Android forces:** the library linked ahead of bionic in every package, and bionicbox; a gap found later is fixed in them, never by a rebuild of the packages.
