@@ -129,3 +129,27 @@ int strnum(const char *s, unsigned long *out)
 	*out = strtoul(s, &end, 10);
 	return (*end || errno) ? -1 : 0;
 }
+
+/* ---------------------------------------- what a walk has given (compat.h) */
+
+/* With no memory left an id is forgotten, and given twice at worst. */
+void given_add(struct given *g, unsigned id) {
+	if (g->n == g->room) {
+		unsigned *more = realloc(g->id, (g->room + 64) * sizeof *more);
+		if (!more) return;
+		g->id = more;
+		g->room += 64;
+	}
+	g->id[g->n++] = id;
+}
+
+int given_has(const struct given *g, unsigned id) {
+	for (size_t i = 0; i < g->n; i++)
+		if (g->id[i] == id) return 1;
+	return 0;
+}
+
+void given_end(struct given *g) {
+	free(g->id);
+	*g = (struct given){0};
+}

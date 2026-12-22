@@ -41,6 +41,11 @@ static void shell(void)
 	T((f = popen("cat > " P_tmpdir "/popened", "w")) && (g = popen("true", "re")) && fputs("word", f) >= 0);
 	T(!pclose(g) && !pclose(f) && (f = fopen(P_tmpdir "/popened", "r")) && fgets(s, sizeof s, f) && S(s, "word") && !fclose(f));
 	T(!popen("true", "x") && errno == EINVAL);
+	setpwent(), setgrent();
+	T(getpwent() && getgrent());
+	while (getpwent() || getgrent()) {}
+	T(!getpwent() && !getgrent());
+	endpwent(), endgrent();
 	setenv("AGAIN", "1", 1);
 	T(CHILD(fexecve(open("/proc/self/exe", O_RDONLY), (char *[]){ "again", 0 }, environ)) == 7);
 	unsetenv("AGAIN");

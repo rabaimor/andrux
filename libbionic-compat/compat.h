@@ -37,6 +37,7 @@
 #ifdef BIONIC_COMPAT_STATIC
 #define OURS(f) __wrap_##f
 #define REAL(f) __real_##f
+#define REAL_IF_ANY(f) __real_##f
 struct passwd *__real_getpwnam(const char *);
 struct passwd *__real_getpwuid(uid_t);
 int __real_getpwnam_r(const char *, struct passwd *, char *, size_t, struct passwd **);
@@ -57,6 +58,9 @@ void __real_endgrent(void);
 #include <dlfcn.h>
 #define OURS(f) f
 #define REAL(f) ((__typeof__(&f))__bionic_compat_real(#f))
+/* the same where a phone may have none: walking the users and the groups
+ * came with Android 8 */
+#define REAL_IF_ANY(f) ((__typeof__(&f))__bionic_compat_libc(#f))
 #define EXPORT __attribute__((visibility("default")))
 /* lines.c: bionic's own NAME, or null where this phone's bionic has none;
  * the second for a NAME every level has */
@@ -72,6 +76,16 @@ HIDDEN void *__bionic_compat_real(const char *name);
 HIDDEN int number(const char *s, unsigned long *out);
 HIDDEN int fields(char *line, char **fld, int want);
 HIDDEN int readline(FILE *f, char *buf, size_t size);
+
+/* the ids a walk has given out of the system's own file, so that the walk of
+ * Android's after it, tens of thousands of app ids, asks the file nothing */
+struct given { unsigned *id; size_t n, room; };
+#define given_add __bionic_compat_given_add
+#define given_has __bionic_compat_given_has
+#define given_end __bionic_compat_given_end
+HIDDEN void given_add(struct given *g, unsigned id);
+HIDDEN int given_has(const struct given *g, unsigned id);
+HIDDEN void given_end(struct given *g);
 HIDDEN char *put(const char *s, char **at, size_t *left);
 
 /* lines.c: the file walks' readers, glibc's leniency, see there */

@@ -88,24 +88,24 @@ EXPORT int OURS(getgrgid_r)(gid_t gid, struct group *gr, char *buf, size_t size,
 static __thread FILE *gr_walk;
 static __thread int gr_phase;
 
-static int gr_listed(gid_t gid) {
-	struct group gr;
-	char buf[BUFSZ * 4];
-	return gr_find(NULL, gid, &gr, buf, sizeof buf) != ENOENT;
-}
+static __thread struct given gr_given;
 
 EXPORT void OURS(setgrent)(void) {
 	if (gr_walk) fclose(gr_walk);
 	gr_walk = NULL;
 	gr_phase = 0;
-	REAL(setgrent)();
+	given_end(&gr_given);
+	__typeof__(&setgrent) real = REAL_IF_ANY(setgrent);
+	if (real) real();
 }
 
 EXPORT void OURS(endgrent)(void) {
 	if (gr_walk) fclose(gr_walk);
 	gr_walk = NULL;
 	gr_phase = 0;
-	REAL(endgrent)();
+	given_end(&gr_given);
+	__typeof__(&endgrent) real = REAL_IF_ANY(endgrent);
+	if (real) real();
 }
 
 EXPORT struct group *OURS(getgrent)(void) {
@@ -119,14 +119,18 @@ EXPORT struct group *OURS(getgrent)(void) {
 		while (gr_walk && (r = readline(gr_walk, line, sizeof line))) {
 			char *fld[4];
 			if (r < 0 || !fields(line, fld, 4)) continue;
-			if (gr_fill(fld, &gr_one, gr_buf, sizeof gr_buf) == 0) return &gr_one;
+			if (gr_fill(fld, &gr_one, gr_buf, sizeof gr_buf)) continue;
+			given_add(&gr_given, gr_one.gr_gid);
+			return &gr_one;
 		}
 		if (gr_walk) fclose(gr_walk);
 		gr_walk = NULL;
 		gr_phase = 2;
 	}
-	struct group *g;
-	while ((g = REAL(getgrent)()) && gr_listed(g->gr_gid)) {}
+	__typeof__(&getgrent) real = REAL_IF_ANY(getgrent);
+	struct group *g = NULL;
+	while (real && gr_phase == 2 && (g = real()) && given_has(&gr_given, g->gr_gid)) {}
+	if (!g) gr_phase = 3; /* an end stays one, where bionic's may begin again */
 	return g;
 }
 

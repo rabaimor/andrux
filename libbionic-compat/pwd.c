@@ -186,24 +186,24 @@ EXPORT int OURS(getpwuid_r)(uid_t uid, struct passwd *pw, char *buf, size_t size
 static __thread FILE *pw_walk;
 static __thread int pw_phase;
 
-static int pw_listed(uid_t uid) {
-	struct passwd pw;
-	char buf[BUFSZ];
-	return pw_find(NULL, uid, &pw, buf, sizeof buf) != ENOENT;
-}
+static __thread struct given pw_given;
 
 EXPORT void OURS(setpwent)(void) {
 	if (pw_walk) fclose(pw_walk);
 	pw_walk = NULL;
 	pw_phase = 0;
-	REAL(setpwent)();
+	given_end(&pw_given);
+	__typeof__(&setpwent) real = REAL_IF_ANY(setpwent);
+	if (real) real();
 }
 
 EXPORT void OURS(endpwent)(void) {
 	if (pw_walk) fclose(pw_walk);
 	pw_walk = NULL;
 	pw_phase = 0;
-	REAL(endpwent)();
+	given_end(&pw_given);
+	__typeof__(&endpwent) real = REAL_IF_ANY(endpwent);
+	if (real) real();
 }
 
 EXPORT struct passwd *OURS(getpwent)(void) {
@@ -217,14 +217,18 @@ EXPORT struct passwd *OURS(getpwent)(void) {
 		while (pw_walk && (r = readline(pw_walk, line, sizeof line))) {
 			char *fld[7];
 			if (r < 0 || !fields(line, fld, 7)) continue;
-			if (pw_fill(fld, &pw_one, pw_buf, sizeof pw_buf) == 0) return &pw_one;
+			if (pw_fill(fld, &pw_one, pw_buf, sizeof pw_buf)) continue;
+			given_add(&pw_given, pw_one.pw_uid);
+			return &pw_one;
 		}
 		if (pw_walk) fclose(pw_walk);
 		pw_walk = NULL;
 		pw_phase = 2;
 	}
-	struct passwd *p;
-	while ((p = REAL(getpwent)()) && pw_listed(p->pw_uid)) {}
+	__typeof__(&getpwent) real = REAL_IF_ANY(getpwent);
+	struct passwd *p = NULL;
+	while (real && pw_phase == 2 && (p = real()) && given_has(&pw_given, p->pw_uid)) {}
+	if (!p) pw_phase = 3; /* an end stays one, where bionic's may begin again */
 	return pw_app_one(p);
 }
 /* Bionic's getlogin names the caller's uid by its own lookup, inside the

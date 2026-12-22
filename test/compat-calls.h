@@ -8,6 +8,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <fmtmsg.h>
+#include <grp.h>
 #include <langinfo.h>
 #include <libintl.h>
 #include <locale.h>
@@ -20,6 +21,7 @@
 #include <nl_types.h>
 #include <pthread.h>
 #include <pty.h>
+#include <pwd.h>
 #include <sched.h>
 #include <search.h>
 #include <signal.h>
