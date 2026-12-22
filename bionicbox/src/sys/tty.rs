@@ -87,8 +87,14 @@ pub fn pair() -> io::Result<(File, OwnedFd)> {
     let m = OpenOptions::new().read(true).write(true).custom_flags(O_NONBLOCK | O_NOCTTY).open("/dev/ptmx")?;
     let unlocked: c_int = 0;
     chk(unsafe { ioctl(m.as_raw_fd(), c::TIOCSPTLCK, &unlocked as *const c_int) })?;
-    // the other side opened by its master, with no path: Linux 4.13 on
+    // the other side opened by its master, with no path: Linux 4.13 on; one
+    // before knows no such word, and there it is opened by its number
     let s = unsafe { ioctl(m.as_raw_fd(), c::TIOCGPTPEER, O_RDWR | O_NOCTTY | O_CLOEXEC) };
-    chk(s)?;
-    Ok((m, unsafe { OwnedFd::from_raw_fd(s) }))
+    if s >= 0 { return Ok((m, unsafe { OwnedFd::from_raw_fd(s) })); }
+    let e = io::Error::last_os_error();
+    if !matches!(e.raw_os_error(), Some(c::ENOTTY | c::EINVAL)) { return Err(e); }
+    let mut n: c_int = 0;
+    chk(unsafe { ioctl(m.as_raw_fd(), c::TIOCGPTN, &mut n as *mut c_int) })?;
+    let s = OpenOptions::new().read(true).write(true).custom_flags(O_NOCTTY).open(format!("/dev/pts/{n}"))?;
+    Ok((m, s.into()))
 }

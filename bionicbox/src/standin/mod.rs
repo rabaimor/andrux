@@ -24,12 +24,13 @@ fn say(name: &str, s: &str) -> i32 {
 /// The request, cmd/sud/request.rs's: its length, the name, what goes with
 /// it, one field a word, an empty one, then the program's words, each ended
 /// by a zero byte.
-fn request(name: &str, args: &[OsString], front: Option<bool>) -> Vec<u8> {
+fn request(name: &str, args: &[OsString], front: Option<bool>, status: bool) -> Vec<u8> {
     let mask = sys::set_umask(0o077);
     sys::set_umask(mask);
     let mut fields = vec![name.to_string(), format!("UMASK={mask:o}")];
     if let Ok(t) = std::env::var("TERM") { fields.push(format!("TERM={t}")); }
     if let Some(f) = front { fields.push(format!("TTY={}", if f { "front" } else { "back" })); }
+    if status { fields.push("STATUS=last".into()); }
     fields.push(String::new());
     let mut body = vec![];
     for w in fields.iter().map(|f| f.as_bytes()).chain(args.iter().map(|a| a.as_bytes())) {
@@ -73,17 +74,22 @@ pub fn run(name: &str, args: Vec<OsString>) -> i32 {
     let mut fds = term.as_ref().map_or([0, 1, 2], |t| t.files()).to_vec();
     fds.push(cwd.as_raw_fd());
     fds.extend(term.as_ref().and_then(|t| t.side.as_ref()).map(|s| s.as_raw_fd()));
+    // Linux before 4.13 can't tell sud this process's groups: there its own
+    // status file goes along, open, for request.rs to read them in
+    let old = matches!(sys::peer_groups(c.as_raw_fd()), Err(e) if sys::no_such_option(&e));
+    let status = if old { std::fs::File::open(os::sysp("/proc/self/status")).ok() } else { None };
+    fds.extend(status.as_ref().map(|s| s.as_raw_fd()));
     // raw before the program can ask for a password
     let front = term.as_mut().map(|t| t.look());
     // its real numbers stated beside the request, which the kernel lets
     // through only if this process holds them: sud gives them to the
     // program as its real ones, as a setuid start keeps its caller's
     let me = Some((sys::pid(), sys::uid(), sys::gid()));
-    if let Err(e) = sys::send_with_fds(c.as_raw_fd(), &request(name, &args, front), &fds, me) {
+    if let Err(e) = sys::send_with_fds(c.as_raw_fd(), &request(name, &args, front, status.is_some()), &fds, me) {
         if let Some(t) = &mut term { t.back(); }
         return say(name, &format!("sud could not be asked: {e}"));
     }
-    drop(cwd);
+    drop((cwd, status));
     if let Some(t) = &mut term { t.side = None; }
     match Relay::new(c, held, term).run() {
         End::Code(n) => n,

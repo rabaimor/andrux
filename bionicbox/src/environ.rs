@@ -14,7 +14,7 @@
 //! class paths since Android 12. init exports each once, as it boots, so a
 //! session has the same whether Android runs, is stopped or still boots: all
 //! 18 were zygote's own on the a53, and the lines stand alike in Android 7 to
-//! 16 (2026-12-22). PATH is the one init itself starts with.
+//! 16 (2026-12-22). PATH is the one init gives its services.
 use crate::conf::Conf;
 use crate::os;
 
@@ -57,10 +57,16 @@ fn exports(file: &std::path::Path, want: &[String], got: &mut Vec<(String, Strin
     }
 }
 
-/// The PATH init starts with, which its services and every app have from it.
+/// The PATH init gives its services, which every app has from them: in its
+/// own environment since Android 9. On 7 and 8 init keeps it beside its own,
+/// and it is read from the first process init started that has one, ueventd,
+/// which runs from early boot to the end.
 fn init_path() -> Option<String> {
-    let e = std::fs::read(os::sysp("/proc/1/environ")).ok()?;
-    e.split(|b| *b == 0).find_map(|r| r.strip_prefix(b"PATH=")).map(|p| String::from_utf8_lossy(p).into_owned())
+    let of = |pid: &str| {
+        let e = std::fs::read(os::sysp(&format!("/proc/{pid}/environ"))).ok()?;
+        e.split(|b| *b == 0).find_map(|r| r.strip_prefix(b"PATH=")).map(|p| String::from_utf8_lossy(p).into_owned())
+    };
+    of("1").or_else(|| os::children_of_init().iter().find_map(|p| of(p)))
 }
 /// PATH as every entry has it: the tree's own two folders, then Android's.
 pub fn path() -> String {

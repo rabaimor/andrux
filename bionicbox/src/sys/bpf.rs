@@ -17,9 +17,12 @@ fn bpf<const N: usize>(cmd: c_int, words: [u64; N]) -> io::Result<c_int> {
     let r = unsafe { syscall(c::__NR_bpf, cmd, words.as_ptr(), std::mem::size_of_val(&words)) };
     if r < 0 { Err(io::Error::last_os_error()) } else { Ok(r as c_int) }
 }
-/// `key`'s entry in the map pinned at `path` made 0. The kernel reads as many
-/// bytes as an entry of that map has, so eight serve any number.
+/// `key`'s entry in the map pinned at `path` made 0; no such file, not found,
+/// asked of the folder first, since Linux before 4.4 has no word for a pinned
+/// map and before 3.18 no bpf. The kernel reads as many bytes as an entry of
+/// that map has, so eight serve any number.
 pub fn zero(path: &str, key: u32) -> io::Result<()> {
+    std::fs::metadata(path)?;
     let (p, nought) = (cs(path), 0u64);
     let map = unsafe { OwnedFd::from_raw_fd(bpf(c::BPF_OBJ_GET, [p.as_ptr() as usize as u64, 0])?) };
     bpf(c::BPF_MAP_UPDATE_ELEM, [map.as_raw_fd() as u64, &key as *const u32 as usize as u64, &nought as *const u64 as usize as u64, 0]).map(|_| ())

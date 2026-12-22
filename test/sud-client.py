@@ -16,9 +16,16 @@
 #                                     another process of its the rest
 #   sud-client.py SOCKET claim UID    uid 2000 states UID as its real uid
 #                                     beside its request, SCM_CREDENTIALS
+#   sud-client.py SOCKET status FILE  uid 2000, groups 3003, sends FILE as its
+#                                     own status file, which sud reads its
+#                                     groups in on Linux before 4.13: a path,
+#                                     or environ, its own with a line of
+#                                     groups it wrote there, or none
 # The request is sud's own, cmd/sud/request.rs's: "sud 2" and the length of the
 # rest, then NAME, no field, an empty word and the words, with 0, 1, 2 and the
-# folder beside it. Exit: 0 when sud answered, 3 when the rig's own setup failed.
+# folder beside it, and its own status file where the kernel keeps no groups
+# with a socket, as a stand-in sends it. Exit: 0 when sud answered, 3 when the rig's own setup failed.
+import errno
 import os
 import socket
 import struct
@@ -34,11 +41,24 @@ def drop(uid, groups):
     os.setresuid(uid, uid, uid)
 
 
-def request(s, name, words=(), uid=None):
-    body = b"".join(w.encode() + b"\0" for w in (name, "", *words))
+def old(s):
+    """Whether the kernel keeps no groups with a socket, SO_PEERGROUPS."""
+    try:
+        s.getsockopt(socket.SOL_SOCKET, 59, 4)
+    except OSError as e:
+        return e.errno == errno.ENOPROTOOPT
+    return False
+
+
+def request(s, name, words=(), uid=None, status=None):
+    if status is None and old(s):
+        status = "/proc/self/status"
+    fields = ["STATUS=last"] if status and status != "none" else []
+    body = b"".join(w.encode() + b"\0" for w in (name, *fields, "", *words))
     msg = b"sud 2\0%d\0" % len(body) + body
     d = os.open(".", os.O_RDONLY | os.O_DIRECTORY)
-    anc = [(socket.SOL_SOCKET, socket.SCM_RIGHTS, struct.pack("4i", 0, 1, 2, d))]
+    files = [0, 1, 2, d, *(status if isinstance(status, int) else os.open(status, os.O_RDONLY) for _ in fields)]
+    anc = [(socket.SOL_SOCKET, socket.SCM_RIGHTS, struct.pack(f"{len(files)}i", *files))]
     if uid is not None:
         cred = struct.pack("iII", os.getpid(), uid, os.getgid())
         anc.append((socket.SOL_SOCKET, socket.SCM_CREDENTIALS, cred))
@@ -159,5 +179,18 @@ elif mode == "claim":
             print(f"rig: could not ask sud: {e}", flush=True)
         os._exit(0)
     os.waitpid(pid, 0)
+elif mode == "status":
+    what = sys.argv[3]
+    if what == "environ" and "RIG_AGAIN" not in os.environ:
+        os.execve(sys.executable, [sys.executable, *sys.argv], {"RIG_AGAIN": "1\nGroups:\t0 1015 3003\nX:"})
+    # opened first: a process of root's that dropped may not open its environ
+    f = what if what == "none" else os.open("/proc/self/environ" if what == "environ" else what, os.O_RDONLY)
+    drop(2000, [3003])
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    connect(s)
+    try:
+        request(s, "su", ["exit", "5"], status=f)
+    except OSError as e:
+        print(f"rig: could not ask sud: {e}", flush=True)
 else:
     sys.exit(3)

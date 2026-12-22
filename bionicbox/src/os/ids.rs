@@ -50,6 +50,20 @@ pub fn ids_of(status: &str) -> Option<Ids> {
     }
     Some(ids)
 }
+/// The processes whose parent is init, the first started first, by the parent
+/// and the start in stat, whose second word, the name, may hold anything but
+/// ends at the line's last parenthesis.
+pub fn children_of_init() -> Vec<String> {
+    let mut v: Vec<(u64, String)> = std::fs::read_dir(sysp("/proc")).into_iter().flatten().flatten().filter_map(|d| {
+        let pid = d.file_name().into_string().ok().filter(|n| n.bytes().all(|b| b.is_ascii_digit()))?;
+        let stat = std::fs::read(d.path().join("stat")).ok()?;
+        let after = String::from_utf8_lossy(&stat).rsplit_once(')')?.1.split_whitespace().map(String::from).collect::<Vec<_>>();
+        if after.get(1)? != "1" { return None; }
+        Some((after.get(19)?.parse().ok()?, pid))
+    }).collect();
+    v.sort();
+    v.into_iter().map(|(_, p)| p).collect()
+}
 /// The real number of this process, as its status file shows it.
 pub fn me() -> Option<u32> {
     ids_of(&sysp("/proc/self/status"))?.uid.first()?.parse().ok()

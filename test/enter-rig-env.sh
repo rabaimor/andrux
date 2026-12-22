@@ -47,6 +47,25 @@ if run_case 39; then
 	printf '%s\n' 'ro.board=this' > "$RIG/props"
 	env39
 	want "a property the phone has not: $(/usr/bin/cat "$RIG/out")" [ "$(/usr/bin/cat "$RIG/out")" = "/system|/apex/a.jar:/apex/b.jar|none|none|none" ]
+	# Android 7 and 8: init's own environment names no PATH, and the first
+	# process init started that has one says it: by its start, not its number;
+	# never a later one's, nor another's child's, whatever its name holds
+	/usr/bin/cp "$RIG/proc/1/environ" "$RIG/environ.9"
+	printf 'HOME=/\0TERM=linux\0' > "$RIG/proc/1/environ"
+	kid() { # PID NAME PARENT START [PATH]
+		/usr/bin/mkdir -p "$RIG/proc/$1"
+		echo "$1 ($2) S $3 1 1 0 -1 0 0 0 0 0 1 1 0 0 20 0 1 0 $4 1 1" > "$RIG/proc/$1/stat"
+		printf 'A=1\0%s\0' "${5:+PATH=$5}" > "$RIG/proc/$1/environ"
+	}
+	kid 931 ueventd 1 40 /sbin:/system/bin
+	kid 400 'late) S 1 (' 1 5000 /evil/late
+	kid 410 healthd 1 20
+	kid 420 'x) S 1 1 1 0 -1 0 0 0 0 0 1 1 0 0 20 0 1 0 3 (y' 931 10 /evil/child
+	env39
+	want "Android 7 and 8: the PATH of init's first child that has one" has "$RIG/final.env" ":/sbin:/system/bin"
+	want "nobody else's" hasnt "$RIG/final.env" "/evil"
+	want "and nothing said" [ ! -s "$RIG/err" ]
+	/usr/bin/mv "$RIG/environ.9" "$RIG/proc/1/environ"
 	/usr/bin/rm "$RIG/init.environ.rc" "$RIG/system/etc/init/hw/init.rc" "$RIG/vendor/etc/init/hw/init.maker.rc"
 	env39
 	want "no file: exit 0, got $rc" [ "$rc" = 0 ]

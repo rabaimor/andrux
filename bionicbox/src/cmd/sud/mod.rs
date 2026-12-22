@@ -11,7 +11,9 @@
 //! holds them (unix(7)). sud takes the caller's effective numbers and its
 //! groups as the kernel took them at its connect, by SO_PEERCRED and
 //! SO_PEERGROUPS, and its real numbers from that message, sent by the very
-//! process that connected; nothing is read by pid. It starts
+//! process that connected; nothing is read by pid. Linux before 4.13 keeps no
+//! groups with a socket: there the caller sends its own status file open, and
+//! sud reads them in it (request.rs). It starts
 //! usr/lib/sud/<name>, a link to the real program, only as the kernel would
 //! on a mount without nosuid: root's with the setuid bit, effective and
 //! saved uid 0, the real uid the caller's; the setgid bit, the file's group

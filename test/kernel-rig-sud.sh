@@ -81,8 +81,22 @@ check "9  uid 2000 states its own: started" has "ids 2000 0 0 / 2000 2000 2000 /
 
 # 10. one process: the connector's numbers and the sender's are the same process's
 python3 "$S/out/sud-client.py" "$R/run/sud/socket" reuse 2000 > "$S/o" 2>&1; rc=$?
-check "10 the connector's pid reused by a process of the same uid with groups 3003 1015, which sends: the groups stay the connect's, 3003" \
-	eval 'has "now a process of uid 2000" && has "ids 2000 0 0 / 2000 2000 2000 / 3003" && hasnt "/ 1015 3003"'
+if [ -z "$RIG_KERNEL" ]; then
+	check "10 the connector's pid reused by a process of the same uid with groups 3003 1015, which sends: the groups stay the connect's, 3003" \
+		eval 'has "now a process of uid 2000" && has "ids 2000 0 0 / 2000 2000 2000 / 3003" && hasnt "/ 1015 3003"'
+else
+	check "10 the same before Linux 4.13, where the sender's own status file says them: the sender's own groups, 3003 1015" \
+		eval 'has "now a process of uid 2000" && has "ids 2000 0 0 / 2000 2000 2000 / 1015 3003"'
+fi
+# the status file a caller sends for its groups there, and what it may try
+for f in /proc/1/status environ none; do
+	python3 "$S/out/sud-client.py" "$R/run/sud/socket" status $f > "$S/o" 2>&1; rc=$?
+	case $RIG_KERNEL:$f in
+	:*) check "10 a kernel that keeps the groups itself, and $f sent as the status file: the groups stay 3003" eval 'has "ids 2000 0 0 / 2000 2000 2000 / 3003" && hasnt "1015"' ;;
+	*:none) check "10 no status file: refused" eval 'has "no status file came with the request" && hasnt "ids "' ;;
+	*) check "10 $f sent as its status file, which names groups it has not: refused" eval 'has "is not its own /proc/" && hasnt "ids "' ;;
+	esac
+done
 python3 "$S/out/sud-client.py" "$R/run/sud/socket" gone > "$S/o" 2>&1; rc=$?
 check "10 the connector ended, another process sends its request: refused" eval 'has "the process that connected" && hasnt "ids "'
 

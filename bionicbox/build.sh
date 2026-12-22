@@ -9,7 +9,8 @@
 # numbers come from the NDK's headers for each target: numbers.c, numbers.rs
 # beside the target's libc.a. From the environment,
 # with no default: NDK, the NDK r30's folder, and RUST_TOOLS, the folder that
-# holds rustup-home and cargo-home, the pinned Rust in them.
+# holds rustup-home and cargo-home, the pinned Rust in them. COMPAT_SRC, the
+# compat library's sources, is ../libbionic-compat unless named.
 # Out: $OUT/<target>/bionicbox, OUT=/tmp/bionicbox-out without it, and beside
 # it bionicbox.links, a line for each link a package makes to it, as
 # busybox's build writes busybox.links; cargo's own work in
@@ -61,9 +62,13 @@ for t in "$@"; do
 	export "BBX_NUMBERS=$loc/numbers.rs"
 	TU=$(echo "$t" | tr 'a-z-' 'A-Z_')
 	eval "export CARGO_TARGET_${TU}_LINKER=$N/bin/clang"
+	# what r30's libc.a asks of the kernel and one before 4.14 has not: the
+	# compat library's file for it, the one thing of that library in here
+	"$N/bin/clang" --no-default-config "--target=$ct$API" -Os -DBIONIC_COMPAT_STATIC -DBIONIC_COMPAT_SYSCONFDIR='""' \
+		-c -o "$loc/kernel.o" "${COMPAT_SRC:-$here/../libbionic-compat}/kernel.c"
 	# no config of the clang's own: a package builder's, read by the target's
 	# name, adds its library and RUNPATH to every link, and this one is static
-	eval "export CARGO_TARGET_${TU}_RUSTFLAGS='-C target-feature=+crt-static -C link-arg=--no-default-config -C link-arg=--target=$ct$API -L $loc -C link-arg=$RTB/libclang_rt.builtins-$b-android.a'"
+	eval "export CARGO_TARGET_${TU}_RUSTFLAGS='-C target-feature=+crt-static -C link-arg=--no-default-config -C link-arg=--target=$ct$API -L $loc -C link-arg=$loc/kernel.o -C link-arg=-Wl,--wrap=madvise,--wrap=renameat2 -C link-arg=$RTB/libclang_rt.builtins-$b-android.a'"
 	(cd "$here" && cargo build --offline --release --target "$t" $feat)
 	mkdir -p "$OUT/$t"
 	cp "$CARGO_TARGET_DIR/$t/release/bionicbox" "$OUT/$t/bionicbox"

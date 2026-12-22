@@ -34,6 +34,8 @@
 # kernel-rig-mem.sh, an owner's limit on the system's memory, 61 to 63;
 # kernel-rig-restart.sh, a restart of the phone heard by sud, 64 to 68.
 # RIG_CASES="tty" runs those of one alone, hold only after tty.
+# RIG_KERNEL=4.9, or another of test/old-kernel.c's, runs them all as on such a
+# kernel, an older Android's: this machine's then answers as that one would.
 #
 # test/app-tty.c is no part of it: an app in miniature for a real phone, which
 # has the one thing no sandbox does, Android's SELinux domains.
@@ -67,13 +69,17 @@ if [ "${1-}" != --inside ]; then
 		LAYOUT=$HERE/test/kernel-rig.layout OUT=$S/out CARGO_TARGET_DIR=$S/target sh "$HERE/bionicbox/build.sh" --kfault x86_64-linux-android > "$S/build.log" 2>&1 \
 			|| { tail -20 "$S/build.log"; echo "the build failed: nothing ran"; exit 2; }
 	fi
-	"$CLANG" --target=x86_64-linux-android24 -static -O2 -o "$S/out/sud-ids" "$HERE/test/sud-ids.c" \
-		|| { echo "sud-ids.c did not build: nothing ran"; exit 2; }
+	# static as the base's programs, and like them with the compat library's
+	# file for a kernel before 4.14
+	for p in sud-ids sud-tty; do
+		"$CLANG" --target=x86_64-linux-android24 -static -O2 -DBIONIC_COMPAT_STATIC -DBIONIC_COMPAT_SYSCONFDIR='""' -Wl,--wrap=madvise,--wrap=renameat2 \
+			-o "$S/out/$p" "$HERE/test/$p.c" "${COMPAT_SRC:-$HERE/libbionic-compat}/kernel.c" || { echo "$p.c did not build: nothing ran"; exit 2; }
+	done
 	bb=${RIG_BUSYBOX:-}
 	if [ -n "$bb" ] && ! grep -aq "$R/etc/shadow" "$bb"; then echo "RIG_BUSYBOX, $bb, names no $R/etc/shadow: built for another root; nothing ran"; exit 2; fi
-	"$CLANG" --target=x86_64-linux-android24 -static -O2 -o "$S/out/sud-tty" "$HERE/test/sud-tty.c" \
-		|| { echo "sud-tty.c did not build: nothing ran"; exit 2; }
 	cp "$HERE/test/sud-client.py" "$HERE"/test/tty*.py "$S/out/"
+	[ -z "${RIG_KERNEL:=}" ] || "$CLANG" --target=x86_64-linux-android24 -static -O2 -o "$S/out/old-kernel" "$HERE/test/old-kernel.c" \
+		|| { echo "old-kernel.c did not build: nothing ran"; exit 2; }
 	# the memory cases' tree is this scope: its processes into one group under it
 	cg=/sys/fs/cgroup$(sed -n 's/^0:://p' /proc/self/cgroup); cg=${cg%/rig-own}
 	[ "$(systemctl --user show -p Delegate --value "${cg##*/}")" = yes ] || { echo "the scope is not delegated: start it by the line in this file's head; nothing ran"; rm -f "$S/lock"; exit 2; }
@@ -82,7 +88,8 @@ if [ "${1-}" != --inside ]; then
 	# every signal's handling the default inside, whatever the rig was started
 	# under: nohup's ignored hangup would hide a guard against one
 	unshare --user --map-root-user --map-auto --setgroups allow --pid --fork --mount-proc --mount --net \
-		env -i --default-signal PATH=/usr/bin RIG_BUSYBOX="$bb" RIG_CG="$cg" RIG_CASES="${RIG_CASES:-sud door tty hold net mem restart}" bash "$0" --inside
+		env -i --default-signal PATH=/usr/bin RIG_BUSYBOX="$bb" RIG_CG="$cg" RIG_CASES="${RIG_CASES:-sud door tty hold net mem restart}" \
+		RIG_KERNEL="$RIG_KERNEL" ${RIG_KERNEL:+"$S/out/old-kernel" "$RIG_KERNEL"} bash "$0" --inside
 	rc=$?
 	rm -f "$S/lock"
 	exit $rc

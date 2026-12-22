@@ -46,7 +46,7 @@ void numbers(void) {
 	N(c_ulong, MS_RDONLY); N(c_ulong, MS_NOSUID); N(c_ulong, MS_NODEV); N(c_ulong, MS_NOEXEC); N(c_ulong, MS_SYNCHRONOUS);
 	N(c_ulong, MS_NOATIME); N(c_ulong, MS_NODIRATIME); N(c_ulong, MS_RELATIME); N(c_ulong, MS_STRICTATIME); N(c_ulong, MS_LAZYTIME);
 	N(c_int, PR_SET_PDEATHSIG); N(c_int, PR_SET_DUMPABLE);
-	N(c_int, EPERM); N(c_int, ESRCH); N(c_int, EINTR); N(c_int, EAGAIN); N(c_int, EACCES); N(c_int, EINVAL); N(c_int, EPIPE); N(c_int, ERANGE);
+	N(c_int, EPERM); N(c_int, ESRCH); N(c_int, EINTR); N(c_int, EAGAIN); N(c_int, EACCES); N(c_int, EINVAL); N(c_int, EPIPE); N(c_int, ERANGE); N(c_int, ENOTTY); N(c_int, ENOPROTOOPT);
 	N(c_int, SIGHUP); N(c_int, SIGINT); N(c_int, SIGQUIT); N(c_int, SIGTRAP); N(c_int, SIGKILL); N(c_int, SIGTERM); N(c_int, SIGCHLD);
 	N(c_int, SIGCONT); N(c_int, SIGSTOP); N(c_int, SIGTSTP); N(c_int, SIGTTIN); N(c_int, SIGTTOU); N(c_int, SIGWINCH);
 	N(usize, SIG_DFL); N(usize, SIG_IGN);

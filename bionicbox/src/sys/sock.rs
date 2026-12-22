@@ -51,6 +51,8 @@ pub fn peer(fd: c_int) -> io::Result<(pid_t, uid_t, gid_t)> {
     chk(unsafe { getsockopt(fd, SOL_SOCKET, c::SO_PEERCRED, v.as_mut_ptr() as *mut c_void, &mut len) })?;
     Ok((v[0] as pid_t, v[1], v[2]))
 }
+/// Whether an error is the kernel's that it knows no such socket option.
+pub fn no_such_option(e: &io::Error) -> bool { e.raw_os_error() == Some(c::ENOPROTOOPT) }
 /// The peer's groups as the kernel took them at its connect, Linux 4.13 on.
 pub fn peer_groups(fd: c_int) -> io::Result<Vec<gid_t>> {
     let mut v = vec![0 as gid_t; 256];
