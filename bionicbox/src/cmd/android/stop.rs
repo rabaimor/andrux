@@ -58,6 +58,7 @@ pub fn run(minutes: Option<u64>, force: bool) -> i32 {
     say(&format!("    setprop ctl.stop NAME, for each of: {}", p.join(" ")));
     say("[!] Wi-Fi goes with it: an ssh session over it stands still until a network is up again, and ends once Android is back");
     planned.say_cant();
+    planned.say_unknown();
     let mut refused = vec![];
     for (i, s) in p.iter().enumerate() {
         if os::set_prop("ctl.stop", s) { rec.stopped.push(s.clone()); } else { refused.push(s.clone()); }

@@ -23,6 +23,8 @@ netd_rules() { # as netd leaves them for IP version $1, users' numbers made up
 mount -t tmpfs tmpfs /sys/fs/bpf || bad "60 a bpf folder of the sandbox's own"
 seen() { ip -d -4 rule > "$S/$1.4"; ip -d -6 rule > "$S/$1.6"; }
 ln -sf bionicbox "$R/usr/bin/af"
+# the file that names what stays, as shipped: without one af stops nothing
+cp "$HERE/tree/etc/solo.conf" "$R/etc/solo.conf"
 seen model
 netd_rules -4
 netd_rules -6
@@ -48,14 +50,18 @@ seen model
 netd_rules -4
 netd_rules -6
 "$R/usr/bin/af" stop --stay > "$S/o" 2>&1
+rc=$?
 seen after
+check "59 the stop goes on, 0, and netd's own go" has "19 of Android's routing rules out for IPv4"
 check "59 rules outside netd's range stay" cmp -s "$S/model.4" "$S/after.4"
 check "59 IPv6 too" cmp -s "$S/model.6" "$S/after.6"
 "$R/usr/bin/af" start > "$S/o" 2>&1
 
 # 60. Nothing of netd's there: nothing changed, nothing said.
 "$R/usr/bin/af" stop --stay > "$S/o" 2>&1
+rc=$?
 seen after
+check "60 the stop goes on, 0" [ "$rc" = 0 ]
 check "60 nothing to do, nothing changed" cmp -s "$S/model.4" "$S/after.4"
 check "60 and nothing said of it" hasnt "the kernel's network"
 "$R/usr/bin/af" start > "$S/o" 2>&1

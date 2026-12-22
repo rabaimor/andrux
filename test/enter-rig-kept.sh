@@ -20,6 +20,7 @@ if run_case 55; then
 	want "all others go, the managers last: $(asked stop)" [ "$(asked stop)" = "zygote zygote_secondary audioserver surfaceflinger netd adbd horae logd ueventd vendor.ThermalGuard vendor.wifi_hal hwservicemanager servicemanager bootanim " ]
 	want "the feeder's device left to it" [ "$(feeders)" = 1 ]
 	want "what can't go is said here too" has "$RIG/out" "on its end: bpfd vold"
+	want "and what does not run" exact "$RIG/out" "[*] named there and not running here: nosuch"
 	afend
 	/usr/bin/rm -rf "$R/run/android" "$R/etc/solo.conf"; : > "$RIG/log"
 	door init 0 stop --stay

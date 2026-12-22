@@ -11,6 +11,8 @@
 #     changes no behaviour. A mutant that does not build is a fault of the row.
 #     enter-rig runs its CASE alone; kernel-rig its files of CASES, and its
 #     CASE must show a FAIL line. sud's rows are in mutants-sud.sh beside this.
+#     Before the first row of a case the same case runs with nothing taken
+#     out: a rig that fails by itself catches nothing.
 #   row ROW CASE SED FILE layout-rig: the base's shell tool, base-layout,
 #     edited by sed in a copy of tree/; layout-rig runs whole, CASE 0.
 #
@@ -49,6 +51,26 @@ only() {
 	[ -z "${RIGS:-}" ] || [ "$RIGS" = "$2" ] || return 1
 	[ -z "${MUTANTS:-}" ] || case $1 in *"$MUTANTS"*) return 0 ;; *) return 1 ;; esac
 }
+build() { # build RIG FOLDER OUT: FOLDER's bionicbox as RIG needs it, into OUT
+	if [ "$1" = kernel-rig ]; then
+		LAYOUT=$HERE/test/kernel-rig.layout OUT=$3 CARGO_TARGET_DIR=$T-k /bin/sh "$2/bionicbox/build.sh" --kfault x86_64-linux-android
+	else
+		OUT=$3 CARGO_TARGET_DIR=$T /bin/sh "$2/bionicbox/build.sh" --rig x86_64-linux-android
+	fi > "$M.build" 2>&1
+}
+try() { # try RIG CASES OUT: RIG's CASES by the program in OUT
+	if [ "$1" = kernel-rig ]; then RIG_CASES=$2 RIG_BIONICBOX=$3/x86_64-linux-android/bionicbox /bin/bash "$HERE/test/kernel-rig.sh"
+	else RIG_BIONICBOX=$3/x86_64-linux-android/bionicbox /bin/bash "$HERE/test/enter-rig.sh" "$2"; fi > "$M.out" 2>&1
+}
+declare -A sound
+sound() { # sound RIG CASES: whether they pass with nothing taken out, tried once
+	local k="$1 $2"
+	if [ -z "${sound[$k]:-}" ]; then
+		[ -d "$M.whole-$1" ] || build "$1" "$HERE" "$M.whole-$1" || { echo "DOES NOT BUILD, nothing taken out: $(/usr/bin/grep -m1 '^error' "$M.build")"; exit 1; }
+		try "$1" "$2" "$M.whole-$1" && sound[$k]=yes || { sound[$k]=no; echo "THE RIG FAILS BY ITSELF, $k: $(/usr/bin/grep -m1 '^FAIL' "$M.out" | /usr/bin/cut -c1-200)"; }
+	fi
+	[ "${sound[$k]}" = yes ]
+}
 rs() {
 	local name=$1 case_n=$2 f=$3 old=$4 new=$5 rig=${6:-enter-rig} cases=${7:-door} why
 	only "$name" "$rig" || return 0
@@ -58,21 +80,18 @@ rs() {
 	/usr/bin/mkdir -p "$M/test"
 	/usr/bin/cp -R "$HERE/bionicbox" "$HERE/libbionic-compat" "$HERE/default.layout" "$M/" && /usr/bin/cp "$HERE/test/size-check.sh" "$M/test/"
 	if ! why=$(lit "$M/bionicbox/src/$f" "$old" "$new"); then echo "MUTANT NOT MADE: $name, $f: its text $why"; bad=1; return; fi
+	if [ "$rig" = kernel-rig ] && [ -z "${RIG_BUSYBOX:-}" ]; then echo "NOT RUN: $name, kernel-rig needs RIG_BUSYBOX"; bad=1; return; fi
+	[ "$rig" = kernel-rig ] || cases=$case_n
+	sound "$rig" "$cases" || { echo "NOT TRIED: $name: its case fails with nothing taken out"; bad=1; return; }
+	build "$rig" "$M" "$M/out" || { echo "MUTANT DOES NOT BUILD: $name: $(/usr/bin/grep -m1 '^error' "$M.build")"; bad=1; return; }
 	if [ "$rig" = kernel-rig ]; then
-		LAYOUT=$HERE/test/kernel-rig.layout OUT=$M/out CARGO_TARGET_DIR=$T-k /bin/sh "$M/bionicbox/build.sh" --kfault x86_64-linux-android > "$M.build" 2>&1
-	else
-		OUT=$M/out CARGO_TARGET_DIR=$T /bin/sh "$M/bionicbox/build.sh" --rig x86_64-linux-android > "$M.build" 2>&1
-	fi || { echo "MUTANT DOES NOT BUILD: $name: $(/usr/bin/grep -m1 '^error' "$M.build")"; bad=1; return; }
-	local b=$M/out/x86_64-linux-android/bionicbox
-	if [ "$rig" = kernel-rig ]; then
-		if [ -z "${RIG_BUSYBOX:-}" ]; then echo "NOT RUN: $name, kernel-rig needs RIG_BUSYBOX"; bad=1; return; fi
-		RIG_CASES=$cases RIG_BIONICBOX=$b /bin/bash "$HERE/test/kernel-rig.sh" > "$M.out" 2>&1
+		try "$rig" "$cases" "$M/out"
 		if /usr/bin/grep -q "^FAIL $case_n " "$M.out"; then
 			echo "caught: $name, by kernel-rig's case $case_n: $(/usr/bin/grep -c "^FAIL $case_n " "$M.out") checks failed"
 		else
 			echo "NOT CAUGHT: $name, kernel-rig's case $case_n passed without it"; bad=1
 		fi
-	elif RIG_BIONICBOX=$b /bin/bash "$HERE/test/enter-rig.sh" "$case_n" > "$M.out" 2>&1; then
+	elif try "$rig" "$cases" "$M/out"; then
 		echo "NOT CAUGHT: $name, enter-rig's case $case_n passed without it"; bad=1
 	else
 		echo "caught: $name, by enter-rig's case $case_n: $(/usr/bin/grep -c '^FAIL' "$M.out") checks failed"
@@ -125,6 +144,7 @@ rs "kept: the managers last" 55 cmd/android/mod.rs '&["vndservicemanager", "hwse
 rs "kept: a comment names nothing" 55 cmd/android/plan.rs '.filter_map(|l| l.split('"'#'"').next())' ''
 rs "kept: no file, no stop" 55 cmd/android/plan.rs 'nothing stopped"))?;' 'nothing stopped")).unwrap_or_default();'
 rs "kept: a name that does not run is said" 55 cmd/android/plan.rs 'if !self.unknown.is_empty() {' 'if false {'
+rs "kept: a stop says it too" 55 cmd/android/stop.rs 'planned.say_unknown();' ''
 rs "apps: thawed after the kill" 75 cmd/android/apps.rs 'os::thaw(*pid);' ''
 rs "apps: its own group's leader alone" 75 os/cgroup.rs ' && p.ends_with(&own)' ''
 rs "apps: zygote's program alone" 75 cmd/android/apps.rs 'starts_with("app_process")' 'starts_with("")'
@@ -262,6 +282,6 @@ row "a users' file never written through a link" 0 's/ || \[ -L \$P \] || / || /
 row "an empty users' file never moved into place" 0 's/put "\[ ! -s \$P.new \] || mv -n/put "mv -n/' usr/bin/base-layout layout-rig
 row "a group already 65533: no nogroup beside it" 0 '/case \$ufgs in \*" \${ux#\*:} "\*) continue ;; esac/d' usr/lib/base/users layout-rig
 row "a group of Android's named sshd: Alpine's sshd group left out" 0 '/case \$ufg in "\${ux%%:\*}":\*|/d' usr/lib/base/users layout-rig
-/usr/bin/rm -rf "$M" "$M.out" "$M.build"
+/usr/bin/rm -rf "$M" "$M.out" "$M.build" "$M".whole-*
 [ "$bad" = 0 ] && echo "enter-mutants: every mutant caught" || echo "enter-mutants: a mutant went through"
 [ "$bad" = 0 ]
