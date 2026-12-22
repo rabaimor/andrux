@@ -14,8 +14,19 @@
 #                  with none must print nothing; every entry must end with 0.
 #   capture NAME   what it prints becomes {NAME} for the entries after it
 #   fails TEXT     what it means when the entry shows anything else
-#   when NAME TEXT the entry runs only when an earlier capture's NAME holds
-#                  TEXT; else it is passed over, said, with nothing to undo
+#   when NAME TEXT the entry runs only when an earlier capture's or
+#                  answer's NAME holds TEXT; else it is passed over, said,
+#                  with nothing to undo
+#   unless NAME TEXT  it runs only when NAME was kept and holds anything but
+#                  TEXT; else it is passed over in silence
+#   ask NAME KIND DEFAULT QUESTION  a question; its answer becomes {NAME}.
+#                  KIND says what an answer is: user, a user's name or no;
+#                  shell, a program's full path; groups, names with commas
+#                  or none. DEFAULT stands with no terminal to ask on.
+#   option --WORD  after an ask: the installer's option that answers it
+#                  beforehand
+#   tty CMD        an entry on the terminal itself, offered again until it
+#                  ends with 0, as passwd; with no terminal, passed over, said
 #   partial        after an entry: it can fail after writing, so on the way
 #                  back its own undoing runs too
 #   back CMD       a read run before the first undoing of this list, with its
@@ -113,34 +124,59 @@ show  inet:x:3003:system,shell
 show  sshd:x:22:
 show  nogroup:x:65533:
 fails Android's own groups for root, system, shell and inet are not AOSP's on this phone, or Alpine's sshd and nogroup are not there
-do    printf '%s\n' 'sys:x:3:3::{ROOT}/home/sys:' >> {ROOT}/etc/passwd
-fails the main user, sys, could not be taken: its line of etc/passwd
-do    printf '%s\n' 'sys:*:::::::' >> {ROOT}/etc/shadow
-undo  rm -f {ROOT}/etc/shadow
-fails the main user, sys, could not be taken: its line of etc/shadow, * until its password is set, so a key lets it in
-do    chmod 600 {ROOT}/etc/shadow
-do    sed -i '/^inet:x:3003:/s/$/,sys/' {ROOT}/etc/group
-do    grep -e '^sys:' -e '^inet:' {ROOT}/etc/passwd {ROOT}/etc/group
-show  {ROOT}/etc/passwd:sys:x:3:3::{ROOT}/home/sys:
-show  {ROOT}/etc/group:inet:x:3003:system,shell,sys
-fails the main user, sys, is not taken as the two appends and inet's line have it
+do    cat {ROOT}/etc/shadow
+show  root:*::0:::::
+show  system:!::0:::::
+show  shell:!::0:::::
+show  sshd:!::0:::::
+fails a user of etc/passwd is not locked, as each is until its password is set
 
 == 3. The door, from this root shell
-do    {ROOT}/usr/bin/enter --guide -c 'id -u'
+do    {ROOT}/usr/bin/enter --guide root -c 'id -u'
 capture GUIDE
 do    {ROOT}/usr/bin/enter root -c 'id -u'
 show  0
 fails the door could not enter root's own session
-do    {ROOT}/usr/bin/enter -c 'id -u'
-undo  [ ! -d {ROOT}/home/sys ] || rmdir {ROOT}/home/sys
-show  3
-fails the door could not enter a session of the default user, sys
-partial
-do    stat -c '%a %u %g %C %F %n' {ROOT}/home/sys
-show  700 3 3 u:object_r:media_rw_data_file:s0 directory {ROOT}/home/sys
-fails the default user's home, made by the door at its first entry, is not as the table's line home/* has it
 
-== 4. The base read back
+== 4. Root's password, asked by passwd itself, as setup-alpine does; su asks it
+tty   {ROOT}/usr/bin/enter root -c passwd
+
+== 5. A user, if you want one; the install ends with root alone without
+ask   USER user no Take a user? Its name, sys, Android's uid 3 that nothing runs as, the one suggested, a new name, or no
+option --user
+ask   SHELL shell {ROOT}/usr/bin/sh Its login shell, by its full path?
+option --shell
+unless USER no
+ask   GROUPS groups none Groups it joins beside inet, as media_rw for the phone's shared storage at /data/media/0: names with a comma between them, or none
+option --group
+unless USER no
+do    id -u {USER} 2>/dev/null || { [ {USER} = sys ] && echo 3; } || echo new
+unless USER no
+capture UID
+do    {ROOT}/usr/bin/enter root -c 'adduser -D -H -s {SHELL} {USER}'
+when  UID new
+fails busybox's adduser did not make {USER}
+do    sed -i '/^{USER}:/d' {ROOT}/etc/passwd {ROOT}/etc/shadow
+unless UID new
+do    printf '%s\n' '{USER}:x:{UID}:{UID}::{ROOT}/home/{USER}:{SHELL}' >> {ROOT}/etc/passwd
+unless UID new
+fails {USER} could not be taken: its line of etc/passwd
+do    printf '%s\n' '{USER}:*::0:::::' >> {ROOT}/etc/shadow
+unless UID new
+fails {USER} could not be taken: its line of etc/shadow, * until its password is set, so a key lets it in
+do    {ROOT}/usr/bin/enter root -c 'addgroup {USER} inet'
+unless USER no
+fails {USER} is not in inet, without which Android opens it no network
+do    for g in $(echo {GROUPS} | tr , ' '); do grep -q "^$g:" {ROOT}/etc/group || printf '%s:x:%s:\n' "$g" "$(id -g "$g")" >> {ROOT}/etc/group; {ROOT}/usr/bin/enter root -c "addgroup {USER} $g" || exit 1; done
+unless GROUPS none
+fails a group is none Android or etc/group knows: the one named above
+do    {ROOT}/usr/bin/enter root -c 'id {USER}'
+unless USER no
+capture IDS
+tty   {ROOT}/usr/bin/enter root -c 'passwd {USER}'
+unless USER no
+
+== 6. The base read back
 @read
 
 == The way back

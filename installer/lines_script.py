@@ -1,12 +1,13 @@
 # lines_script.py: lines.py's script mode: the installer, its runner with
-# the list put in, one call a line.
+# the list put in, one call a line: e an entry, q a question, t a step on
+# the terminal, p a part, k the way back's read.
 from lines_common import *
 from lines_steps import PKGS
 
 
 UNDO_FORMS = (re.compile(r'rmdir (/\S+)'), re.compile(r'rm (/\S+)'), re.compile(r'rm -f (/\S+)'),
               re.compile(r'mv -n -T (/\S+) (/\S+)'), re.compile(r'\[ ! -d (/\S+) \] \|\| rmdir \1'),
-              re.compile(r'\[ ! -x (/\S+)/usr/bin/apk \] \|\| \1/usr/bin/apk --root \1 --force-no-chroot --repositories-file /dev/null --quiet del \$\(cat /\S+/apk/world\)'),
+              re.compile(r'\[ ! -x (/\S+)/usr/bin/apk \] \|\| \1/usr/bin/apk --repositories-file /dev/null --quiet del \$\(cat /\S+/apk/world\)'),
               re.compile(r'\[ ! -x (/\S+)/usr/bin/busybox \] \|\| for a in \$\(\1/usr/bin/busybox --list\); do \[ "\$\(readlink \1/usr/bin/\$a\)" != \1/usr/bin/busybox \] \|\| rm \1/usr/bin/\$a; done'))
 
 
@@ -66,7 +67,7 @@ def script(out, tmpl, values_path, runner):
         for s in [e['do']] + e['undo'] + e['show'] + ([e['fails']] if e.get('fails') else []):
             if '\n' in s:
                 die('a line of the list holds a line break: %r' % s)
-            for m in WORD.finditer(s):
+            for m in WORD.finditer(s if not e.get('ask') else e['ask']['default'] + e['ask']['text']):
                 if m.group(2):
                     die('{%s:q} has no place in the installer' % m.group(1))
                 if m.group(1) != 'SRC' and m.group(1) not in caps:
@@ -76,6 +77,8 @@ def script(out, tmpl, values_path, runner):
                 die('an undo the installer\'s --undo can\'t guard by the phone\'s state: %r' % u)
         if e['capture']:
             caps.add(e['capture'])
+        if e.get('ask'):
+            caps.add(e['ask']['name'])
     for e in out:
         if e['back']:
             lines.append(' '.join(['k', sq(e['do'])] + [x for s in e['show'] for x in ('s', sq(s))]))
@@ -85,6 +88,18 @@ def script(out, tmpl, values_path, runner):
         if e['part'] != part:
             part = e['part']
             lines.append('p ' + sq(part))
+        cond = ['w', e['when'][0], sq(e['when'][1])] if e.get('when') else ['n', e['unless'][0], sq(e['unless'][1])] if e.get('unless') else []
+        if e.get('ask'):
+            a = e['ask']
+            lines.append(' '.join(['q', a['name'], a['kind'], sq(a['default']), sq(a['text'])] + (['o', a['option']] if a['option'] else []) + cond))
+            total += 1
+            continue
+        if e.get('tty'):
+            if e['undo'] or e['show'] or e['capture']:
+                die('a step on the terminal shows nothing to check and has no undo of its own: %r' % e['do'])
+            lines.append(' '.join(['t', sq(e['do'])] + cond))
+            total += 1
+            continue
         w = ['e', sq(e['do'])]
         for u in e['undo']:
             w += ['u', sq(u)]
@@ -96,9 +111,7 @@ def script(out, tmpl, values_path, runner):
             w += ['f', sq(e['fails'])]
         if e.get('partial'):
             w.append('x')
-        if e.get('when'):
-            w += ['w', e['when'][0], sq(e['when'][1])]
-        lines.append(' '.join(w))
+        lines.append(' '.join(w + cond))
         total += 1
     lines.append('end')
     # the runner's sum is of the runner whole, its parts put in

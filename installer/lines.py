@@ -86,6 +86,17 @@ def main(argv):
             print('   --  STOP: %s' % e['stop'])
             continue
         k += 1
+        cond = ('when    {%s} is %s; else passed over' % tuple(e['when']) if e.get('when') else
+                'unless  {%s} is %s, or was never kept' % tuple(e['unless']) if e.get('unless') else None)
+        if e.get('ask'):
+            a = e['ask']
+            print('%4d  asks: %s [%s]' % (k, a['text'], a['default']))
+            print('        keep    the answer, as {%s}%s' % (a['name'], a['option'] and ', or %s beforehand' % a['option'] or ''))
+            if cond:
+                print('        ' + cond)
+            continue
+        if e.get('tty'):
+            print('        on the terminal itself, again until it ends with 0:')
         if caps:
             e = dict(e, do=fill_caps(e['do'], caps, True), undo=[fill_caps(u, caps, True) for u in e['undo']],
                      show=[fill_caps(x, caps, False) for x in e['show']])
@@ -102,8 +113,8 @@ def main(argv):
             print('        partial its undo runs on the way back even when it fails')
         if e.get('fails'):
             print('        fails   %s' % e['fails'])
-        if e.get('when'):
-            print('        when    {%s} is %s; else passed over' % tuple(e['when']))
+        if cond:
+            print('        ' + cond)
     print('\n== The way back: these first, then each undo above, from the last entry done to the first')
     for e in out:
         if e['back']:

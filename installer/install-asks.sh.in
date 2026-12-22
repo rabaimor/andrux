@@ -1,0 +1,133 @@
+# install-asks.sh.in: install.sh.in's part of what the list asks: q, a
+# question whose answer later steps use, and t, a step on the terminal
+# itself, as passwd. lines.py puts it in at its line #@part, this head left
+# out.
+
+# held KIND NAME TEXT: whether a step's condition holds: w, the word holds
+# that text; n, the word was kept and holds anything else
+held() {
+	eval "wv=\${c_$2-}"
+	case $1 in
+	w) [ "$wv" = "$3" ] ;;
+	n) [ -n "$wv" ] && [ "$wv" != "$3" ] ;;
+	*) broken "$1" ;;
+	esac
+}
+# a condition in words, for --guide and a step passed over
+heldwords() {
+	case $1 in w) put "{$2} is '$3'" ;; n) put "{$2} is kept and is not '$3'" ;; esac
+}
+
+# taken KIND ANSWER: whether it is an answer of that kind; else why not, shown
+taken() {
+	case $1:$2 in
+	user:no|groups:none) return 0 ;;
+	user:root) say "    root is on the phone already, and is taken by its password alone"; return 1 ;;
+	user:[a-z_]*|groups:[a-z_]*) ;;
+	shell:/*)
+		case $2 in *[!A-Za-z0-9._/-]*) say "    '$2' holds a character a line of etc/passwd would take apart"; return 1 ;; esac
+		[ -f "$2" ] && [ -x "$2" ] && return 0
+		say "    no program at $2"
+		return 1 ;;
+	shell:*) say "    a shell goes by its full path"; return 1 ;;
+	*) say "    a name is small letters, digits, - and _, a letter first"; return 1 ;;
+	esac
+	case $1:$2 in
+	user:*[!a-z0-9_-]*) say "    a user's name is small letters, digits, - and _"; return 1 ;;
+	groups:*[!a-z0-9_,-]*|groups:*,,*|groups:*,) say "    groups' names go with one comma between them, no space"; return 1 ;;
+	esac
+	return 0
+}
+
+# q: a question. $1 the word that keeps its answer, $2 its kind, $3 its
+# default, $4 the question; then o and the option that answers it
+# beforehand, kept in a_ and the word, and w or n, a word and a text, as a
+# step's. Asked again while it is no answer of its kind; the default at the
+# input's end, and with --restore, whose users come back with their data.
+q() {
+	n=$((n + 1))
+	qn=$1
+	qk=$2
+	fill "$3"
+	qd=$F
+	qt=$4
+	shift 4
+	qo=
+	qc=
+	while [ $# -gt 0 ]; do
+		case $1 in
+		o) [ $# -ge 2 ] || broken o; qo=$2; shift 2 ;;
+		w|n) [ $# -ge 3 ] || broken "$1"; qc=$1; qw=$2; qx=$3; shift 3 ;;
+		*) broken "$1" ;;
+		esac
+	done
+	[ "$undo" = 0 ] || return 0
+	if [ "$mode" = guide ]; then
+		say "[*] step $n of $TOTAL, a question: $qt [$qd]"
+		[ -z "$qc" ] || say "    it is asked only when $(heldwords "$qc" "$qw" "$qx")"
+		say "    its answer is kept as {$qn}${qo:+; $qo answers it beforehand}"
+		eval "c_$qn=\"<\$qn>\""
+		caps="$caps $qn"
+		if [ -t 0 ] && [ "$eof" = 0 ]; then ask "    Enter shows the next: "; fi
+		return 0
+	fi
+	if [ -n "$qc" ] && ! held "$qc" "$qw" "$qx"; then return 0; fi
+	eval "qa=\${a_$qn-}"
+	if [ "$renew" = restore ]; then
+		qa=$qd
+	elif [ -n "$qa" ]; then
+		taken "$qk" "$qa" || stop "$qo $qa is no answer to: $qt"
+	else
+		while :; do
+			ask "[?] $qt [$qd]: "
+			qa=${ans:-$qd}
+			[ "$eof" = 0 ] || { qa=$qd; break; }
+			! taken "$qk" "$qa" || break
+		done
+	fi
+	say "[*] step $n of $TOTAL: {$qn} is $qa"
+	eval "c_$qn=\$qa"
+	caps="$caps $qn"
+}
+
+# t: a step on the terminal itself, its command $1, its input and output the
+# terminal's; then w or n, a word and a text. Offered again while it ends with
+# anything but 0, as setup-alpine offers passwd; s passes it over. With no
+# terminal, or with --restore, passed over, said with its line.
+t() {
+	n=$((n + 1))
+	td=$1
+	shift
+	[ "$undo" = 0 ] || return 0
+	fill "$td"
+	cmd=$F
+	if [ $# -gt 0 ]; then
+		[ $# = 3 ] || broken "$1"
+		if [ "$mode" != guide ] && ! held "$1" "$2" "$3"; then return 0; fi
+	fi
+	if [ "$mode" = guide ]; then
+		say "[*] step $n of $TOTAL, on the terminal itself: $cmd"
+		[ $# = 0 ] || say "    it runs only when $(heldwords "$1" "$2" "$3")"
+		say "    offered again while it ends with anything but 0; s passes it over"
+		if [ -t 0 ] && [ "$eof" = 0 ]; then ask "    Enter shows the next: "; fi
+		return 0
+	fi
+	if [ "$renew" = restore ] || [ ! -t 0 ] || [ "$eof" = 1 ]; then
+		[ "$renew" = restore ] && tw="the users' own come back with their data" || tw="no terminal to ask on; run it when you want"
+		say "[*] step $n of $TOTAL, passed over, $tw: $cmd"
+		over="$over $n"
+		return 0
+	fi
+	say "[*] step $n of $TOTAL, on the terminal itself: $cmd"
+	while :; do
+		ask "    Enter runs it, s passes it over: "
+		case $ans$eof in
+		0) ;;
+		*) say "[*] passed over; run it when you want"; over="$over $n"; return 0 ;;
+		esac
+		/system/bin/sh -c "$cmd"
+		tr=$?
+		[ "$tr" != 0 ] || return 0
+		say "[-] it ended with $tr"
+	done
+}

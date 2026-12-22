@@ -23,7 +23,7 @@ def srcsums(part):
                 fails='a file of the release is not the one this list was made from: push the release again, whole')
 
 
-USERS = re.compile(r'\[ -e (\S+) \] \|\| \[ -L \1 \] \|\| \S+/usr/bin/base-layout (passwd|group) > \1\.new')
+USERS = re.compile(r'\[ -e (\S+) \] \|\| \[ -L \1 \] \|\| \S+/usr/bin/base-layout (passwd|group|shadow) > \1\.new')
 USERS_PUT = re.compile(r'\[ ! -s (\S+)\.new \] \|\| mv -n \1\.new \1')
 
 
@@ -128,9 +128,9 @@ def tablepass(part):
     return out
 
 
-# the base by name, as apk puts it in and the way back takes it out: the
-# release's packages, every dependency apk resolves for them beside them
-PKGS = ('baselayout', 'busybox', 'dinit', 'opentmpfiles', 'apk-tools', 'bionicbox')
+# the base by name, as apk puts it in and the way back takes it out: base,
+# the meta package, every dependency apk resolves for it beside it
+PKGS = ('base',)
 # the static apk in each processor's folder, and its signed index
 APK_FILES = ('apk', 'APKINDEX.tar.gz')
 
@@ -190,8 +190,7 @@ def relsums(part):
 def bootstrap(part):
     # the base put in by name by the release's own apk, from the release as
     # its one repository, the index checked against the release's key, put in
-    # the root first; scripts with no chroot, as the installed apk's own
-    # config has it. The way back: busybox's applet links, which its install
+    # the root first. The way back: busybox's applet links, which its install
     # script made and apk's database never lists, then the installed apk
     # takes out everything installed, the base and every package since, in
     # one transaction, so none is left depending on another; then what apk
@@ -202,7 +201,7 @@ def bootstrap(part):
     gone = lambda d: '[ ! -d %s ] || rmdir %s' % (d, d)
     out = [entry(part, 'mkdir ' + d, [gone(d)]) for d in (E, E + '/apk', E + '/apk/keys')]
     left = ['rm -f %s/dinit.d/boot.d/sud' % E, gone(E + '/dinit.d/boot.d'), gone(E + '/dinit.d'),
-            'rm -f %s/passwd' % E, 'rm -f %s/group' % E,
+            *('rm -f %s/%s%s' % (E, f, b) for f in ('passwd', 'group', 'shadow') for b in ('', '-')),
             'rm -f %s/apk/world' % E, 'rm -f %s/apk/arch' % E, gone(E + '/apk/protected_paths.d'),
             'rm -f %s/apk/keys/%s' % (E, key)]
     for f in ('installed', 'lock', 'scripts.tar.gz', 'triggers'):
@@ -210,7 +209,9 @@ def bootstrap(part):
     left += [gone(L + '/apk/db'), gone(L + '/apk/exec'), gone(L + '/apk'), gone(L), gone(ROOT + '/usr'),
              'rm -f %s/log/apk.log' % V, gone(V + '/log'), gone(V + '/cache/apk'), gone(V + '/cache'), gone(V)]
     out.append(entry(part, 'cp {SRC}/keys/%s %s/apk/keys/%s' % (key, E, key), left))
-    apk = '--root %s --force-no-chroot --repositories-file /dev/null' % ROOT
+    # its root and no chroot are compiled into this apk; no repository but
+    # the release, and none on the way back, so it asks no network
+    apk = '--repositories-file /dev/null'
     bb = ROOT + '/usr/bin/busybox'
     links = '[ ! -x %s ] || for a in $(%s --list); do [ "$(readlink %s/usr/bin/$a)" != %s ] || rm %s/usr/bin/$a; done' % (
         bb, bb, ROOT, bb, ROOT)

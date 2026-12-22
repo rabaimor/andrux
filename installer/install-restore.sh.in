@@ -30,29 +30,16 @@ restore() {
 	done
 	if [ "$mode" = guide ]; then say "[*] guide: nothing was moved back"; exit 0; fi
 	I=$KEEP/identity
-	for q in "$I"/ssh_host_*; do
-		[ -e "$q" ] || continue
-		undoline "cp -p $q $R/etc/ssh/${q##*/}" || exit 1
-		undoline "rm $q" || exit 1
-	done
-	undoline "for k in $R/etc/ssh/ssh_host_*_key.pub; do read -r ty key rest < \$k && echo \"127.0.0.1 \$ty \$key\"; done > $R/etc/ssh/ssh_known_hosts" || exit 1
-	for f in passwd group; do
+	for f in passwd group shadow; do
 		[ -f "$I/$f" ] || continue
-		add=
-		while IFS= read -r ln || [ -n "$ln" ]; do
-			nm=${ln%%:*}
-			[ -n "$nm" ] || continue
-			grep -q "^$nm:" "$R/etc/$f" || add=$add$ln$NL
-		done < "$I/$f"
-		if [ -n "$add" ]; then
-			say "[*] the users' lines of etc/$f put back:"
-			showout "$add" '      '
-			{ cat "$R/etc/$f" && putn "$add"; } > "$R/etc/$f.new" || exit 1
-			undoline "chmod $(stat -c %a $R/etc/$f) $R/etc/$f.new" || exit 1
-			undoline "chown $(stat -c %u:%g $R/etc/$f) $R/etc/$f.new" || exit 1
-			undoline "chcon $(stat -c %C $R/etc/$f) $R/etc/$f.new" || exit 1
-			undoline "mv -T $R/etc/$f.new $R/etc/$f" || exit 1
-		fi
+		# the kept lines, then each of the new install's whose name they
+		# lack, so a user's shell, password and groups come back whole
+		say "[*] the kept lines of etc/$f back, the new install's own beside them"
+		(umask 077; /system/bin/awk -F: 'NR == FNR { if ($1 != "") { k[$1] = 1; print } next } !($1 in k)' "$I/$f" "$R/etc/$f" > "$R/etc/$f.new") || exit 1
+		undoline "chmod $(stat -c %a $R/etc/$f) $R/etc/$f.new" || exit 1
+		undoline "chown $(stat -c %u:%g $R/etc/$f) $R/etc/$f.new" || exit 1
+		undoline "chcon $(stat -c %C $R/etc/$f) $R/etc/$f.new" || exit 1
+		undoline "mv -f -T $R/etc/$f.new $R/etc/$f" || exit 1
 		undoline "rm $I/$f" || exit 1
 	done
 	if [ -f "$I/packages" ]; then
@@ -81,11 +68,10 @@ restore() {
 
 finish() {
 	say ""
-	say "[+] andrux is on this phone, at @ROOT@: every step that ran showed what it must${over:+; passed over, as not this phone's, steps$over}."
-	say "[*] Come in from any root shell, as its default user, sys:"
-	say "      @ROOT@/usr/bin/enter"
-	say "    or as root:"
+	say "[+] andrux is on this phone, at @ROOT@: every step that ran showed what it must${over:+; passed over, steps$over}."
+	say "[*] Come in from any root shell, as root:"
 	say "      @ROOT@/usr/bin/enter root"
+	case ${c_USER-no} in no) ;; *) say "    or as the user taken:"; say "      @ROOT@/usr/bin/enter $c_USER" ;; esac
 	say "[*] Services start under dinit once initrc has started it: dinitctl enable <service>."
 	if [ "$renew" = restore ]; then say ""; say "[*] now the users' data moved back from $KEEP"; restore; fi
 	say "[*] The way back, whenever you want it: sh $self --undo"

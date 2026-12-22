@@ -95,7 +95,9 @@ p() { [ "$undo" = 1 ] || { say ""; say "== $1"; }; }
 # e: a step. Its command, then u an undo, s a line it must show, c the word
 # that keeps what it shows, f what it means when it shows anything else, x
 # that its undo runs on the way back even when it fails, w a word and a text:
-# the step runs only while that word holds that text, else is passed over.
+# the step runs only while that word holds that text, else is passed over,
+# said; n a word and a text: only while the word was kept and holds anything
+# else, else passed over in silence, as a user's steps with no user asked for.
 e() {
 	ed=$1
 	shift
@@ -104,6 +106,7 @@ e() {
 	ec=
 	ef=
 	ex=0
+	ek=
 	ew=
 	et=
 	while [ $# -gt 0 ]; do
@@ -112,7 +115,7 @@ e() {
 			[ $# -ge 2 ] || broken "$1"
 			case $1 in u) eu=$eu$2$NL ;; s) es=$es$2$NL ;; c) ec=$2 ;; f) ef=$2 ;; esac
 			shift 2 ;;
-		w) [ $# -ge 3 ] || broken w; ew=$2; et=$3; shift 3 ;;
+		w|n) [ $# -ge 3 ] || broken "$1"; ek=$1; ew=$2; et=$3; shift 3 ;;
 		x) ex=1; shift ;;
 		*) broken "$1" ;;
 		esac
@@ -124,17 +127,15 @@ e() {
 	fi
 	fill "$ed"
 	cmd=$F
-	if [ -n "$ew" ] && [ "$mode" != guide ]; then
-		eval "wv=\${c_$ew-}"
-		if [ "$wv" != "$et" ]; then
-			say "[*] step $n of $TOTAL, passed over, since {$ew} is '$wv', not '$et': $cmd"
-			over="$over $n"
-			return 0
-		fi
+	if [ -n "$ew" ] && [ "$mode" != guide ] && ! held "$ek" "$ew" "$et"; then
+		[ "$ek" = w ] && [ -n "$wv" ] || return 0
+		say "[*] step $n of $TOTAL, passed over, since {$ew} is '$wv', not '$et': $cmd"
+		over="$over $n"
+		return 0
 	fi
 	say "[*] step $n of $TOTAL: $cmd"
 	if [ "$mode" = guide ]; then
-		[ -z "$ew" ] || say "    it runs only when {$ew} is '$et'"
+		[ -z "$ew" ] || say "    it runs only when $(heldwords "$ek" "$ew" "$et")"
 		fill "$es"
 		[ -z "$F" ] || { say "    it must show:"; showout "$F" '      '; }
 		if [ -n "$ec" ]; then

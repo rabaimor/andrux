@@ -105,7 +105,10 @@ def page(out, tmpl, values_path, values):
             L += ['', '**Stop here** %s.' % e['stop'].rstrip('.')]
             continue
         k = num[id(e)]
-        who = ''
+        if e.get('ask'):
+            L += ['', 'Step %d asks: %s Without an answer: %s.' % (k, e['ask']['text'], code(e['ask']['default']))]
+            continue
+        who = ', on the terminal itself' if e.get('tty') else ''
         if e['as']:
             who = (', as your own user, %s, in a shell of yours, not root\'s' % e['as']
                    if values.get('ME_UID', ('', None))[1] == e['as'] else

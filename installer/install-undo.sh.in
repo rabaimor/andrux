@@ -52,7 +52,7 @@ knownset() {
 cflist() {
 	CF=
 	[ -x "$R/usr/bin/apk" ] || return 0
-	runit "$R/usr/bin/apk --root $R --force-no-chroot audit"
+	runit "$R/usr/bin/apk --repositories-file /dev/null audit"
 	[ "$RC" = 0 ] || { showout "$RO"; say "[-] apk could not list the packages' config files: nothing was taken"; exit 1; }
 	CF=$(put "$RO" | /system/bin/awk -v r="$R" '$1 == "U" { print r "/" $2 }')
 	[ -z "$CF" ] || CF=$CF$NL
@@ -207,7 +207,7 @@ keepout() {
 	fi
 	say "[*] $nt paths of the users' data, none of them brought by this installer or a package; each moved by rename, its owner, mode and label with it:"
 	showout "$tops" '      '
-	say "[*] carried over as copies: etc/passwd, etc/group and the ssh host keys"
+	say "[*] carried over as copies: etc/passwd, etc/group and etc/shadow"
 	if [ -n "$cf" ]; then
 		say "[!] packages' config files changed by hand, kept as copies in $KEEP, since the clean install brings each again; compare them afterwards:"
 		showout "$cf" '      '
@@ -225,8 +225,7 @@ keepout() {
 	undoline "chmod 700 $kn" || exit 1
 	undoline "mv -n -T $kn $KEEP" || exit 1
 	undoline "mkdir $KEEP/tree $KEEP/identity" || exit 1
-	for q in /etc/passwd /etc/group; do undoline "cp -p $R$q $KEEP/identity/" || exit 1; done
-	for q in "$R"/etc/ssh/ssh_host_*; do [ -e "$q" ] || continue; undoline "cp -p $q $KEEP/identity/" || exit 1; done
+	for q in /etc/passwd /etc/group /etc/shadow; do undoline "cp -p $R$q $KEEP/identity/" || exit 1; done
 	[ -z "$pk" ] || { put "${pk# }" > "$KEEP/identity/packages" || exit 1; }
 	ml=$tops
 	while [ -n "$ml" ]; do

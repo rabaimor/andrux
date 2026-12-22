@@ -29,13 +29,28 @@ def template(path):
             if not rest or part is not None:
                 die('%s, line %d: open, with its command, before the first part' % (path, n))
             OPEN.append(rest)
-        elif key == 'when':
+        elif key in ('when', 'unless'):
             w = rest.split(None, 1)
-            if cur is None or len(w) != 2 or cur.get('when') or not re.fullmatch(r'[A-Z][A-Z0-9_]*', w[0]):
-                die('%s, line %d: when NAME TEXT, once, after an entry' % (path, n))
-            if not any(e['capture'] == w[0] for e in out):
-                die('%s, line %d: when %s: no earlier entry keeps that word' % (path, n, w[0]))
-            cur['when'] = w
+            if cur is None or len(w) != 2 or cur.get('when') or cur.get('unless') or not re.fullmatch(r'[A-Z][A-Z0-9_]*', w[0]):
+                die('%s, line %d: %s NAME TEXT, one condition, after an entry' % (path, n, key))
+            if not any(w[0] in (e['capture'], (e.get('ask') or {}).get('name')) for e in out if e is not cur):
+                die('%s, line %d: %s %s: no earlier entry keeps that word' % (path, n, key, w[0]))
+            cur[key] = w
+        elif key == 'ask':
+            w = rest.split(None, 3)
+            if len(w) != 4 or not re.fullmatch(r'[A-Z][A-Z0-9_]*', w[0]) or w[1] not in ('user', 'shell', 'groups'):
+                die('%s, line %d: ask NAME user|shell|groups DEFAULT QUESTION' % (path, n))
+            cur = dict(entry(part, ''), ask={'name': w[0], 'kind': w[1], 'default': w[2], 'text': w[3], 'option': None})
+            out.append(cur)
+        elif key == 'option':
+            if cur is None or not cur.get('ask') or cur['ask']['option'] or not re.fullmatch(r'--[a-z]+', rest):
+                die('%s, line %d: option --WORD, once, after an ask' % (path, n))
+            cur['ask']['option'] = rest
+        elif key == 'tty':
+            if not rest:
+                die('%s, line %d: tty without a command' % (path, n))
+            cur = dict(entry(part, rest), tty=True)
+            out.append(cur)
         elif key == 'fails':
             if cur is None or not rest or cur.get('fails'):
                 die('%s, line %d: fails, with its text, once, after an entry' % (path, n))
@@ -187,6 +202,10 @@ def words(out, values, draft, page=False, keep_run=False):
     for e in out:
         if e.get('slot') or e.get('stop'):
             e['slot' if e.get('slot') else 'stop'] = fill(e.get('slot') or e['stop'], False)
+            continue
+        if e.get('ask'):
+            e['ask'].update(default=fill(e['ask']['default'], False), text=fill(e['ask']['text'], False))
+            caps.add(e['ask']['name'])
             continue
         e['do'] = fill(e['do'], True)
         e['undo'] = [fill(u, True) for u in e['undo']]
