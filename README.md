@@ -35,10 +35,10 @@ Every decision, with what is still open: [direction](docs/direction.md).
 
 ### The way to 1.0: stages 0 to 5, now in stage 0
 
-As of 2026-12-22, of 43 steps: 12 done, 1 under way, 5 built and not yet run, 12 decided, 4 being looked into, 9 open.
+As of 2026-12-22, of 43 steps: 14 done, 1 under way, 3 built and not yet run, 12 decided, 4 being looked into, 9 open.
 A check means it runs on a real phone; what is still missing is a step of its own.
 
-#### Stage 0: the base and its tools, 12 of 27 done
+#### Stage 0: the base and its tools, 14 of 27 done
 
 - [x] **The tree**: one folder, `/data/sysroot`, laid out as Linux's own, every path compiled in. Runs on a phone since 2026-12-16.
 - [x] **`bionicbox`**: the base's own program, one static file in Rust; `enter`, `initrc`, `sud` and `af` are its commands. Runs on a phone since 2026-12-16.
@@ -63,8 +63,8 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [x] **apk and abuild**: Alpine's package manager and builder, against Android's C library. Runs on a phone since 2026-12-19.
 - [ ] **The recipes**, how each package is built: converted once from Termux's, our own from then on; 278 of 381 by script. Works since 2026-12-19; left: the rest, by hand.
 - [ ] **The base as packages**, `base` naming them all, so `apk upgrade` brings it up to date. Built 2026-12-22, not yet run on a phone.
-- [ ] **The installer**: each step one command, shown with what it must print and how it is undone. Built 2026-12-20, not yet run on a phone.
-- [ ] **The release**: one folder, made by one script from the package repository. Built 2026-12-20, not yet run on a phone.
+- [x] **The installer**: each step one command, shown with what it must print and how it is undone. Runs on a phone since 2026-12-22.
+- [x] **The release**: one folder, made by one script from the package repository. Runs on a phone since 2026-12-22.
 - [ ] The key that signs the packages. Decided 2026-12-16, still to do.
 - [ ] **The gate**: a dozen typical packages, built as they will ship, run on the test phone with Android stopped before the rest are built. Decided 2026-12-19, still to do.
 
