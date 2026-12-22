@@ -47,11 +47,13 @@ EXPORT char *OURS(setlocale)(int category, const char *want)
 	char *answer = all;
 	int same = 1;
 
-	if (category < 0 || category > LC_IDENTIFICATION) {
+	/* 12: bionic's last, LC_IDENTIFICATION, of the six of glibc's own past
+	 * LC_ALL; nothing here acts by them, and the packages' locale.h names
+	 * none of them */
+	if (category < 0 || category > 12) {
 		errno = EINVAL;
 		return 0;
 	}
-	/* glibc's own categories past LC_ALL, which nothing here acts by */
 	if (category > LC_ALL)
 		return "C";
 	pthread_mutex_lock(&lock);
