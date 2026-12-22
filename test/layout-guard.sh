@@ -92,5 +92,16 @@ while IFS= read -r l; do hit "the installer, line ${l%%:*}"; done < <(grep -naF 
 echo "   the installer: $(grep -caF -- "$NEW" "$R/install") lines naming $NEW"
 [ -z "${GUARD_OUT:-}" ] || { cp -r "$R" "$GUARD_OUT" && echo "   the release: $GUARD_OUT"; }
 
+# the static programs that start everything, on the kernels of Android 7 to 9
+# too, which only this machine's own processor can show
+if [ "$A" = x86_64 ]; then
+	step "6. the base's static programs on older kernels"
+	mkdir "$G/old" && for f in "$R/$A"/dinit-[0-9]*.apk "$R/$A"/bionicbox-*.apk; do tar -xzf "$f" -C "$G/old" 2>/dev/null; done
+	d=$(find "$G/old" -type f -name dinit -perm -100) i=$(find "$G/old" -name initrc -path '*bin/*')
+	[ -x "$d" ] && [ -x "$i" ] || hit "no dinit or no initrc in the release's packages: no old kernel tried"
+	NDK=$G/toolchain bash "$here/test/old-kernel.sh" "$R/$A/busybox true" "$R/$A/apk --version" "$d --version" "$i --help" > "$G/old.log" 2>&1 || hit "a kernel of an older Android: $(grep -m 3 FAIL "$G/old.log" | cut -c1-200)"
+	echo "   $(tail -1 "$G/old.log")"
+fi
+
 if [ "$found" = 0 ]; then echo "layout-guard: nothing of $OLD in any recipe or anything built for $NEW, $A, $(date '+%F %T')"; exit 0; fi
 echo "layout-guard: $found places hold $OLD, $A, $(date '+%F %T'): the release can not ship"; exit 1
