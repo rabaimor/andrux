@@ -10,11 +10,12 @@
 //! then the boot animation that stop starts, then the rest. Kept by role,
 //! the same on every phone: process 1, which is no service; KEEP below,
 //! device nodes, the watchdog's feeder, storage, adb as the way in, and the
-//! binder's service managers; and every service the phone's own .rc files
-//! mark critical or reboot_on_failure, but the framework's, which Android's
-//! own stop takes. A watchdog device that only a stopped process fed, as
-//! Samsung's is by system_server, is fed by busybox's watchdog applet until
-//! start (watchdog.rs). A stop asked of init is a kill of the service's whole
+//! binder's service managers; HEAT below, what keeps the phone cool; and
+//! every service the phone's own .rc files mark critical or
+//! reboot_on_failure, but the framework's, which Android's own stop takes.
+//! A watchdog device that only a stopped process fed, as Samsung's is by
+//! system_server, is fed by busybox's watchdog applet until start
+//! (watchdog.rs). A stop asked of init is a kill of the service's whole
 //! process group with a mark in init's memory that keeps it from starting
 //! it again: nothing is written, so a reboot starts stock Android. Then it
 //! names what is left outside init's services and kills nothing of it, or
@@ -44,11 +45,17 @@ mod record;
 mod watchdog;
 mod start;
 mod stop;
-use crate::sys;
+use crate::{os, sys};
 use std::io::{Read, Write};
 
 /// Kept by role, whatever the phone's files say.
 pub const KEEP: &[&str] = &["ueventd", "watchdogd", "vold", "adbd", "servicemanager", "hwservicemanager", "vndservicemanager"];
+/// Kept for the phone's heat: a service with this in its name. The heat is
+/// held by the maker's own thermal service on some phones and by a daemon
+/// beside it on others, thermal-engine or thermal_core, which Android's
+/// registries do not name; every one of over a thousand service lines read
+/// in public device trees, 12-22, carries the word.
+pub const HEAT: &str = "thermal";
 /// Android's own stop's services, in its order; started again in reverse.
 pub const FRAMEWORK: &[&str] = &["zygote", "zygote_secondary", "audioserver", "surfaceflinger", "netd"];
 /// Minutes until Android comes back by itself after a stop, by default.
@@ -91,7 +98,7 @@ pub fn main(me: String, args: Vec<String>) -> i32 {
         _ => return usage(),
     }
     if guide { return stop::guide(); }
-    if sys::uid() != 0 {
+    if os::me() != Some(0) {
         eprintln!("[-] {me}: as root only, since it asks init; nothing ran");
         return 1;
     }
@@ -110,7 +117,7 @@ fn apart(work: impl Fn() -> i32) -> i32 {
         Ok(0) => {
             drop(mine);
             let _ = sys::new_session();
-            let _ = crate::os::leave_process_group();
+            let _ = os::leave_process_group();
             sys::set_signal(1, sys::SIG_IGN);
             use std::os::fd::AsRawFd;
             sys::dup_onto(theirs.as_raw_fd(), 1);

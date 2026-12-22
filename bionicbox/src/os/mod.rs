@@ -4,13 +4,16 @@
 //! into the rig's log, the same fault files read.
 //!
 //! This part: the system's folders, compiled in from its layout file, and
-//! Android's own paths; act.rs the acts, ids.rs the numbers read back.
+//! Android's own paths; act.rs the acts, ids.rs the numbers read back,
+//! init.rs what Android's init is asked.
 mod act;
 mod cgroup;
 mod ids;
+mod init;
 pub use act::*;
 pub use cgroup::*;
 pub use ids::*;
+pub use init::*;
 
 // The system's folders, from its layout file, compiled in by build.sh as
 // every recipe reads them: nothing finds a path at run time.

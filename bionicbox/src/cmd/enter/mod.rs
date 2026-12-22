@@ -17,7 +17,8 @@
 //!   3. the user, from etc/passwd, else Android's own id;
 //!   4. into init's own view of the mounts, setns, unless there already;
 //!   5. in init's view, checked: the home made on a first entry, with the
-//!      table's mode, and run/user/<uid>;
+//!      table's mode, and run/user/<uid>; out of the process group of the app
+//!      the caller's shell is in, if it is in one;
 //!   6. the session's environment built whole; the drop, setgroups with the
 //!      whole list, then the group, then the number, all three of each;
 //!   7. the drop read back from /proc/self/status; umask 022; the home, with

@@ -51,7 +51,9 @@ for t in "$@"; do
 	[ -f "$loc/libc.a" ] || "$N/bin/llvm-objcopy" --localize-symbol=rust_eh_personality "$N/sysroot/usr/lib/$lt/libc.a" "$loc/libc.a"
 	TU=$(echo "$t" | tr 'a-z-' 'A-Z_')
 	eval "export CARGO_TARGET_${TU}_LINKER=$N/bin/clang"
-	eval "export CARGO_TARGET_${TU}_RUSTFLAGS='-C target-feature=+crt-static -C link-arg=--target=$ct$API -L $loc -C link-arg=$RTB/libclang_rt.builtins-$b-android.a'"
+	# no config of the clang's own: a package builder's, read by the target's
+	# name, adds its library and RUNPATH to every link, and this one is static
+	eval "export CARGO_TARGET_${TU}_RUSTFLAGS='-C target-feature=+crt-static -C link-arg=--no-default-config -C link-arg=--target=$ct$API -L $loc -C link-arg=$RTB/libclang_rt.builtins-$b-android.a'"
 	(cd "$here" && cargo build --offline --release --target "$t" $feat)
 	mkdir -p "$OUT/$t"
 	cp "$CARGO_TARGET_DIR/$t/release/bionicbox" "$OUT/$t/bionicbox"
@@ -59,5 +61,7 @@ for t in "$@"; do
 	# program lists the same is test/kernel-rig.sh's case 28
 	sed -n 's/^    ("\([^"]*\)", .*),$/\1/p' "$here/src/main.rs" > "$OUT/$t/bionicbox.links"
 	[ -s "$OUT/$t/bionicbox.links" ] || { echo "build.sh: no command read from src/main.rs's table" >&2; exit 2; }
+	# static, by its own headers: a program with a dynamic section crashes at start
+	if "$N/bin/llvm-readelf" -S "$OUT/$t/bionicbox" | grep -q ' \.dynamic '; then echo "build.sh: $OUT/$t/bionicbox has a dynamic section, and it must be static" >&2; exit 2; fi
 	echo "built: $OUT/$t/bionicbox"
 done

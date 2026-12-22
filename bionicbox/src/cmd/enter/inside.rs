@@ -102,6 +102,19 @@ pub(super) fn in_init(d: &Door, w: &Who, c: &str) -> ! {
     } else {
         gl.push(3003);
     }
+    // Out of the process group of the app this was started from, which
+    // Android freezes, counts and kills whole: the session ends with its
+    // terminal, as on Linux.
+    if g {
+        for (mount, _) in os::process_groups() { if let Some(m) = mount { note(&format!("    echo $$ > {m}/cgroup.procs")); } }
+    } else {
+        for r in os::leave_process_group() {
+            match r {
+                Ok(m) => note(&format!("    out of Android's process group, {m}")),
+                Err(e) => say(&format!("[!] still in Android's process group, {e}: this session ends when Android ends the app it was started from")),
+            }
+        }
+    }
     // A normal process: the kernel may pick it when memory runs out.
     let oom = os::sysp("/proc/self/oom_score_adj");
     if !g {

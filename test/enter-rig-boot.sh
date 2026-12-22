@@ -21,10 +21,16 @@ printf "%s\n" "$@" > "$RIG/dinit.args"; /usr/bin/env > "$RIG/dinit.env"; umask >
 if run_case 18; then
 	dinitstand
 	echo -1000 > "$RIG/proc/self/oom_score_adj"
+	/usr/bin/mkdir -p "$RIG/sys/fs/cgroup"
+	: > "$RIG/sys/fs/cgroup/cgroup.procs"
+	echo '0::/system/uid_0/pid_812' > "$RIG/proc/self/cgroup"
+	echo '24 21 0:7 / /sys/fs/cgroup rw shared:9 - cgroup2 none rw,nsdelegate' >> "$RIG/views/init.mountinfo"
 	PROG=initrc
 	CALLER_UMASK=027 door app 0
 	want "exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
 	want "one process: nothing of it started again" [ ! -e "$RIG/shells" ]
+	want "out of the caller's process group, Android 16's" has "$RIG/out" "[*] out of Android's process group, /sys/fs/cgroup: from /system/uid_0/pid_812"
+	want "dinit at the hierarchy's root" [ -s "$RIG/sys/fs/cgroup/cgroup.procs" ]
 	want "it went on in init's view" [ "$(lines "$RIG/log" "nsenter --mount=$RIG/proc/1/ns/mnt --")" = 1 ]
 	want "dinit in its own session" has "$RIG/log" "setsid $R/usr/bin/dinit -s -o -q -l $R/var/log/dinit.log -t boot"
 	want "run a RAM folder, its mode from the table" exact "$RIG/log" "mount -t tmpfs -o mode=755,nosuid,nodev tmpfs $R/run"

@@ -4,8 +4,8 @@
 //! magic close, so the framework can open its watchdog again; then the
 //! record goes, which also ends the timer.
 use super::{plan, record, say, watchdog, FRAMEWORK};
-use crate::sys;
-use std::time::{Duration, Instant};
+use crate::os;
+use std::time::Instant;
 
 pub fn run() -> i32 {
     let back: Vec<String> = match record::read() {
@@ -26,11 +26,11 @@ pub fn run() -> i32 {
     say(&format!("[*] Android started again through init: {} services", back.len()));
     say(&format!("    setprop ctl.start NAME, for each of: {}", back.join(" ")));
     let mut refused = vec![];
-    for s in &back { if !sys::set_prop("ctl.start", s) { refused.push(s.clone()); } }
+    for s in &back { if !os::set_prop("ctl.start", s) { refused.push(s.clone()); } }
     let t = Instant::now();
     let mut left: Vec<String> = back.iter().filter(|s| !refused.contains(s)).cloned().collect();
-    while !left.is_empty() && t.elapsed() < Duration::from_secs(60) {
-        std::thread::sleep(Duration::from_millis(500));
+    while !left.is_empty() && t.elapsed() < os::millis(60_000) {
+        os::nap(500);
         left.retain(|s| plan::state(s) != "running");
     }
     let mut code = 0;

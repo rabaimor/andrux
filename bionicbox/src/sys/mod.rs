@@ -5,6 +5,7 @@
 #![allow(non_camel_case_types)]
 mod props;
 mod sock;
+#[cfg_attr(feature = "rig", allow(unused_imports))]
 pub use props::*;
 pub use sock::*;
 use std::ffi::{CStr, CString};

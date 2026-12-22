@@ -60,6 +60,7 @@ pub fn timer(minutes: u64) -> Option<i32> {
     match sys::do_fork() {
         Ok(0) => {
             let _ = sys::new_session();
+            let _ = os::spare_me();
             if let Ok(f) = std::fs::OpenOptions::new().read(true).write(true).open("/dev/null") {
                 use std::os::fd::AsRawFd;
                 for fd in 0..3 { sys::dup_onto(f.as_raw_fd(), fd); }

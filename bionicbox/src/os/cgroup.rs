@@ -1,22 +1,27 @@
 //! Leaving the process group Android gave the caller. Android puts each
 //! service and each app in a cgroup of its own, uid_<n>/pid_<n>, under
-//! cgroup v2 at /sys/fs/cgroup since Android 10 and under v1 at /acct
-//! before, and ends a service or an app by killing every process in that
-//! cgroup: setsid leaves a session, never a cgroup. Measured on the a53,
-//! Android 14, 12-19: a process put in the Settings app's cgroup died at the
-//! app's force-stop; one moved to the cgroup's root lived. So what must
-//! outlive its caller, dinit and the switch's work, moves itself to the root
-//! of each hierarchy where its path is such a group, as init's own processes
+//! cgroup v2 at /sys/fs/cgroup since Android 10, there under apps/ or
+//! system/ since 16, and under v1 at /acct before, and ends a service or an
+//! app by killing every process in that cgroup: setsid leaves a session,
+//! never a cgroup. Measured on the a53, Android 14, 12-19: a process put in
+//! the Settings app's cgroup died at the app's force-stop; one moved to the
+//! cgroup's root lived. Its processes are also counted, 32 over all apps,
+//! and frozen with the app. So what must outlive its caller, dinit, the
+//! switch's work and a session of the door's, moves itself to the root of
+//! each hierarchy where its path is such a group, as init's own processes
 //! and a root shell of adb's sit there.
 
 use super::sysp;
 
-/// Whether a cgroup path is one of Android's process groups.
+/// Whether a cgroup path is one of Android's process groups, or in one:
+/// uid_<n>/pid_<n>, wherever the path holds it.
 fn is_process_group(p: &str) -> bool {
-    let w: Vec<&str> = p.trim_start_matches('/').split('/').collect();
-    w.len() >= 2 && w[0].strip_prefix("uid_").map_or(false, |n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-        && w[1].strip_prefix("pid_").map_or(false, |n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    let w: Vec<&str> = p.split('/').collect();
+    let numbered = |s: &str, k: &str| s.strip_prefix(k).map_or(false, |n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+    w.windows(2).any(|x| numbered(x[0], "uid_") && numbered(x[1], "pid_"))
 }
+/// Whether a process, by its cgroup file's text, is in one of them.
+pub fn in_process_group(cgroup: &str) -> bool { cgroup.lines().any(|l| l.splitn(3, ':').nth(2).map_or(false, is_process_group)) }
 
 /// The mount point of the hierarchy a line of /proc/self/cgroup names:
 /// cgroup2 for "0::", else the v1 mount carrying its controllers.
@@ -35,21 +40,24 @@ fn mount_of(ctrls: &str, mountinfo: &str) -> Option<String> {
     None
 }
 
+/// The process groups this process sits in: each hierarchy's mount, None
+/// when it is not found, and the path there.
+pub fn process_groups() -> Vec<(Option<String>, String)> {
+    let (Ok(cg), Ok(mi)) = (std::fs::read_to_string(sysp("/proc/self/cgroup")), std::fs::read_to_string(sysp("/proc/self/mountinfo"))) else { return vec![] };
+    cg.lines().filter_map(|l| {
+        let mut f = l.splitn(3, ':').skip(1);
+        let (ctrls, path) = (f.next()?, f.next()?);
+        is_process_group(path).then(|| (mount_of(ctrls, &mi), path.to_string()))
+    }).collect()
+}
+
 /// This process moved to the root of each hierarchy where it sits in a
 /// process group; what was moved, as "mount: from", or why not.
 pub fn leave_process_group() -> Vec<Result<String, String>> {
-    let (Ok(cg), Ok(mi)) = (std::fs::read_to_string(sysp("/proc/self/cgroup")), std::fs::read_to_string(sysp("/proc/self/mountinfo"))) else { return vec![] };
-    let mut out = vec![];
-    for l in cg.lines() {
-        let mut f = l.splitn(3, ':');
-        let (_, ctrls, path) = (f.next(), f.next().unwrap_or(""), f.next().unwrap_or(""));
-        if !is_process_group(path) { continue; }
-        let Some(mp) = mount_of(ctrls, &mi) else { out.push(Err(format!("{path}: no mount of its hierarchy"))); continue };
-        let me = std::process::id().to_string();
-        match std::fs::write(sysp(&format!("{mp}/cgroup.procs")), &me) {
-            Ok(()) => out.push(Ok(format!("{mp}: from {path}"))),
-            Err(e) => out.push(Err(format!("{mp}{path}: {e}"))),
-        }
-    }
-    out
+    let me = std::process::id().to_string();
+    process_groups().into_iter().map(|(mount, path)| {
+        let mp = mount.ok_or_else(|| format!("{path}: no mount of its hierarchy"))?;
+        std::fs::write(sysp(&format!("{mp}/cgroup.procs")), &me).map_err(|e| format!("{mp}{path}: {e}"))?;
+        Ok(format!("{mp}: from {path}"))
+    }).collect()
 }

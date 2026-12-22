@@ -1,0 +1,174 @@
+# enter-rig-android.sh: enter-rig.sh's cases of af, Android's userspace
+# stopped and started: 50 to 56; sourced by it after the others.
+#
+# init is a file, props, a line NAME=VALUE each, which the stand-in setprop
+# changes as init would: zygote stopped takes its child system_server with
+# it and, as Android's own stop, leaves the boot animation running. Two
+# watchdog devices are held open in the rig's /proc: /dev/watchdog0 by
+# init's watchdogd, which stays, /dev/watchdog1 by system_server. The
+# program's waits run twenty times as fast in this build.
+STOPPED='zygote zygote_secondary audioserver surfaceflinger netd logd vendor.wifi_hal '
+afstand() {
+	local s
+	PROG=af
+	/usr/bin/ln -s bionicbox "$R/usr/bin/af"
+	/usr/bin/mkdir -p "$RIG/system/etc/init/hw" "$RIG/vendor/etc/init" "$RIG/apex/com.android.net/etc" "$RIG/apex/com.android.net@34/etc"
+	echo 11111111-2222-3333-4444-555555555555 > "$RIG/proc/sys/kernel/random/boot_id"
+	printf '%s\n' 'on early-init' '    start ueventd' 'service ueventd /system/bin/ueventd' '    critical' \
+		'service lmkd /system/bin/lmkd' '    class core' '    critical' \
+		'service zygote /system/bin/app_process64 -Xzygote /system/bin' '    critical window=0 target=zygote-fatal' \
+		'service logd /system/bin/logd' '    class main' 'on property:sys.boot_completed=1' '    critical is no word of a service here' \
+		'service watchdogd /system/bin/watchdogd 10 20' '    class core' > "$RIG/system/etc/init/hw/init.rc"
+	printf '%s\n' 'service sec-thermal-1-0 /vendor/bin/hw/maker.thermal@1.0-service' '    class hal' \
+		'service vendor.wifi_hal /vendor/bin/hw/wifi' '    class hal' > "$RIG/vendor/etc/init/maker.rc"
+	printf '%s\n' 'service bpfd /apex/com.android.net/bin/bpfd' '    reboot_on_failure reboot,bpfd-failed' > "$RIG/apex/com.android.net/etc/bpfd.rc"
+	# a versioned folder is the same package mounted a second time: init reads the plain one
+	printf '%s\n' 'service logd /system/bin/logd' '    critical' > "$RIG/apex/com.android.net@34/etc/old.rc"
+	for s in adbd audioserver bpfd hwservicemanager lmkd logd netd sec-thermal-1-0 servicemanager surfaceflinger ueventd \
+		vendor.ThermalGuard vendor.wifi_hal vold watchdogd zygote zygote_secondary; do echo "init.svc.$s=running"; done > "$RIG/props"
+	printf '%s\n' 'init.svc.bootanim=stopped' 'init.svc.apexd=stopped' 'ro.product.model=rig' >> "$RIG/props"
+	proc 300 /system/bin/watchdogd /dev/watchdog0 '0::/uid_0/pid_300'
+	proc 701 system_server /dev/watchdog1 '0::/uid_0/pid_700'
+	# a service's process as Android 16 has it, its group under system/
+	proc 310 /system/bin/vold /dev/null '0::/system/uid_0/pid_310'
+	standin setprop 'case $1 in ctl.stop) s=stopped ;; ctl.start) s=running ;; *) exit 1 ;; esac
+[ ! -e "$RIG/refuse-$2" ] || exit 1
+/usr/bin/sed -i "s/^init\.svc\.$2=.*/init.svc.$2=$s/" "$RIG/props"
+if [ "$2 $s" = "zygote stopped" ]; then
+	/usr/bin/sed -i "s/^init\.svc\.bootanim=.*/init.svc.bootanim=running/" "$RIG/props"
+	[ -e "$RIG/holder-stays" ] || /usr/bin/rm -rf "$RIG/proc/700" "$RIG/proc/701"
+fi
+exit 0'
+	standin --list 'echo sh; [ -e "$RIG/no-applet" ] || echo watchdog'
+	# the feeder: the device open, its command line and program as busybox's
+	standin watchdog 'echo "watchdog $*" >> "$RIG/log"; [ ! -e "$RIG/no-feeder" ] || exit 1
+p=$RIG/proc/$$; /usr/bin/mkdir -p "$p/fd"; /usr/bin/ln -s "$RIG/root/usr/bin/busybox" "$p/exe"
+printf "busybox\0watchdog\0-F\0%s\0" "$2" > "$p/cmdline"; echo "0::/" > "$p/cgroup"; : > "$p/ours"; /usr/bin/ln -s "$2" "$p/fd/3"
+exec /usr/bin/sleep 60'
+	# a signal reaches the rig's own feeder alone; any other process is only made up
+	standin kill '[ ! -e "$RIG/proc/$2/ours" ] || /usr/bin/kill "$1" "$2"; /usr/bin/rm -rf "$RIG/proc/$2"'
+}
+# proc <pid> <program> <device held> <cgroup line>: a process as the kernel shows it
+proc() {
+	/usr/bin/mkdir -p "$RIG/proc/$1/fd"
+	printf '%s\0' "$2" > "$RIG/proc/$1/cmdline"
+	echo "${2##*/}" > "$RIG/proc/$1/comm"
+	echo "$4" > "$RIG/proc/$1/cgroup"
+	/usr/bin/ln -s /dev/null "$RIG/proc/$1/fd/0"
+	/usr/bin/ln -s "$3" "$RIG/proc/$1/fd/9"
+}
+asked() { /usr/bin/grep "^setprop ctl.$1 " "$RIG/log" | /usr/bin/cut -d' ' -f3 | /usr/bin/tr '\n' ' '; }
+feeders() { /usr/bin/grep -c '^watchdog ' "$RIG/log"; }
+afend() {
+	local p
+	for p in "$RIG"/proc/[0-9]*/ours; do [ ! -e "$p" ] || { p=${p%/ours}; /usr/bin/kill "${p##*/}" 2>/dev/null; }; done
+}
+
+# 50. stop --guide, by anyone: the plan and each kept service's why.
+if run_case 50; then
+	afstand
+	door init 2000 stop --guide
+	want "exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
+	want "Android's own stop's services first, then the rest: $(/usr/bin/grep NAME "$RIG/out")" has "$RIG/out" "for each of: ${STOPPED% }"
+	want "the count" has "$RIG/out" "init runs 17 services; a stop asks init for 7 of them"
+	want "the maker's thermal service kept" exact "$RIG/out" "[*] kept: sec-thermal-1-0, the phone's heat"
+	want "whatever its letters' case" exact "$RIG/out" "[*] kept: vendor.ThermalGuard, the phone's heat"
+	want "storage by its role" exact "$RIG/out" "[*] kept: vold, its role"
+	want "a critical one" exact "$RIG/out" "[*] kept: lmkd, marked critical or reboot_on_failure"
+	want "an APEX's reboot_on_failure" exact "$RIG/out" "[*] kept: bpfd, marked critical or reboot_on_failure"
+	want "no line on heat where a service holds it" hasnt "$RIG/out" "thermal in its name"
+	want "what init hides from others is said" has "$RIG/out" "[!] not run as root: init shows some of its services to root alone"
+	want "nothing asked of init" hasnt "$RIG/log" "setprop"
+	door init 2000 stop
+	want "a stop as root only" [ "$rc" = 1 ]
+	want "still nothing asked" hasnt "$RIG/log" "setprop"
+fi
+
+# 51. stop --stay, then start: the order there and back, the watchdog fed
+# between, the record.
+if run_case 51; then
+	afstand
+	echo 200 > "$RIG/proc/self/oom_score_adj"
+	door init 0 stop --stay
+	want "exit 0, got $rc: $(/usr/bin/tail -3 "$RIG/out")" [ "$rc" = 0 ]
+	want "asked in the plan's order, then the boot animation: $(asked stop)" [ "$(asked stop)" = "${STOPPED}bootanim " ]
+	want "the thermal service runs on" exact "$RIG/props" "init.svc.sec-thermal-1-0=running"
+	want "system_server's watchdog fed" exact "$RIG/log" "watchdog -F /dev/watchdog1"
+	want "init's own left with watchdogd" [ "$(feeders)" = 1 ]
+	want "said" has "$RIG/out" "[+] /dev/watchdog1: its holder gone, fed by busybox's watchdog, process "
+	want "the record: the seven, in order" [ "$(/usr/bin/sed -n '/^feed /,$p' "$R/run/android/stopped" | /usr/bin/tail -n +2 | /usr/bin/tr '\n' ' ')" = "$STOPPED" ]
+	want "with its feeder" [ "$(/usr/bin/grep -c '^feed [0-9]' "$R/run/android/stopped")" = 1 ]
+	fed=$(/usr/bin/sed -n 's/^feed //p' "$R/run/android/stopped")
+	want "the feeder lives" [ -e "$RIG/proc/$fed/ours" ]
+	want "kept from the OOM killer" [ "$(/usr/bin/cat "$RIG/proc/self/oom_score_adj")" = -1000 ]
+	: > "$RIG/log"
+	door init 0 stop --stay
+	want "a second stop asks nothing" hasnt "$RIG/log" "setprop"
+	door init 0 start
+	want "start: exit 0, got $rc: $(/usr/bin/tail -3 "$RIG/out")" [ "$rc" = 0 ]
+	want "the feeder ended by SIGTERM first" [ "$(/usr/bin/grep '^setprop \|^kill ' "$RIG/log" | /usr/bin/head -n 1)" = "kill -15 $fed" ]
+	want "every service back, in reverse: $(asked start)" [ "$(asked start)" = "vendor.wifi_hal logd netd surfaceflinger audioserver zygote_secondary zygote " ]
+	want "the record gone" [ ! -e "$R/run/android/stopped" ]
+	afend
+fi
+
+# 52. A busybox with no watchdog applet: refused before anything stops.
+if run_case 52; then
+	afstand
+	: > "$RIG/no-applet"
+	door init 0 stop --stay
+	want "exit 1" [ "$rc" = 1 ]
+	want "said, by the device" has "$RIG/out" "/dev/watchdog1 is fed by a process the stop may take"
+	want "init's own device is no reason" hasnt "$RIG/out" "/dev/watchdog0"
+	want "nothing asked of init" hasnt "$RIG/log" "setprop"
+	want "no record" [ ! -e "$R/run/android/stopped" ]
+fi
+
+# 53. A holder that lives on: named, and nothing started beside it.
+if run_case 53; then
+	afstand
+	: > "$RIG/holder-stays"
+	door init 0 stop --stay
+	want "exit 0, got $rc" [ "$rc" = 0 ]
+	want "named" exact "$RIG/out" "[*] /dev/watchdog1: still held by process 701, which goes on feeding it"
+	want "no feeder" [ "$(feeders)" = 0 ]
+fi
+
+# 54. stop -f: a process outside init's services killed, and the watchdog
+# it alone held fed after it; init's own services' processes left.
+if run_case 54; then
+	afstand
+	proc 555 /data/local/tmp/strange /dev/watchdog2 '0::/'
+	door init 0 stop -f --stay
+	want "exit 0, got $rc: $(/usr/bin/tail -3 "$RIG/out")" [ "$rc" = 0 ]
+	want "killed" exact "$RIG/log" "kill -9 555"
+	want "its watchdog fed" exact "$RIG/log" "watchdog -F /dev/watchdog2"
+	want "after the kill" [ "$(/usr/bin/grep '^kill -9 555$\|^watchdog ' "$RIG/log" | /usr/bin/head -n 1)" = "kill -9 555" ]
+	want "init's watchdogd not touched" [ -e "$RIG/proc/300/cmdline" ]
+	want "nor a kept service's process on Android 16" [ -e "$RIG/proc/310/cmdline" ]
+	afend
+fi
+
+# 55. A phone with no thermal service: said, by the guide and by the stop.
+if run_case 55; then
+	afstand
+	/usr/bin/sed -i '/hermal/d' "$RIG/props"
+	door init 2000 stop --guide
+	want "the guide says it" has "$RIG/out" "[!] no running service has thermal in its name"
+	door init 0 stop --stay
+	want "the stop too" has "$RIG/out" "[!] no running service has thermal in its name"
+	want "and still stops, got $rc" [ "$rc" = 0 ]
+	afend
+fi
+
+# 56. No feeder comes up, and a service init refuses to stop: both said.
+if run_case 56; then
+	afstand
+	: > "$RIG/no-feeder"
+	: > "$RIG/refuse-logd"
+	door init 0 stop --stay
+	want "exit 1, got $rc" [ "$rc" = 1 ]
+	want "the restart to come is said" has "$RIG/out" "[-] /dev/watchdog1: no feeder started; the kernel restarts the phone"
+	want "init's refusal is said" has "$RIG/out" "init refused ctl.stop for logd"
+	want "what was refused is not on record" hasnt "$R/run/android/stopped" "logd"
+fi
