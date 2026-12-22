@@ -28,7 +28,7 @@ Read before touching anything of andrux's. The current direction, short; its rec
 - **What any user benefits from ships in the installer and the release,** never set up by hand on one phone. The system is one you could put in place by hand, command by command; the installer is an optional convenience running those same commands once, Alpine's setup-alpine its reference: small steps, each runnable alone. It is generated from its list, never edited by hand, and proven by its rig before it ships.
 - **Built and tested with Android's userspace stopped:** the base leans on nothing Android's Java side provides; with Android running, andrux uses what Android owns, as Android has it.
 - **Small files, in code as in docs:** one module per command, each opening with its own summary; a source file past 300 lines splits by topic, and a check fails the build that keeps one.
-- **A change updates its piece's `status.md` in the same go;** the map is `private/README.md`, and what is left before 1.0 is `private/release/to-1.0.md`.
+- **A change updates its piece's `status.md` and the README's tracker in the same go,** by `private/tracker/build.py <piece>`; the map is `private/README.md`, and what is left before 1.0 is `private/release/to-1.0.md`.
 - **Committed and pushed as it lands:** every bit of progress, the day it is made, in every repository of the project; no pile waits before 1.0.
 - **A commit keeps its `Co-Authored-By` line and never a session link:** a link that opens for one person has no place in a public project; the hook `private/commit-msg.sh` takes it out.
 - **The README says where the project stands:** until 1.0 it says the first real release is still ahead, and it is kept current on decisions, directions and how much is done.
