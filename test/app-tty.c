@@ -7,8 +7,9 @@
  * checked anew, and refused.
  *   app-tty CONTEXT UID GROUPS CMD...   GROUPS as 3003,9997
  * CONTEXT, whole, and the ids are a running app's: ps -A -o PID,USER,LABEL and
- * /proc/PID/status. Of an app it lacks zygote's seccomp filter alone. Built
- * static by the NDK's clang for aarch64-linux-android24. */
+ * /proc/PID/status. What a running app has and this one lacks: zygote's seccomp
+ * filter, a mount namespace and a cgroup of its own, an empty capability
+ * bounding set. Built static by the NDK's clang for aarch64-linux-android24. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
