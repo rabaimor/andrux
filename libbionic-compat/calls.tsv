@@ -6,8 +6,9 @@
 # API level bionic has it from, 0 for always, - for none at any level; and
 # how the archive for static programs holds it: own, under its name, ahead
 # of libc.a's; wrap, through the linker's --wrap, since it calls bionic's or
-# lies in one object with calls that stay bionic's; -, not there, libc.a's
-# own being right.
+# lies in one object with calls that stay bionic's; static, the same, for
+# what r30's libc.a alone asks of the kernel, so in no shared library; -, not
+# there, libc.a's own being right.
 #
 # It is every call musl has and bionic lacks at API 24, the oldest Android,
 # and those bionic answers as Android's own system, not as Linux's (0). Left
@@ -150,7 +151,7 @@ lutimes	sys/time.h	26	-
 futimesat	sys/time.h	26	-
 lchmod	sys/stat.h	36	-
 statx	sys/stat.h	30	-
-renameat2	stdio.h	30	-
+renameat2	stdio.h	30	wrap
 copy_file_range	unistd.h	34	-
 syncfs	unistd.h	28	-
 sync_file_range	fcntl.h	26	-
@@ -392,3 +393,7 @@ pow10l	math.h	-	own
 tcsetattr	termios.h	0	wrap
 tcgetwinsize	-	35	-
 tcsetwinsize	-	35	-
+
+# what libc.a asks of the kernel and one before 4.14 has not (kernel.c, with
+# renameat2 above)
+madvise	sys/mman.h	0	static

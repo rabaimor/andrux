@@ -21,6 +21,7 @@ Every package is linked with it ahead of bionic, so a gap found later is fixed h
   - a letter is a letter in every script, by musl's tables, where bionic asks a library that newer Androids hide from a program outside them;
   - `syslog` goes to the syslogd its owner started, else to Android's log, else nowhere;
   - `faccessat` knows `AT_EACCESS`, and `tcsetattr`'s `TCSAFLUSH` works where Android's policy refuses it.
+- **For a static program on an old kernel:** r30's `libc.a` asks for two things Linux before 4.14 has not, one of them at every start, where it ends the program. `kernel.c` answers both, so the base runs from Linux 3.10 on, Android 7's oldest.
 
 ## How a program finds it
 
@@ -45,5 +46,6 @@ Every package is linked with it ahead of bionic, so a gap found later is fixed h
 
 ## How it is proven
 
-- `test/compat-calls.sh`: every call tried on Google's own Android 7, 8, 9 and 14, dynamic and static, with no phone.
+- `test/compat-calls.sh`: every call tried on Google's own Android 7, 8, 9 and 14, dynamic and static, with no phone, on this machine's kernel.
+- `test/old-kernel.sh`: `kernel.c` on this machine's kernel made to answer as Linux 3.10 to 5.4, its mutants caught; and any static program given, the same way.
 - `test/pwd-rule.sh`: users and groups, on a phone.
