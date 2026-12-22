@@ -98,6 +98,7 @@ static void rest(char **argv)
 	FILE *f;
 
 	T(S(program_invocation_name, argv[0]) && S(program_invocation_short_name, strrchr(argv[0], '/') + 1));
+	T(S(getprogname(), strrchr(argv[0], '/') + 1));
 	T(confstr(_CS_PATH, s, sizeof s) > 0 && S(s, BIN));
 	T(getdtablesize() > 0 && gethostid() == 0 && getloadavg(l, 3) == 3 && !getdomainname(s, sizeof s) && ulimit(UL_GETFSIZE) != 0);
 	T(!ftime(&tb) && tb.time > 0 && timespec_get(&ts, TIME_UTC) == TIME_UTC);
