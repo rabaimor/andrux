@@ -49,7 +49,11 @@
 # For a page, rig/phase-lines.py page, passed over everywhere else:
 #   title TEXT, note TEXT, short TEXT, open CMD
 # A word in braces is the phone's value or what a capture kept; {SRC} is the
-# installer's own, the tree beside it, filled when it runs.
+# installer's own, the tree beside it, filled when it runs, and {BB} the
+# release's own busybox for the phone's processor. A line calls Android's own
+# tools as Android 7 to 9 take them too, and {BB} for what those lack:
+# nsenter, awk, sha256sum, mv -T, mv -n, xargs -r; test/installer-tools.sh
+# refuses a list or a runner that asks more of them.
 # Part 1 reads everything the list rests on, so a phone that differs stops
 # it before its first write.
 
@@ -69,49 +73,43 @@ fails this shell does not stand in init's own view of the mounts
 do    [ ! -e {ROOT} ] && [ ! -L {ROOT} ] && [ ! -e {STAGE} ] && [ ! -L {STAGE} ] && echo free
 show  free
 fails {ROOT} or {STAGE} is there already: andrux is on this phone, or an earlier run stopped; this installer's --undo takes back what a run of it left
-do    ls -1 /system/bin/awk /system/bin/cat /system/bin/chcon /system/bin/chmod /system/bin/chown /system/bin/cmp /system/bin/cp /system/bin/find /system/bin/getenforce /system/bin/grep /system/bin/id /system/bin/ln /system/bin/ls /system/bin/mkdir /system/bin/mv /system/bin/nsenter /system/bin/printf /system/bin/readlink /system/bin/rm /system/bin/rmdir /system/bin/sed /system/bin/sh /system/bin/sha256sum /system/bin/sleep /system/bin/stat /system/bin/toybox /system/bin/tr /system/bin/uname /system/bin/wc
-show  /system/bin/awk
+do    ls -1 /system/bin/cat /system/bin/chcon /system/bin/chmod /system/bin/chown /system/bin/cp /system/bin/find /system/bin/getenforce /system/bin/grep /system/bin/id /system/bin/ls /system/bin/mkdir /system/bin/printf /system/bin/readlink /system/bin/rm /system/bin/rmdir /system/bin/sed /system/bin/sh /system/bin/stat /system/bin/toybox /system/bin/tr /system/bin/umount /system/bin/uname /system/bin/wc
 show  /system/bin/cat
 show  /system/bin/chcon
 show  /system/bin/chmod
 show  /system/bin/chown
-show  /system/bin/cmp
 show  /system/bin/cp
 show  /system/bin/find
 show  /system/bin/getenforce
 show  /system/bin/grep
 show  /system/bin/id
-show  /system/bin/ln
 show  /system/bin/ls
 show  /system/bin/mkdir
-show  /system/bin/mv
-show  /system/bin/nsenter
 show  /system/bin/printf
 show  /system/bin/readlink
 show  /system/bin/rm
 show  /system/bin/rmdir
 show  /system/bin/sed
 show  /system/bin/sh
-show  /system/bin/sha256sum
-show  /system/bin/sleep
 show  /system/bin/stat
 show  /system/bin/toybox
 show  /system/bin/tr
+show  /system/bin/umount
 show  /system/bin/uname
 show  /system/bin/wc
-fails a tool the steps call is not in /system/bin: the one missing from what it showed; the door and the boot entry need none, they run on the base's busybox
+fails a tool the steps call is not in /system/bin: the one missing from what it showed; each is in Android 7's own, and the door and the boot entry need none, they run on the base's busybox
 do    toybox --version
 capture TOYBOX
 do    getenforce
 capture SELINUX
 do    case $(uname -m) in aarch64) echo aarch64 ;; armv7l|armv8l) echo armv7 ;; x86_64) echo x86_64 ;; *) uname -m ;; esac
 capture ARCH
-do    [ -f {SRC}/{ARCH}/apk ] && echo there
+do    [ -f {SRC}/{ARCH}/apk ] && [ -f {SRC}/{ARCH}/busybox ] && echo there
 show  there
 fails this release holds no programs for this phone's processor, {ARCH}: its base programs are built for one processor each
+do    chmod 755 {SRC}/{ARCH}/apk {SRC}/{ARCH}/busybox
+fails the release's apk and busybox could not be made programs: push the release to a folder on /data, as /data/local/tmp/andrux-release
 @relsums
-do    chmod 755 {SRC}/{ARCH}/apk
-fails the release's apk could not be made a program: push the release to a folder on /data, as /data/local/tmp/andrux-release
 
 == 2. The base, by apk
 @root
@@ -187,5 +185,5 @@ unless USER no
 @read
 
 == The way back
-back  ! awk '($5 == "{ROOT}" || index($5, "{ROOT}/") == 1) && $5 != "{ROOT}/run" && $5 != "{ROOT}/tmp" { f = 1 } END { exit !f }' /proc/self/mountinfo && echo nothing mounted in it but run and tmp
+back  ! {BB} awk '($5 == "{ROOT}" || index($5, "{ROOT}/") == 1) && $5 != "{ROOT}/run" && $5 != "{ROOT}/tmp" { f = 1 } END { exit !f }' /proc/self/mountinfo && echo nothing mounted in it but run and tmp
 show  nothing mounted in it but run and tmp

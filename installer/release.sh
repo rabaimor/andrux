@@ -1,8 +1,9 @@
 #!/bin/sh
 # release.sh: the installer's release folder from an apk repository, a
 # folder a processor in OUT, each the base's packages with every dependency
-# apk resolves for them, its signed APKINDEX.tar.gz and the static apk taken
-# out of its own package, apk-tools; OUT/keys the public key it is signed
+# apk resolves for them, its signed APKINDEX.tar.gz and two static programs,
+# each taken out of its own package: apk, and busybox, for what an older
+# Android's own tools lack; OUT/keys the public key it is signed
 # with, which the installer puts in the root before the first package.
 #
 # usage: release.sh REPO KEY OUT ARCH[,ARCH...] PACKAGE...
@@ -41,9 +42,12 @@ for a in $(echo "$ARCHES" | tr , ' '); do
 	# processor, then signed
 	(cd "$o" && apk index --keys-dir "$kd" --rewrite-arch "$a" -o APKINDEX.tar.gz $(ls *.apk) > /dev/null) || die "$a: no index"
 	(cd "$o" && abuild-sign -k "$KEY" -p "${KEY##*/}.pub" APKINDEX.tar.gz > /dev/null) || die "$a: the index not signed"
-	# the static apk that puts the base in, from its own package
-	t=$(mktemp -d) || exit 1
-	tar -xzf "$o"/apk-tools-[0-9]*.apk -C "$t" usr/bin/apk 2> /dev/null && [ -f "$t/usr/bin/apk" ] || die "$a: no usr/bin/apk in apk-tools"
-	install -m 755 "$t/usr/bin/apk" "$o/apk" && rm -rf "$t" || exit 1
+	# the static apk that puts the base in and the installer's busybox, each
+	# from its own package
+	for p in apk-tools/apk busybox/busybox; do
+		t=$(mktemp -d) || exit 1
+		tar -xzf "$o"/${p%/*}-[0-9]*.apk -C "$t" usr/bin/${p#*/} 2> /dev/null && [ -f "$t/usr/bin/${p#*/}" ] || die "$a: no usr/bin/${p#*/} in ${p%/*}"
+		install -m 755 "$t/usr/bin/${p#*/}" "$o/${p#*/}" && rm -rf "$t" || exit 1
+	done
 done
 (cd "$OUT" && find . -type f ! -name SHA256SUMS | sed 's|^\./||' | sort | xargs sha256sum > SHA256SUMS) && ls -lR "$OUT"

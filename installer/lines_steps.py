@@ -1,7 +1,7 @@
 # lines_steps.py: lines.py's generated steps, each a template's @word: the
 # tree's files' sums, the base's lines from base-layout, root's, the
 # release's sums, apk's bootstrap, the labels, the owners' fixes and the
-# read back.
+# read back. {BB} is the release's busybox, for what an older Android lacks.
 from lines_common import *
 
 
@@ -19,7 +19,7 @@ def srcsums(part):
     # the sources' sums before anything is written: a sync that is behind stops the list at its start
     rels = copies()
     sums = ['%s  {SRC}/%s' % (hashlib.sha256((A / 'tree' / r).read_bytes()).hexdigest(), r) for r in rels]
-    return dict(entry(part, 'sha256sum ' + ' '.join('{SRC}/' + r for r in rels), show=sums),
+    return dict(entry(part, '{BB} sha256sum ' + ' '.join('{SRC}/' + r for r in rels), show=sums),
                 fails='a file of the release is not the one this list was made from: push the release again, whole')
 
 
@@ -37,7 +37,7 @@ def base(part):
     out = [entry(part, 'mkdir {STAGE}', ['rmdir {STAGE}'])]
     out += [entry(part, l[:-len(ROOT)] + '{STAGE}') for l in lines[1:4]]
     out.append(entry(part, "stat -c '%d %i' {STAGE}", capture='STAGE_INODE'))
-    out.append(entry(part, 'mv -n -T {STAGE} ' + ROOT, ['mv -n -T %s {STAGE}' % ROOT]))
+    out.append(entry(part, '{BB} mv -n -T {STAGE} ' + ROOT, ['{BB} mv -n -T %s {STAGE}' % ROOT]))
     out.append(entry(part, "stat -c '%d %i' " + ROOT, show=['{STAGE_INODE}']))
     copied, summed, i = [], False, 4
     while i < len(lines):
@@ -55,7 +55,7 @@ def base(part):
                 for c in copied:
                     data = (A / 'tree' / c[len(ROOT) + 1:]).read_bytes()
                     sums.append('%s  %s' % (hashlib.sha256(data).hexdigest(), c))
-                out.append(entry(part, 'sha256sum ' + ' '.join(copied), show=sums))
+                out.append(entry(part, '{BB} sha256sum ' + ' '.join(copied), show=sums))
                 summed = True
             # the tool's own two lines, run as root once the sums above have read
             # every copy, the tool among them: the first can fail after its
@@ -85,7 +85,7 @@ def base(part):
     got = []
     for e in reversed(out):
         for u in e['undo']:
-            if u == 'mv -n -T %s {STAGE}' % ROOT or re.fullmatch(r'rm -f \S+\.new', u):
+            if u == '{BB} mv -n -T %s {STAGE}' % ROOT or re.fullmatch(r'rm -f \S+\.new', u):
                 continue
             got.append('rmdir ' + ROOT if u == 'rmdir {STAGE}' else u)
     want = tool('undo')
@@ -108,7 +108,7 @@ def root(part):
     out = [entry(part, 'mkdir {STAGE}', ['rmdir {STAGE}'])]
     out += [entry(part, l[:-len(ROOT)] + '{STAGE}') for l in lines[1:4]]
     out.append(entry(part, "stat -c '%d %i' {STAGE}", capture='STAGE_INODE'))
-    out.append(entry(part, 'mv -n -T {STAGE} ' + ROOT, ['mv -n -T %s {STAGE}' % ROOT]))
+    out.append(entry(part, '{BB} mv -n -T {STAGE} ' + ROOT, ['{BB} mv -n -T %s {STAGE}' % ROOT]))
     out.append(entry(part, "stat -c '%d %i' " + ROOT, show=['{STAGE_INODE}']))
     return out
 
@@ -129,14 +129,14 @@ def labels(part):
 # the base by name, as apk puts it in and the way back takes it out: base,
 # the meta package, every dependency apk resolves for it beside it
 PKGS = ('base',)
-# the static apk in each processor's folder, and its signed index
-APK_FILES = ('apk', 'APKINDEX.tar.gz')
+# the two static programs in each processor's folder, and its signed index
+APK_FILES = ('apk', 'busybox', 'APKINDEX.tar.gz')
 
 def release():
     # the release folder, installer/release.sh's: keys, the public key the
-    # index is signed with, and one folder a processor, each the static apk,
-    # APKINDEX.tar.gz and the packages, one file a name: RELEASE in the
-    # environment
+    # index is signed with, and one folder a processor, each the static apk
+    # and busybox, APKINDEX.tar.gz and the packages, one file a name: RELEASE
+    # in the environment
     r = os.environ.get('RELEASE')
     if not r or not os.path.isdir(r):
         die('RELEASE, the release folder with a folder a processor, is not given or not there')
@@ -158,7 +158,7 @@ def release():
             if m:
                 vers[m.group(1)] = m.group(2)
             elif f not in APK_FILES:
-                die('%s/%s: %s is neither a package nor apk\'s' % (r, a, f))
+                die('%s/%s: %s is neither a package nor one of %s' % (r, a, f, ', '.join(APK_FILES)))
         for p in PKGS:
             if p not in vers:
                 die('%s/%s: no package %s' % (r, a, p))
@@ -174,12 +174,12 @@ def relsums(part):
     # the release's files summed before anything is written: the key, then
     # each processor's, the phone's own alone run, by the capture ARCH
     r, arches, key = release()
-    out = [dict(entry(part, 'sha256sum {SRC}/keys/' + key,
+    out = [dict(entry(part, '{BB} sha256sum {SRC}/keys/' + key,
                       show=['%s  {SRC}/keys/%s' % (hashlib.sha256(pathlib.Path(r, 'keys', key).read_bytes()).hexdigest(), key)]),
                 fails='a file of the release is not the one this list was made from: push the release again, whole')]
     for a, (files, _) in arches.items():
         sums = ['%s  {SRC}/%s/%s' % (hashlib.sha256(pathlib.Path(r, a, f).read_bytes()).hexdigest(), a, f) for f in files]
-        out.append(dict(entry(part, 'sha256sum ' + ' '.join('{SRC}/%s/%s' % (a, f) for f in files), show=sums),
+        out.append(dict(entry(part, '{BB} sha256sum ' + ' '.join('{SRC}/%s/%s' % (a, f) for f in files), show=sums),
                         when=['ARCH', a],
                         fails='a file of the release is not the one this list was made from: push the release again, whole'))
     return out
@@ -215,7 +215,7 @@ def bootstrap(part):
     # the release, and none on the way back, so it asks no network
     apk = '--repositories-file /dev/null'
     bb = ROOT + '/usr/bin/busybox'
-    links = '[ ! -x %s ] || ls -l %s/usr/bin | awk \'$(NF - 1) == "->" && $NF == "%s" { print "%s/usr/bin/" $(NF - 2) }\' | xargs -r rm' % (
+    links = '[ ! -x %s ] || ls -l %s/usr/bin | {BB} awk \'$(NF - 1) == "->" && $NF == "%s" { print "%s/usr/bin/" $(NF - 2) }\' | {BB} xargs -r rm' % (
         bb, ROOT, bb, ROOT)
     undo = '[ ! -x %s/usr/bin/apk ] || %s/usr/bin/apk %s --quiet del $(cat %s/apk/world)' % (ROOT, ROOT, apk, E)
     out.append(dict(entry(part, '{SRC}/{ARCH}/apk %s --initdb --arch {ARCH} --keys-dir %s/apk/keys -X {SRC} --quiet add %s' % (
@@ -261,7 +261,7 @@ def fix(part, path, uid, k):
         die('@fix %s: a number only for a home' % path)
     return [entry(part, 'stat -c %%u:%%g %s' % path, capture='OWN%d' % k),
             entry(part, 'stat -c %%a %s' % path, capture='MODE%d' % k),
-            entry(part, 'stat -c %%C %s' % path, capture='LAB%d' % k),
+            entry(part, 'set -- $(ls -1Zd %s) && echo $1' % path, capture='LAB%d' % k),
             entry(part, 'chown %s:%s %s' % (o, g, path), ['chown {OWN%d} %s' % (k, path)]),
             entry(part, 'chmod %s %s' % (m, path), ['chmod {MODE%d} %s' % (k, path)]),
             entry(part, 'chcon %s %s' % (lab, path), ['chcon {LAB%d} %s' % (k, path)])]

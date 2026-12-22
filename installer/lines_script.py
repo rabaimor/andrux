@@ -3,13 +3,14 @@
 # the terminal, p a part, k the way back's read.
 from lines_common import *
 from lines_steps import PKGS
+from lines_tools import check
 
 
 UNDO_FORMS = (re.compile(r'rmdir (/\S+)'), re.compile(r'rm (/\S+)'), re.compile(r'rm -f (/\S+)'),
               re.compile(r'rm -rf (/\S+)'),
-              re.compile(r'mv -n -T (/\S+) (/\S+)'), re.compile(r'\[ ! -d (/\S+) \] \|\| rmdir \1'),
+              re.compile(r'\{BB\} mv -n -T (/\S+) (/\S+)'), re.compile(r'\[ ! -d (/\S+) \] \|\| rmdir \1'),
               re.compile(r'\[ ! -x (/\S+)/usr/bin/apk \] \|\| \1/usr/bin/apk --repositories-file /dev/null --quiet del \$\(cat /\S+/apk/world\)'),
-              re.compile(r'\[ ! -x (/\S+)/usr/bin/busybox \] \|\| ls -l \1/usr/bin \| awk \'\$\(NF - 1\) == "->" && \$NF == "\1/usr/bin/busybox" \{ print "\1/usr/bin/" \$\(NF - 2\) \}\' \| xargs -r rm'))
+              re.compile(r'\[ ! -x (/\S+)/usr/bin/busybox \] \|\| ls -l \1/usr/bin \| \{BB\} awk \'\$\(NF - 1\) == "->" && \$NF == "\1/usr/bin/busybox" \{ print "\1/usr/bin/" \$\(NF - 2\) \}\' \| \{BB\} xargs -r rm'))
 
 
 def sq(s):
@@ -48,12 +49,14 @@ def script(out, tmpl, values_path, runner):
     # the installer: RUNNER, rig/install.sh.in or wherever it lives, with the
     # list put in at its line #@list, one call a line: k a read of the way
     # back, p a part, e an entry; each word in braces left for the runner,
-    # {SRC} from its own place and a capture's from what its entry printed.
+    # {SRC} and {BB} from its own place, a capture's from what its entry printed.
     # AGENTS.md: a source file past 300 lines fails the build, so the tree's
     # size check runs first, its words on stderr, never into the installer
     if subprocess.run(['sh', str(A / 'test/size-check.sh')], stdout=sys.stderr).returncode:
         die('a source file past 300 lines: no installer made')
     raw = runner_text(runner)
+    # Android 7 to 9 have fewer tools: every line held against them
+    check(out, raw)
     # the root, the layout file's, wherever the runner names it
     text = raw.replace('@ROOT@', ROOT).replace('@LIBDIR@', layout_value('LIBDIR')).replace('@SYSCONFDIR@', layout_value('SYSCONFDIR'))
     for mark in ('#@made', '#@list', '#@total', '#@base'):
@@ -71,8 +74,8 @@ def script(out, tmpl, values_path, runner):
             for m in WORD.finditer(s if not e.get('ask') else e['ask']['default'] + e['ask']['text']):
                 if m.group(2):
                     die('{%s:q} has no place in the installer' % m.group(1))
-                if m.group(1) != 'SRC' and m.group(1) not in caps:
-                    die('{%s} in %r: neither SRC nor an earlier capture' % (m.group(1), s))
+                if m.group(1) not in ('SRC', 'BB') and m.group(1) not in caps:
+                    die('{%s} in %r: neither SRC, BB nor an earlier capture' % (m.group(1), s))
         for u in e['undo']:
             if not any(f.fullmatch(u) for f in UNDO_FORMS):
                 die('an undo the installer\'s --undo can\'t guard by the phone\'s state: %r' % u)

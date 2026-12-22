@@ -2,6 +2,8 @@
 # --keep's data moved back, the closing checks and the last line. lines.py
 # puts it in at its line #@part, this head left out.
 
+# a path's own label, by ls: Android 7 to 9's stat answers ? to %C
+labelof() { set -- $(/system/bin/ls -1Zd "$1"); put "$1"; }
 restore() {
 	[ -d "$KEEP/tree" ] && [ ! -L "$KEEP" ] || refuse "no $KEEP/tree, a --keep's, to move back"
 	[ -d "$R" ] && [ -x "$R/usr/bin/enter" ] || { say "[-] no installed andrux at $R to move the users' data back into: nothing was moved back"; exit 1; }
@@ -22,7 +24,7 @@ restore() {
 				continue
 			fi
 			if [ ! -d "${t%/*}" ]; then sk=$sk$q$NL; continue; fi
-			say "[*] mv -n -T $q $t"
+			say "[*] $BB mv -n -T $q $t"
 			[ "$mode" != guide ] || continue
 			rmove "$q" "$t" || { say "[-] it was not moved back by rename: nothing more runs; the rest waits in $KEEP/tree"; exit 1; }
 			nb=$((nb + 1))
@@ -35,11 +37,11 @@ restore() {
 		# the kept lines, then each of the new install's whose name they
 		# lack, so a user's shell, password and groups come back whole
 		say "[*] the kept lines of etc/$f back, the new install's own beside them"
-		(umask 077; /system/bin/awk -F: 'NR == FNR { if ($1 != "") { k[$1] = 1; print } next } !($1 in k)' "$I/$f" "$R/etc/$f" > "$R/etc/$f.new") || exit 1
+		(umask 077; "$BB" awk -F: 'NR == FNR { if ($1 != "") { k[$1] = 1; print } next } !($1 in k)' "$I/$f" "$R/etc/$f" > "$R/etc/$f.new") || exit 1
 		undoline "chmod $(stat -c %a $R/etc/$f) $R/etc/$f.new" || exit 1
 		undoline "chown $(stat -c %u:%g $R/etc/$f) $R/etc/$f.new" || exit 1
-		undoline "chcon $(stat -c %C $R/etc/$f) $R/etc/$f.new" || exit 1
-		undoline "mv -f -T $R/etc/$f.new $R/etc/$f" || exit 1
+		undoline "chcon $(labelof "$R/etc/$f") $R/etc/$f.new" || exit 1
+		undoline "$BB mv -f -T $R/etc/$f.new $R/etc/$f" || exit 1
 		undoline "rm $I/$f" || exit 1
 	done
 	if [ -f "$I/packages" ]; then

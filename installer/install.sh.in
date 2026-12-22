@@ -1,8 +1,8 @@
 #!/system/bin/sh
 # install: andrux put on this phone at @ROOT@, from scratch, as root,
 # from any root shell: an adb shell's su, a terminal app's su, a root
-# solution's own shell. Android's own sh and /system/bin alone; nothing of
-# any app's.
+# solution's own shell. Android's own sh and /system/bin, and the release's
+# own busybox for what an older Android lacks there; nothing of any app's.
 #
 # The release is this file with its folders beside it, keys and one for each
 # processor, pushed to the phone whole, as by adb from a computer:
@@ -171,10 +171,17 @@ case $self in
 *[!A-Za-z0-9._/-]*) refuse "its path, $self, holds a character a line would have to quote: push the release to a plain folder, as /data/local/tmp/andrux-release" ;;
 esac
 # the release: this file's own folder, a folder a processor in it, each the
-# base's packages, apk and its index, and keys, the key the index is
-# signed with
+# base's packages, their index, apk and busybox, and keys, the key the
+# index is signed with
 SRC=${self%/*}
 [ -f "$SRC/aarch64/apk" ] || [ -f "$SRC/armv7/apk" ] || [ -f "$SRC/x86_64/apk" ] || refuse "no folder of packages beside it in $SRC: push the release whole, this file and its folders"
+# BB: the release's own busybox for this phone's processor. What Android 7
+# to 9 lack in /system/bin, or take otherwise, is asked of it on every
+# Android, so each gives the same result: nsenter, awk, sha256sum, mv -T,
+# an mv -n that never overwrites, and an xargs -r that runs nothing on nothing.
+hw=$(/system/bin/uname -m)
+case $hw in aarch64) BB=$SRC/aarch64/busybox ;; armv7l|armv8l) BB=$SRC/armv7/busybox ;; *) BB=$SRC/$hw/busybox ;; esac
+[ -f "$BB" ] || refuse "this release holds no programs for this phone's processor, $hw: no $BB"
 
 # Who runs it: its number, its SELinux context, and whether it stands in
 # init's own view of the mounts, each read by the shell or one tool.
@@ -191,11 +198,13 @@ inview=no
 [ -n "$vme" ] && [ "$vme" = "$vinit" ] && inview=yes
 if [ "$mode" != guide ]; then
 	[ "$me" = 0 ] || refuse "as root only, and this shell is uid ${me:-unknown} in $ctx: run it from a root shell, as your root solution's su gives one"
+	[ -x "$BB" ] || /system/bin/chmod 755 "$BB" 2>/dev/null
+	pe=$("$BB" true 2>&1) || refuse "the release's busybox can't run, '$pe': push the release to a folder on /data, as /data/local/tmp/andrux-release"
 	if [ "$ininit" = 0 ]; then
 		say "[*] this shell: uid 0, SELinux context $ctx, in init's own view of the mounts: $inview"
 		[ -n "$vinit" ] || refuse "this root shell can't read init's view of the mounts, /proc/1/ns/mnt, standing in $ctx, as an app's own domain would; andrux's door enters that view at every entry: run it from your root solution's su"
 		[ "/proc/1/root$self" -ef "$self" ] || refuse "init's own view of the mounts holds no such file at $self, where this one is: push the release to a folder every view shares, as /data/local/tmp"
-		pe=$(/system/bin/nsenter --mount=/proc/1/ns/mnt -- /system/bin/sh -c : 2>&1) || refuse "this root shell can't enter init's view of the mounts, standing in $ctx: nsenter said '$pe'; andrux's door enters that view at every entry: run it from your root solution's su"
+		pe=$("$BB" nsenter --mount=/proc/1/ns/mnt -- /system/bin/sh -c : 2>&1) || refuse "this root shell can't enter init's view of the mounts, standing in $ctx: nsenter said '$pe'; andrux's door enters that view at every entry: run it from your root solution's su"
 		words=--in-init
 		[ "$mode" = run ] || words="$words --$mode"
 		[ "$undo" = 0 ] || words="$words --undo"
@@ -204,9 +213,9 @@ if [ "$mode" != guide ]; then
 		[ -z "$a_SHELL" ] || words="$words --shell $a_SHELL"
 		[ -z "$a_GROUPS" ] || words="$words --group $a_GROUPS"
 		say "[*] on in init's own view, so every way in gives the same result:"
-		say "    /system/bin/nsenter --mount=/proc/1/ns/mnt -- /system/bin/sh $self $words"
-		exec /system/bin/nsenter --mount=/proc/1/ns/mnt -- /system/bin/sh "$self" $words
-		refuse "it could not go on in init's view: /system/bin/nsenter is missing"
+		say "    $BB nsenter --mount=/proc/1/ns/mnt -- /system/bin/sh $self $words"
+		exec "$BB" nsenter --mount=/proc/1/ns/mnt -- /system/bin/sh "$self" $words
+		refuse "it could not go on in init's view: $BB did not start"
 	fi
 	[ "$inview" = yes ] || refuse "--in-init is its own word, and this shell does not stand in init's own view"
 fi

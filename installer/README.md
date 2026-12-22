@@ -10,14 +10,15 @@ How `install`, at the top of this repository, is made, and what each file here i
     - `install-steps.sh.in`: each step run, with what it fills, shows and asks, and the way back a failed step takes;
     - `install-undo.sh.in`: `--undo` and `--keep`;
     - `install-restore.sh.in`: `--restore` and the end.
-- `install.values`: the two words the list uses: the stage folder, decided, and the release folder, the installer's own, which it finds from its own place.
+- `install.values`: the words the list uses that the installer fills itself, from its own place: the release folder and the release's busybox for the phone's processor.
 - `release.sh`: makes the release folder from an apk repository, below;
 - `lines.py`: makes the installer from those three, and prints the list for one phone, as plain lines, as JSON for a test rig, or as a page; its parts beside it, by topic:
     - `lines_common.py`: the layout's root, the values' words, base-layout run from this tree;
     - `lines_steps.py`: the steps a template's `@` words make;
     - `lines_template.py`: a template read into its entries, the words filled;
     - `lines_page.py`: the page;
-    - `lines_script.py`: the installer, the runner's parts put in.
+    - `lines_script.py`: the installer, the runner's parts put in;
+    - `lines_tools.py`: the check of the tools, below.
 
 ## 2. Making the release and the installer
 
@@ -25,7 +26,7 @@ How `install`, at the top of this repository, is made, and what each file here i
 sh installer/release.sh <repository> <private key> <release folder> aarch64 base
 ```
 
-- `apk fetch` takes `base`, the meta package of the minimal base, and every package apk resolves for it from the repository, a folder a processor, as `abuild` makes it; their index is made and signed with the key; the static `apk` comes out of its own package; and `keys/` holds the key's public half, which the installer puts in the root before the first package. `apk` and `abuild-sign` come from `PATH`, and `CBUILD` is set for `abuild-sign`.
+- `apk fetch` takes `base`, the meta package of the minimal base, and every package apk resolves for it from the repository, a folder a processor, as `abuild` makes it; their index is made and signed with the key; the static `apk` and `busybox` come out of their own packages; and `keys/` holds the key's public half, which the installer puts in the root before the first package. `apk` and `abuild-sign` come from `PATH`, and `CBUILD` is set for `abuild-sign`.
 
 ```sh
 RELEASE=<release folder> python3 -I -B installer/lines.py script installer/install.tmpl installer/install.values installer/install.sh.in > install
@@ -34,6 +35,25 @@ RELEASE=<release folder> python3 -I -B installer/lines.py script installer/insta
 - It first runs `test/size-check.sh` on the whole tree and makes nothing while any source file is past 300 lines, `AGENTS.md`'s rule; its words go to stderr, never into `install`.
 - The list sums every file of the release folder, so the installer and its folders go out together.
 - The base is put in by the release's own apk, by name, from the release as its one repository; the installer makes the empty root, labels every path by busybox's `setfiles` from the base's own `file_contexts`, reads the users' files back, asks root's password and whether to take a user, on a terminal, and reads the base back.
-- `test/installer-asks.sh` proves the questions on a Linux machine; everything else is proven on a phone.
+- `test/installer-asks.sh` proves the questions on a Linux machine; everything else is proven on a phone, or in Google's emulator.
+
+## 3. Android 7 to 16
+
+The steps are typed with Android's own tools, as they are in Android 7. What the older ones lack, or take in silence and do otherwise, the release's own busybox does, on every Android, so each gives the same result. Measured on Google's images of 7.0, 8.0 and 9 on 2026-12-22:
+
+| Tool | Android 7 | 8 | 9 |
+|---|---|---|---|
+| `nsenter` | none | none | none |
+| `awk` | none | none | there |
+| `sha256sum` | none | there | there |
+| `mv -T` | no such option | the same | the same |
+| `mv -n` | overwrites | right | right |
+| `xargs -r` | runs its command on nothing | the same | the same |
+| `readlink` | one name alone | the same | the same |
+| `stat -c %C` | prints `?` | the same | the same |
+
+- `lines_tools.py` holds the list and the runner against that table whenever an installer is made, and makes none while a line asks more of Android's own; `test/installer-tools.py` tries it with each such line.
+- A path's label is read by `ls -Z`, which all of them have.
+- Tried whole on all three in the emulator, on their kernels, 3.10, 3.18 and 4.4: the install, `--undo`, the install again, the start, and `su` by root's password.
 
 `lines.py` runs `tree/usr/bin/base-layout` under mksh, at `/usr/bin/mksh`, so the base's lines come from the table itself, `tree/usr/lib/base/layout`.

@@ -15,6 +15,7 @@ knownset() {
 		ul=${ul#*"$NL"}
 		[ "$ln" != - ] || continue
 		set -- $ln
+		[ "$1" != "$BB" ] || shift
 		case $1 in
 		rmdir) known="$known$2 " ;;
 		rm)
@@ -37,7 +38,7 @@ knownset() {
 					if [ -f "$pr/@LIBDIR@/apk/db/installed" ]; then
 						# one awk pass: a list of thousands, cut a line at a
 						# time in sh, takes minutes
-						known="$known$(/system/bin/awk -v pr="$pr" '/^F:/ { d = substr($0, 3); if (d != "") { d = "/" d; printf "%s%s ", pr, d } } /^R:/ { printf "%s%s/%s ", pr, d, substr($0, 3) }' "$pr/@LIBDIR@/apk/db/installed")"
+						known="$known$("$BB" awk -v pr="$pr" '/^F:/ { d = substr($0, 3); if (d != "") { d = "/" d; printf "%s%s ", pr, d } } /^R:/ { printf "%s%s/%s ", pr, d, substr($0, 3) }' "$pr/@LIBDIR@/apk/db/installed")"
 					fi ;;
 				*/usr/bin/busybox)
 					pr=${4%/usr/bin/busybox}
@@ -60,18 +61,18 @@ cflist() {
 	[ -x "$R/usr/bin/apk" ] || return 0
 	runit "$R/usr/bin/apk --repositories-file /dev/null audit"
 	[ "$RC" = 0 ] || { showout "$RO"; say "[-] apk could not list the packages' config files: nothing was taken"; exit 1; }
-	CF=$(put "$RO" | /system/bin/awk -v r="$R" '$1 == "U" { print r "/" $2 }')
+	CF=$(put "$RO" | "$BB" awk -v r="$R" '$1 == "U" { print r "/" $2 }')
 	[ -z "$CF" ] || CF=$CF$NL
 }
 # SETS: what the known paths and a find's paths make, by one pass of
-# Android's own awk, since a search through the list for each path, in sh,
+# busybox's awk, since a search through the list for each path, in sh,
 # takes minutes once packages are installed. Its input is every known path, a
 # line each, a line of a tab and --, then $2's lines. $1: tops, the known
 # paths whose folder is not known; unknown, the count of $2's paths and of
 # those not known, then the first 12 of them; keep, $2's paths not known
 # whose folder is known or is the tree.
 sets() {
-	SETS=$( { set -f; for q in $known; do put "$q"; done; set +f; put "	--"; putn "${2-}"; } | /system/bin/awk -v m="$1" -v r="$R" '
+	SETS=$( { set -f; for q in $known; do put "$q"; done; set +f; put "	--"; putn "${2-}"; } | "$BB" awk -v m="$1" -v r="$R" '
 		$0 == "\t--" { part = 1; next }
 		part != 1 { if (!($0 in k)) ks[++nk] = $0; k[$0] = 1; next }
 		{ f[++nf] = $0 }
@@ -157,7 +158,7 @@ undoall() {
 # it: one ls over every process's three links, since a readlink for each
 # took over a minute on a phone's thousand processes
 busy() {
-	bz=$(/system/bin/ls -ld /proc/[0-9]*/exe /proc/[0-9]*/cwd /proc/[0-9]*/root 2>/dev/null | /system/bin/awk -v r="$R" '
+	bz=$(/system/bin/ls -ld /proc/[0-9]*/exe /proc/[0-9]*/cwd /proc/[0-9]*/root 2>/dev/null | "$BB" awk -v r="$R" '
 		{
 			i = index($0, " -> ")
 			if (!i) next
@@ -189,7 +190,7 @@ ramout() {
 # at the source, else it stops
 rmove() {
 	mi=$(/system/bin/stat -c %i "$1") || return 1
-	/system/bin/mv -n -T "$1" "$2" || return 1
+	"$BB" mv -n -T "$1" "$2" || return 1
 	[ ! -e "$1" ] && [ ! -L "$1" ] && [ "$(/system/bin/stat -c %i "$2" 2>/dev/null)" = "$mi" ]
 }
 keepout() {
@@ -234,7 +235,7 @@ keepout() {
 	kn=/data/local/tmp/${KEEP##*/}.new
 	undoline "mkdir $kn" || exit 1
 	undoline "chmod 700 $kn" || exit 1
-	undoline "mv -n -T $kn $KEEP" || exit 1
+	undoline "$BB mv -n -T $kn $KEEP" || exit 1
 	undoline "mkdir $KEEP/tree $KEEP/identity" || exit 1
 	for q in /etc/passwd /etc/group /etc/shadow; do undoline "cp -p $R$q $KEEP/identity/" || exit 1; done
 	[ -z "$pk" ] || { put "${pk# }" > "$KEEP/identity/packages" || exit 1; }
@@ -246,7 +247,7 @@ keepout() {
 		ml=${ml#*"$NL"}
 		rel=${q#"$R"/}
 		case $rel in */*) [ -d "$KEEP/tree/${rel%/*}" ] || undoline "mkdir -p $KEEP/tree/${rel%/*}" || exit 1 ;; esac
-		say "[*] mv -n -T $q $KEEP/tree/$rel"
+		say "[*] $BB mv -n -T $q $KEEP/tree/$rel"
 		rmove "$q" "$KEEP/tree/$rel" || { say "[-] it was not moved by rename: nothing more runs; what moved waits in $KEEP/tree, and sh $self --restore $KEEP moves it back"; exit 1; }
 	done
 	say "[+] the users' data is aside in $KEEP, restored by: sh $self --restore $KEEP"

@@ -13,11 +13,13 @@
 #       turned round: rm for each file and link by its name, rmdir for each
 #       folder, which refuses one that holds anything else; nothing runs
 #   base-layout read   [--root DIR]
-#       the lines that read a tree back; nothing runs. A link's own label is
-#       read by ls -Z, one link a time, in the table's order: toybox's stat
-#       reads %C through the link, its target's label.
+#       the lines that read a tree back; nothing runs: stat's, then each
+#       path's label by ls -Z, a link's its own, then each link's target by
+#       readlink, both one path a time, in the table's order. Not by stat's
+#       %C: Android 7 to 9's answers ? to it, and a newer one reads it
+#       through a link, its target's; and their readlink takes one name.
 #   base-layout expect [--root DIR]
-#       what those two lines print for a tree that is as the table has it
+#       what those lines print for a tree that is as the table has it
 #   base-layout check  [--root DIR]
 #       reads the tree back itself, a path at a time, and names each
 #       difference; ends with 1 when there is one. It changes nothing.
@@ -180,53 +182,44 @@ row_undo() {
 all=
 links=
 row_names() {
-	if [ "$k" = l ]; then links="$links $P"; else all="$all $P"; fi
+	all="$all $P"
+	[ "$k" != l ] || links="$links $P"
 }
 # What stat prints for a row that is as the table has it.
 want_of() {
 	case $k in
-	d) w="$m $o $g $l directory" ;;
-	f|u) w="$m $o $g $l regular file" ;;
+	d) w="$m $o $g directory" ;;
+	f|u) w="$m $o $g regular file" ;;
 	l) w="777 $o $g symbolic link" ;;
 	esac
 	# stat prints a mode without the zero some write in front
 	case $w in 0[0-7][0-7][0-7]" "*) w=${w#0} ;; esac
 }
 row_expect() {
-	[ "$k" != l ] || return 0
 	want_of
 	put "$w $P"
 }
-row_expect_link() {
-	[ "$k" = l ] || return 0
-	want_of
-	put "$w $P"
-}
-# A link's own label, as ls -1Zd prints it: the label, then its name.
-row_label() { [ "$k" != l ] || put "$l $P"; }
+# A path's label, a link's its own, as ls -1Zd prints it: the label, its name.
+row_label() { put "$l $P"; }
 row_targets() { [ "$k" != l ] || put "$t"; }
 diffs=0
 row_check() {
 	want_of
-	if [ "$k" = l ]; then
-		is=$(stat -c '%a %u %g %F' "$P" 2>&1)
-	else
-		is=$(stat -c '%a %u %g %C %F' "$P" 2>&1)
-	fi
+	is=$(stat -c '%a %u %g %F' "$P" 2>&1)
 	if [ "$is" != "$w" ]; then
 		diffs=$((diffs + 1))
 		put "differs: $P"
 		put "    is:            $is"
 		put "    the table has: $w"
 	fi
+	is=$(ls -1Zd "$P" 2>&1)
+	if [ "$is" != "$l $P" ]; then
+		diffs=$((diffs + 1))
+		put "differs: $P's own label"
+		put "    is:            $is"
+		put "    the table has: $l $P"
+	fi
 	if [ "$k" = l ]; then
-		is=$(ls -1Zd "$P" 2>&1)
-		if [ "$is" != "$l $P" ]; then
-			diffs=$((diffs + 1))
-			put "differs: the link $P's own label"
-			put "    is:            $is"
-			put "    the table has: $l $P"
-		fi
 		is=$(readlink "$P" 2>&1)
 		if [ "$is" != "$t" ]; then
 			diffs=$((diffs + 1))
@@ -244,18 +237,12 @@ undo)
 	;;
 read)
 	rows row_names
-	put "stat -c '%a %u %g %C %F %n'$all"
-	if [ -n "$links" ]; then
-		put "stat -c '%a %u %g %F %n'$links"
-		put "for p in$links; do ls -1Zd \$p; done"
-		put "readlink$links"
-	fi
+	put "stat -c '%a %u %g %F %n'$all"
+	put "for p in$all; do ls -1Zd \$p; done"
+	[ -z "$links" ] || put "for p in$links; do readlink \$p; done"
 	;;
 expect)
 	rows row_expect
-	vals=
-	n=0
-	rows row_expect_link
 	vals=
 	n=0
 	rows row_label

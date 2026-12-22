@@ -16,9 +16,10 @@ repl() {
 		esac
 	done
 }
-# F: the text $1 with {SRC} and each capture's word put in
+# F: the text $1 with {SRC}, {BB} and each capture's word put in
 fill() {
 	repl "$1" '{SRC}' "$SRC"
+	repl "$RP" '{BB}' "$BB"
 	F=$RP
 	for cn in $caps; do
 		eval "cv=\${c_$cn}"
@@ -239,6 +240,7 @@ guard() {
 	set -f
 	set -- $1
 	set +f
+	[ "$1" != "$BB" ] || shift
 	case $1 in
 	rmdir) [ -d "$2" ] && [ ! -L "$2" ] ;;
 	rm) case $2 in -f|-rf) [ -e "$3" ] || [ -L "$3" ] ;; *) [ -e "$2" ] || [ -L "$2" ] ;; esac ;;
