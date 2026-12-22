@@ -50,11 +50,12 @@ only() {
 	[ -z "${MUTANTS:-}" ] || case $1 in *"$MUTANTS"*) return 0 ;; *) return 1 ;; esac
 }
 rs() {
-	local name=$1 case_n=$2 f=$3 old=$4 new=$5 rig=${6:-enter-rig} cases=${7:-sud} why
+	local name=$1 case_n=$2 f=$3 old=$4 new=$5 rig=${6:-enter-rig} cases=${7:-door} why
 	only "$name" "$rig" || return 0
 	/usr/bin/rm -rf "$M"
-	/usr/bin/mkdir -p "$M"
-	/usr/bin/cp -R "$HERE/bionicbox" "$HERE/default.layout" "$M/"
+	# the size check with it: the build runs it first
+	/usr/bin/mkdir -p "$M/test"
+	/usr/bin/cp -R "$HERE/bionicbox" "$HERE/default.layout" "$M/" && /usr/bin/cp "$HERE/test/size-check.sh" "$M/test/"
 	if ! why=$(lit "$M/bionicbox/src/$f" "$old" "$new"); then echo "MUTANT NOT MADE: $name, $f: its text $why"; bad=1; return; fi
 	if [ "$rig" = kernel-rig ]; then
 		LAYOUT=$HERE/test/kernel-rig.layout OUT=$M/out CARGO_TARGET_DIR=$T-k /bin/sh "$M/bionicbox/build.sh" --kfault x86_64-linux-android > "$M.build" 2>&1
