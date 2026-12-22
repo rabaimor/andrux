@@ -24,11 +24,14 @@ t=$COMPAT_SRC/calls.tsv
 	echo '}; int main(void) { for (unsigned i = 0; i < sizeof all / sizeof *all; i++) if (!all[i]) return 1; return printf("%zu names\n", sizeof all / sizeof *all) < 0; }'
 } > "$out/names.c"
 wrap=$(cat "$STATIC/wrap.flags")
-for p in "$here/compat-calls.c" "$out/names.c"; do
-	n=$(basename "$p" .c)
-	$CC -DBIN="\"$BIN\"" -Wno-deprecated-declarations -Wno-unused-result "$p" -o "$out/$n" -lm
-	$CC -static -DBIN="\"$BIN\"" -Wno-deprecated-declarations -Wno-unused-result "$p" $wrap -L"$STATIC" -o "$out/$n.static" -lm -ldl
-done
+# NAME SOURCE...: one test program, dynamic and static
+build() {
+	n=$1; shift
+	$CC -DBIN="\"$BIN\"" -Wno-deprecated-declarations -Wno-unused-result "$@" -o "$out/$n" -lm
+	$CC -static -DBIN="\"$BIN\"" -Wno-deprecated-declarations -Wno-unused-result "$@" $wrap -L"$STATIC" -o "$out/$n.static" -lm -ldl
+}
+build compat-calls "$here"/compat-calls*.c
+build names "$out/names.c"
 rc=0
 for level; do
 	for p in names names.static compat-calls compat-calls.static; do
