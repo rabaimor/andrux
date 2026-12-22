@@ -6,8 +6,10 @@
  * As musl's (src/locale): "" is LC_ALL, else the category's own variable,
  * else LANG, else C.UTF-8; C and POSIX are bytes; every other name is UTF-8
  * and is kept, for a program that asks. Bionic is told of the characters'
- * category alone, the one it acts by. */
+ * category alone, the one it acts by, and the reader of translations of
+ * each one's name (catalog.c). */
 #include "compat.h"
+#include "musl-text.h"
 #include <locale.h>
 #include <pthread.h>
 
@@ -73,6 +75,8 @@ EXPORT char *OURS(setlocale)(int category, const char *want)
 			if (want[n])
 				want += n + 1;
 		}
+		for (int c = 0; c < LC_ALL; c++)
+			__bionic_compat_language(c, now[c]);
 		REAL(setlocale)(LC_CTYPE, bionics(now[LC_CTYPE]));
 	}
 	if (category != LC_ALL) {

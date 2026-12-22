@@ -17,9 +17,10 @@ Every package is linked with it ahead of bionic, so a gap found later is fixed h
   - users and groups from the system's `etc/passwd` and `etc/group` first, then bionic's own ids;
   - names on the network from `etc/resolv.conf` and `etc/hosts` while Android's own resolver is absent, services from `etc/services` first;
   - `system`, `popen` and `wordexp` run the system's `sh`; temporary files go to its `tmp`;
-  - `setlocale` goes by `LC_ALL`, the category's variable and `LANG`, one category at a time;
+  - `setlocale` goes by `LC_ALL`, the category's variable and `LANG`, one category at a time, and `gettext` reads the catalogs of the language it was given;
   - a letter is a letter in every script, by musl's tables, where bionic asks a library that newer Androids hide from a program outside them;
   - `syslog` goes to the syslogd its owner started, else to Android's log, else nowhere;
+  - a file closed behind its stream's back is an error at most: Android 11 and newer end the program there, which the library turns off as it is loaded (`fdsan.c`);
   - `faccessat` knows `AT_EACCESS`, and `tcsetattr`'s `TCSAFLUSH` works where Android's policy refuses it.
 - **For a static program on an old kernel:** r30's `libc.a` asks for two things Linux before 4.14 has not, one of them at every start, where it ends the program. `kernel.c` answers both, so the base runs from Linux 3.10 on, Android 7's oldest.
 
@@ -31,7 +32,7 @@ Every package is linked with it ahead of bionic, so a gap found later is fixed h
 
 ## What stands behind the calls
 
-- **musl's own files** at one release, unchanged but for the paths the layout forces, each compiled as its own unit behind `musl.h` or `musl-net.h`, which give what they take from musl's insides.
+- **musl's own files** at one release, unchanged but for the paths the layout forces, each compiled as its own unit behind `musl.h`, `musl-net.h` or `musl-text.h`, which give what they take from musl's insides.
 - **bionic's own files** at one commit, for what a phone with a newer Android has: `glob`, `posix_spawn`, `backtrace`, the complex calls, `nl_langinfo`, the hash tables.
 - **andrux's own**, where neither fits: one file a topic, each opening with what it does and why.
 - **A call bionic has on newer phones** is given there too, the same code on every level. One trap: where bionic's own newer call is made of the one given here (the `_unlocked` ones), ours asks bionic's by name, or the two would call each other for ever.

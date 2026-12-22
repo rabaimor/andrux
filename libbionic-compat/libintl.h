@@ -1,10 +1,14 @@
-/* libintl.h: gettext and its kin, which the compat library, libbionic-compat,
- * gives: each answers with the text it is asked for, in the language it is
- * written in. The two names by which GNU's says it reads catalogs are not
- * here, so no program is built to look for them. */
+/* libintl.h: gettext and its kin, musl's, in the compat library,
+ * libbionic-compat: each answers in the language setlocale was given, from
+ * the catalogs in the folder the program names by bindtextdomain, else with
+ * the text it is asked for. */
 #ifndef _LIBINTL_H
 #define _LIBINTL_H
 #include <sys/cdefs.h>
+
+/* GNU's two names by which a program knows that catalogs are read */
+#define __USE_GNU_GETTEXT 1
+#define __GNU_GETTEXT_SUPPORTED_REVISION(major) ((major) == 0 ? 1 : -1)
 
 __BEGIN_DECLS
 

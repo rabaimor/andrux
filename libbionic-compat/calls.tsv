@@ -292,7 +292,7 @@ wctype_l	wctype.h	0	-
 wcwidth	wchar.h	0	-
 wcswidth	wchar.h	0	-
 
-# languages: the text asked for, given back (text.c); bionic's langinfo.cpp, nl_types.cpp
+# languages: musl's reader of translations (musl-text.h, catalog.c); bionic's langinfo.cpp, nl_types.cpp
 gettext	libintl.h	-	own
 dgettext	libintl.h	-	own
 dcgettext	libintl.h	-	own

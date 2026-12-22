@@ -41,6 +41,7 @@ static void shell(void)
 	T((f = popen("cat > " P_tmpdir "/popened", "w")) && (g = popen("true", "re")) && fputs("word", f) >= 0);
 	T(!pclose(g) && !pclose(f) && (f = fopen(P_tmpdir "/popened", "r")) && fgets(s, sizeof s, f) && S(s, "word") && !fclose(f));
 	T(!popen("true", "x") && errno == EINVAL);
+	T(CHILD(f = fopen("/dev/null", "r"); close(fileno(f)); fclose(f); _exit(7)) == 7);
 	setpwent(), setgrent();
 	T(getpwent() && getgrent());
 	while (getpwent() || getgrent()) {}
@@ -145,10 +146,45 @@ static void text(void)
 	T(strfmon(s, sizeof s, "%.2n", 5.5) > 0 && strstr(s, "5.50"));
 	t = strcpy(s, "size=5,ro");
 	T(getsubopt(&t, keys, &val) == 1 && S(val, "5") && getsubopt(&t, keys, &val) == 0);
-	T(S(gettext("word"), "word") && S(ngettext("one", "more", 2), "more") && S(textdomain(0), "messages") && S(textdomain("d"), "d") && S(textdomain(0), "d"));
+	T(S(gettext("word"), "word") && S(ngettext("one", "more", 2), "more") && S(textdomain(0), "messages"));
 	T(catopen("x", 0) == (nl_catd)-1);
 	T(exp10(3) == 1000 && fabsf(pow10f(-1) - 0.1f) < 1e-7f && exp10l(2) == 100);
 	T(fmtmsg(MM_PRINT, "", MM_NOSEV, "", "", "") != MM_NOTOK);
+}
+
+/* a catalog of two texts, one with its plural, as msgfmt writes it */
+static void catalog(const char *path)
+{
+	static const char text[] = "\0one\0more\0word\0"
+		"Plural-Forms: nplurals=2; plural=(n > 2);\n\0" "egy\0sok\0sz\u00f3";
+	enum { AT = 28 + 48, HEAD = AT + 15, LINE = 42 };
+	const unsigned head[] = { 0x950412de, 0, 3, 28, 52, 0, 0,
+		0, AT, 8, AT + 1, 4, AT + 10, LINE, HEAD, 7, HEAD + LINE + 1, 4, HEAD + LINE + 9 };
+	FILE *f = fopen(path, "w");
+
+	fwrite(head, sizeof head, 1, f);
+	fwrite(text, sizeof text, 1, f);
+	fclose(f);
+}
+
+/* musl's reader: the language by its name, its region and codeset dropped,
+ * nothing read before setlocale nor in C, and a missing text as it stands */
+static void translations(void)
+{
+	T(S(textdomain("d"), "d") && S(bindtextdomain("d", P_tmpdir "/po"), P_tmpdir "/po") && S(bindtextdomain("d", 0), P_tmpdir "/po"));
+	mkdir(P_tmpdir "/po", 0755), mkdir(P_tmpdir "/po/hu", 0755), mkdir(P_tmpdir "/po/hu/LC_MESSAGES", 0755);
+	catalog(P_tmpdir "/po/hu/LC_MESSAGES/d.mo");
+	T(S(gettext("word"), "word"));
+	setenv("LANG", "hu_HU.UTF-8", 1);
+	T(setlocale(LC_ALL, "") && S(gettext("word"), "sz\u00f3") && S(dgettext("d", "word"), "sz\u00f3") && S(gettext("none"), "none"));
+	T(S(ngettext("one", "more", 2), "egy") && S(ngettext("one", "more", 3), "sok") && S(gettext("one"), "egy"));
+	T(S(dgettext("other", "word"), "word") && S(dcgettext("d", "word", LC_TIME), "word"));
+	T(setlocale(LC_MESSAGES, "C") && S(gettext("word"), "word") && S(ngettext("one", "more", 2), "more"));
+	T(setlocale(LC_MESSAGES, "hu") && S(gettext("word"), "sz\u00f3") && setlocale(LC_ALL, "de_DE") && S(gettext("word"), "word"));
+	T(S(bind_textdomain_codeset("d", "UTF-8"), "UTF-8") && !bind_textdomain_codeset("d", "ISO-8859-2"));
+	unlink(P_tmpdir "/po/hu/LC_MESSAGES/d.mo");
+	setlocale(LC_ALL, "C.UTF-8");
+	unsetenv("LANG");
 }
 
 static void languages(void)
@@ -180,7 +216,7 @@ int main(int argc, char **argv)
 	if (getenv("AGAIN"))
 		return 7;
 	setvbuf(stdout, 0, _IOLBF, 0);
-	rights(), shell(), files(), streams(), text(), languages(), system_calls(argv);
+	rights(), shell(), files(), streams(), text(), translations(), languages(), system_calls(argv);
 	printf("%d tried, %d failed\n", tried, failed);
 	return !!failed;
 }
