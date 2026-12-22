@@ -25,7 +25,7 @@ Started 2026-11-26.
 <!-- tracker: a script makes this part, so a change made here by hand is overwritten -->
 ### Decided, newest first
 
-- **2026-12-22:** andrux is public, ahead of its first release. It has no license yet, on purpose. The command that stops and starts Android's own side is `af`, two letters as Android's own `am` and `pm`. A limit on the memory andrux may use comes as a setting, off as shipped.
+- **2026-12-22:** andrux is public, ahead of its first release. It has no license yet, on purpose. The command that stops and starts Android's own side is `af`, two letters as Android's own `am` and `pm`. A limit on the memory andrux may use comes as a setting, off as shipped. `enter` with no name enters root, until its owner names someone else.
 - **2026-12-19:** A new install has one user in use, root, as Alpine's; any other is taken when its owner asks. What Android makes necessary stands in one library, `libbionic-compat`, and one program, `bionicbox`, so what turns out missing later is one package's upgrade, never a rebuild of all. Everything is built and tested with Android's own side stopped, so nothing leans on it.
 - **2026-12-16:** Alpine is the reference, apk the package manager, `/data/sysroot` the tree, Android 7 the oldest Android. The base's own program is one static file in Rust, and setuid is a service.
 - **2026-12-15:** OpenSSH is a package, no part of the base. Passwords are real, every user locked until one is set. SELinux gets domains of its own.
@@ -35,21 +35,21 @@ Every decision, with what is still open: [direction](docs/direction.md).
 
 ### The way to 1.0: stages 0 to 5, now in stage 0
 
-As of 2026-12-22, of 47 steps: 19 done, 1 under way, 1 built and not yet run, 14 decided, 1 being looked into, 11 open.
+As of 2026-12-22, of 47 steps: 21 done, 1 under way, 1 built and not yet run, 13 decided, 1 being looked into, 10 open.
 A check means it runs on a real phone; what is still missing is a step of its own.
 
-#### Stage 0: the base and its tools, 19 of 31 done
+#### Stage 0: the base and its tools, 21 of 31 done
 
 - [x] **The tree**: one folder, `/data/sysroot`, laid out as Linux's own, every path compiled in. Runs on a phone since 2026-12-16.
 - [x] **`bionicbox`**: the base's own program, one static file in Rust; `enter`, `initrc`, `sud` and `af` are its commands. Runs on a phone since 2026-12-16.
 - [x] **`enter`**: the one way in for every user, from any root shell. Runs on a phone since 2026-12-16.
-- [ ] Whom `enter` enters while no user but root is in use. Not decided yet.
+- [x] `enter` alone enters root, whom an install ends with, until a line in `etc/enter.conf` names someone else. Runs on a phone since 2026-12-22.
 - [x] **The environment** of every session, built whole: Linux's variables by its standards, Android's own by the list in its source. Runs on a phone since 2026-12-16.
 - [ ] The time zone, set once at install. Decided 2026-12-15, still to do.
 - [x] **`initrc`**: what starts everything, called by hand so far. Runs on a phone since 2026-12-19.
 - [ ] **The boot**: the file by which each root solution calls `initrc`. Decided 2026-12-16, still to do.
 - [x] **`su` and `passwd`**, busybox's own, started by **`sud`**: Android's `/data` lets no program be setuid, so a small root service starts them as the kernel would. Runs on a phone since 2026-12-16.
-- [ ] A shell from `su` with a terminal of its own, so Ctrl+Z, `fg` and ssh's password prompt work in it. Decided 2026-12-22, still to do.
+- [x] A shell from `su` with a terminal of its own, so Ctrl+Z, `fg` and ssh's password prompt work in it. Runs on a phone since 2026-12-22.
 - [x] **`login`**, busybox's own, for a terminal with no app behind it. Runs on a phone since 2026-12-22.
 - [x] **Users**: every Android user, apps included, is a locked system account until its owner takes it, by giving it a shell and a password. Runs on a phone since 2026-12-16.
 - [ ] A new user of one's own name, on a number whose network Android never cuts. Not decided yet.
