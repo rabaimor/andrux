@@ -60,6 +60,9 @@ step "2. a builder for ROOT=$NEW, $A"
 ln -s "$(readlink -f "$B/host")" "$G/host" && ln -s "$(readlink -f "$B/sources")" "$G/sources" || exit 2
 # the toolchain by hard links, its targets' own configs, which name a sysroot, left out
 cp -al "$(readlink -f "$B/toolchain")" "$G/toolchain" && rm -f "$G"/toolchain/bin/*.cfg || exit 2
+# its headers name the root too, as paths.h does: each of those made anew for
+# this layout, the link to the builder's own file left alone
+grep -rlF -- "$OLD" "$G/toolchain/sysroot/usr/include" | while IFS= read -r f; do sed "s#$OLD#$NEW#g" "$f" > "$f.new" && mv -f "$f.new" "$f"; done
 LAYOUT=$G/guard.layout API=${API:-24} sh "$G/aports/builder/config.sh" "$A" "$G" > "$G/config.log" 2>&1 || { tail -5 "$G/config.log"; echo "no builder for $NEW: the guard can not pass"; exit 1; }
 
 step "3. the base built for it, $(echo $base | wc -w) recipes"
