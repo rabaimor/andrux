@@ -4,7 +4,7 @@ andrux, a Linux system that runs beside Android on a rooted phone ([what it is](
 This page is for whoever stands there as root and wonders whom to take: what each pick gives, what it costs, how to take it, and how to change your mind; started 2026-12-22.
 Why take one at all: as on any Linux, what goes wrong as root can reach the whole phone, and as a user mostly that user's own files.
 All 120 users Android defines, in one table: [Every Android user](../docs/users.md).
-Each claim says how it is known: **measured** on a phone, **read** in Android's source code, or **inferred**, concluded from those two; [section 9](#9-how-this-was-checked) names the phones and the versions.
+Each claim says how it is known: **measured** on a phone or in Google's Android emulator, **read** in Android's source code, or **inferred**, concluded from those two; [section 9](#9-how-this-was-checked) names the phones, the emulator and the versions.
 
 - [1. The short answer](#1-the-short-answer)
 - [2. What every pick has in common](#2-what-every-pick-has-in-common)
@@ -24,8 +24,8 @@ Each claim says how it is known: **measured** on a phone, **read** in Android's 
 | your own name | a new user: [section 6](#6-a-user-of-your-own-name) |
 | everything adb, Android's own debugging tool, can do without root | `shell` |
 | screenshots and the display | `graphics` |
-| sound, played, recorded and routed | `audioserver` |
-| the camera | `cameraserver` |
+| sound, played, recorded and routed | `audioserver`, which has no network |
+| the camera | `cameraserver`, which has no network |
 | one app's files, and the phone as that app sees it | the app's own user |
 | one more power and nothing else | the user you have, and a group: [section 5](#5-one-more-power-by-a-group) |
 | no other user at all | stay `root`, where the install leaves you |
@@ -41,14 +41,15 @@ Each claim says how it is known: **measured** on a phone, **read** in Android's 
 - Each has a home, a shell and a password, and runs every program of andrux's.
 - **Each needs the group `inet`,** one of the lines you type to take it: without it no host name resolves, **measured**.
 - **Android goes by the number, and what counts is whether it is under 10000.**
-  Under it Android sees a part of its own system: it never cuts your network and shows you every installed app, **measured**.
+  Under it Android sees a part of its own system: it never cuts your network because the phone sleeps or saves battery, and it shows you every installed app, **measured**.
   From 10000 up it sees an app, and holds you back as one: [what that means](android-users.md#1-what-you-get-and-what-you-dont).
 - **A power that comes with a number is held by every program you run,** and the number is shared with whatever of Android's runs as it.
   To the kernel your programs and Android's are then one user's, so either can end the other's, **inferred**.
 - **Sound:** on Android 14 every number plays, **measured**.
   On Android 16, since its update QPR2, a number with no app plays nothing, **measured** for one; `root`, `system`, `shell`, `media`, `audioserver` and `cameraserver` are the exceptions, **read**: [the code](../docs/users.md#1-what-a-user-is-on-android).
 - **Shared storage:** `/sdcard` opens for `root`, `system`, `shell` and apps alone; the folder behind it, `/data/media/0`, opens for whoever is in the group `media_rw`, **measured**.
-- **Android 17 closes the local network,** the other machines on your Wi-Fi, to every pick but `root`, **read**; what opens it again is not built yet: [Android 17](android-users.md#5-android-17-and-the-local-network).
+- **`audioserver` and `cameraserver` have no network at all,** awake or asleep: Android's own list of what its users may do leaves out the internet for those two, so the kernel refuses them every connection, to 127.0.0.1 too, **measured** on Android 16 and 17, **read** for 14.
+- **Android 17 closes the local network,** the other machines on your Wi-Fi, to every pick but `root`, `shell` and an app that was given the permission for it, **measured**; what opens it for the others is not built yet: [Android 17](android-users.md#5-android-17-and-the-local-network).
 
 ## 3. sys, and why it is suggested
 
@@ -94,6 +95,7 @@ Each claim says how it is known: **measured** on a phone, **read** in Android's 
 ### audioserver, 1041
 
 - **Gives** sound with no app: playing, recording the microphone, capturing what other apps play, choosing the output.
+- **Has no network,** not even 127.0.0.1: [section 2](#2-what-every-pick-has-in-common).
 - **Shares its number with** Android's sound server and the maker's sound drivers.
 - **A mistake:** a stray `kill -9 -1`, which ends every program its user may end, stops the phone's sound and calls until Android has started them again; and any program of yours can record the microphone unasked.
 - **Known:** playing **measured** on Android 14, where every number plays; the rest **read**, the mistake **inferred**.
@@ -101,6 +103,7 @@ Each claim says how it is known: **measured** on a phone, **read** in Android's 
 ### cameraserver, 1047
 
 - **Gives** the camera's own devices, sound with no app, and the right to change what other apps are allowed to do.
+- **Has no network,** not even 127.0.0.1: [section 2](#2-what-every-pick-has-in-common).
 - **Shares its number with** the camera service and the maker's camera programs.
 - **A mistake** can stop every camera app until Android has started the service again, or change what an app may do.
 - **Known:** that it owns the devices **measured** on Android 16, the rest **read**, the mistake **inferred**; no picture has been taken as it.
@@ -151,7 +154,7 @@ addgroup sys log
 
 - `adduser` makes one, as on any Linux, numbered from 89000 up.
 - **What the name costs:** Android takes the number for an app's.
-  A connection already open ends each time the phone falls asleep or battery saver begins, Android's own `ls -l` and `ps` show the bare number, and from Android 15 on it will have no network at all until andrux sets one thing for it, decided and not built yet.
+  A connection already open ends each time the phone falls asleep or battery saver begins, Android's own `ls -l` and `ps` show the bare number, and from Android 15 on it has no network at all, awake either, until andrux sets one thing for it, decided and not built yet.
 - The two lines to type, the whole of what Android does to it, and a number without that price: [A user of your own name](android-users.md).
 
 ## 7. Taking one, and changing your mind
@@ -204,15 +207,17 @@ chown -hR bob:bob /data/sysroot/home/bob
 
 ## 8. What is still open
 
-- **A user of your own name on Android 15 and later:** its network is **read** in the code, not measured there.
+- **A user of your own name on Android 15 and later:** its network is **measured** on Android 16 and 17 in Google's emulator, not on a phone, and **read** for 15.
 - **Sound on Android 16 QPR2:** that `shell`, `media`, `audioserver` and `cameraserver` may play is **read**, not run.
   andrux needs one sound server that every user's programs send their sound to, such as PulseAudio; which user it runs as is not decided.
 - **Recording, taking a picture, and playing through the sound card's own devices:** not tried, by a number or by a group.
-- **Android 17,** and a phone of any maker but Samsung: not tried.
+- **Android 17:** only the network is tried, in Google's emulator.
+- **A phone of any maker but Samsung:** not tried.
 
 ## 9. How this was checked
 
 - On a Galaxy A53 with Android 14, as root, on 2026-12-22: thirteen numbers by themselves, thirteen groups one at a time, and the lines of sections 5 and 7.
 - On two Samsung phones with Android 16, without root, in November 2026.
+- In Google's emulator with Android 16 and 17, on 2026-12-22, the network alone: every pick of section 1, an app that holds Android 17's permission for the local network among them.
 - In Android's source at `android16-qpr2-release`, and at `android-17.0.0_r2` for the local network.
 - The full list of what was read and run: [Every Android user, section 5](../docs/users.md#5-how-this-was-checked).
