@@ -26,9 +26,12 @@
 # Its cases are four files beside it, sourced inside the sandbox:
 # kernel-rig-sud.sh, sud and its stand-ins, 1 to 19; kernel-rig-door.sh, the
 # door, 20 to 27, and the commands' names, 28; kernel-rig-tty.sh, the caller's
-# terminal under sud, 29 to 50; kernel-rig-hold.sh, a start held at each step,
-# sud's restart, stock su and login on a terminal, from 51 on. RIG_CASES="tty"
+# terminal under sud, 29 to 50 and 57; kernel-rig-hold.sh, a start held at each
+# step, sud's restart, stock su and login on a terminal, 51 to 56. RIG_CASES="tty"
 # runs those of one alone, hold only after tty.
+#
+# test/app-tty.c is no part of it: an app in miniature for a real phone, which
+# has the one thing no sandbox does, Android's SELinux domains.
 #
 # Start it inside a scope that caps its tasks and memory:
 #   RIG_BUSYBOX=/tmp/kernel-rig-bb/busybox systemd-run --user --scope -q -p TasksMax=300 -p MemoryMax=1G timeout 600 bash test/kernel-rig.sh
@@ -64,8 +67,10 @@ if [ "${1-}" != --inside ]; then
 	"$CLANG" --target=x86_64-linux-android24 -static -O2 -o "$S/out/sud-tty" "$HERE/test/sud-tty.c" \
 		|| { echo "sud-tty.c did not build: nothing ran"; exit 2; }
 	cp "$HERE/test/sud-client.py" "$HERE"/test/tty*.py "$S/out/"
+	# every signal's handling the default inside, whatever the rig was started
+	# under: nohup's ignored hangup would hide a guard against one
 	unshare --user --map-root-user --map-auto --setgroups allow --pid --fork --mount-proc --mount --net \
-		env -i PATH=/usr/bin RIG_BUSYBOX="$bb" RIG_CASES="${RIG_CASES:-sud door tty hold}" bash "$0" --inside
+		env -i --default-signal PATH=/usr/bin RIG_BUSYBOX="$bb" RIG_CASES="${RIG_CASES:-sud door tty hold}" bash "$0" --inside
 	rc=$?
 	rm -f "$S/lock"
 	exit $rc
@@ -122,9 +127,11 @@ sudlog() { cat "$S/sud.err"; }
 
 # sud's abstract socket, by its name in the kernel's list
 listening() { grep -q " @$R/run/sud/socket\$" /proc/net/unix; }
-# sud started as dinit would, with a variable of its own that no program may see
+# sud started as dinit would, with a variable of its own that no program may
+# see, and every signal's handling the default: a shell's own background job
+# has Ctrl+C and Ctrl+\ ignored, which would hide sud's guard against them
 startsud() {
-	env -i PATH=/usr/bin SUD_OWN=dinit "$R/usr/bin/sud" 2>> "$S/sud.err" &
+	env -i --default-signal PATH=/usr/bin SUD_OWN=dinit "$R/usr/bin/sud" 2>> "$S/sud.err" &
 	sudpid=$!
 	for _ in $(seq 50); do listening && break; sleep 0.1; done
 }

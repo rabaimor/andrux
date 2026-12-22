@@ -1,4 +1,4 @@
-# kernel-rig-tty.sh: kernel-rig.sh's cases from 29 on, the caller's terminal
+# kernel-rig-tty.sh: kernel-rig.sh's cases 29 to 50 and 57, the caller's terminal
 # under a program sud started, sourced inside its sandbox. Each case runs
 # twice: the test program, test/sud-tty.c, as a setuid file the kernel itself
 # starts, from a mount without nosuid, then the same words through su and sud.
@@ -56,6 +56,7 @@ like 46 late "the same, in its own group" "job exit 4" "mark ids 2000 0 0"
 like 47 orphan "a read in the background with no shell above: it goes on, nothing turns in a circle" "mark ids 2000 0 0" "busy no"
 like 48 long "more words than one buffer of a socket holds" "job exit 6" "mark ids 2000 0 0"
 like 49 words "its words' own bytes and the caller's umask" "job exit 4"
+like 57 secret "typed the moment a program asks, its echo off by then: never shown" "shown 0 of 40"
 # the caller's own process killed: no model, since the kernel's start has none
 tty_case gone "$R/usr/bin/su" o; rc=0
 check "50 su killed: the program and its child are hung up" eval 'has "job signal 9" && has "left 0"'

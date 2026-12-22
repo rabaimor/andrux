@@ -1,4 +1,4 @@
-# kernel-rig-hold.sh: kernel-rig.sh's cases from 51 on, sourced inside its
+# kernel-rig-hold.sh: kernel-rig.sh's cases 51 to 56, sourced inside its
 # sandbox after kernel-rig-tty.sh, whose folders and helpers they use: a start
 # held at each of its steps while a key, a hangup or a kill comes; sud ended
 # and started again under a session; and stock busybox's su and login.
@@ -42,15 +42,22 @@ check "52 the terminal closed at each step: nothing left, nothing ran as real ro
 check "52 su killed at each step: the same" held su "job signal 9" "job signal 9"
 check "53 sud's own process killed at each step: nothing of the program ran" held kill "mark none" "mark none"
 
-# 54. sud ended under a session, as an upgrade ends it, by a signal to its whole
-# group, and its log's reader with it; the session goes on
+# 54. sud ended under a session as dinit ends it for an upgrade, by a signal to
+# its whole group; its log is a pipe, whose reader goes with it. The session
+# goes on
+kill "$sudpid"; wait "$sudpid" 2>/dev/null
+setsid sh -c 'env -i --default-signal PATH=/usr/bin "$0" 2>&1 | cat >> "$1"' "$R/usr/bin/sud" "$S/sud.err" & sudgroup=$!
+for _ in $(seq 50); do listening && break; sleep 0.1; done
 rm -f "$T/now" "$T/done"
 timeout -s KILL 30 python3 "$S/out/tty-cases.py" restart "$T" "$R/usr/bin/su" > "$S/o" 2>&1 & rcase=$!
 for _ in $(seq 100); do [ -e "$T/now" ] && break; sleep 0.05; done
-kill "$sudpid"; wait "$sudpid" 2>/dev/null
+inside=$(pgrep -g "$sudgroup" | wc -l)
+kill -- "-$sudgroup"; wait "$sudgroup" 2>/dev/null; sleep 0.1
+left=$(pgrep -g "$sudgroup" | wc -l)
 startsud
 : > "$T/done"
-wait $rcase; rc=0
+wait $rcase; rc="$inside in sud's group before, $left after"
+check "54 sud's group, its log's reader in it, ended whole" test "$inside $left" = "3 0"
 check "54 sud ended and started again under a session: it goes on to its end" eval 'has "job exit 5" && has "screen ready|one|line one|ready|two|line two|"'
 as2000 "$R/usr/bin/su" exit 3 > "$S/o" 2>&1; rc=$?
 check "54 and the new sud starts the next" test $rc = 3

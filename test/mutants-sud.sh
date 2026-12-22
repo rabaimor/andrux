@@ -22,7 +22,7 @@ k sud "the caller's folder by O_PATH, one it may enter but not list" 6 standin/m
 k sud "root's stand-in starts the program itself" 13 standin/mod.rs 'if sys::uid() == 0 {' 'if false {'
 
 # ---------------------------------------------------------------- the start
-k sud "the program's environment sud's alone" 5 cmd/sud/start.rs 'let env = env.iter()' 'env.extend(std::env::vars().map(|(k, v)| format!("{k}={v}"))); let env = env.iter()'
+k sud "the program's environment sud's alone" 5 cmd/sud/start.rs 'let env = sys::c_words(env.iter()' 'env.extend(std::env::vars().map(|(k, v)| OsString::from(format!("{k}={v}")))); let env = sys::c_words(env.iter()'
 k sud "the program started in the caller's folder" 1 cmd/sud/start.rs 'sys::change_dir_fd(r.files[3].as_raw_fd())?;' ''
 k tty "the caller's umask" 49 cmd/sud/start.rs 'sys::set_umask(r.umask);' ''
 k tty "every signal's handling the default in the program" 31 cmd/sud/start.rs 'for s in 1..32 {' 'for s in 1..1 {'
@@ -41,6 +41,7 @@ k sud "the program hung up when its stand-in is gone" 8 cmd/sud/watch.rs 'self.s
 k sud "the program's exit code handed back" 1 cmd/sud/watch.rs 'self.tell(&format!("E {}\n", (st >> 8) & 0xff));' 'self.tell("E 0\n");'
 k tty "sud's process in front before it ends" 46 cmd/sud/watch.rs $'self.to_front(sys::group());\n        let s = st' 'let s = st'
 k "tty hold" "sud's process in front at a stop" 55 cmd/sud/watch.rs $'self.to_front(sys::group());\n                self.tell' 'self.tell'
+k tty "the caller's terminal raw before the program can ask" 57 standin/mod.rs 'let front = term.as_mut().map(|t| t.look());' 'let front = term.as_ref().map(|t| t.wants && t.in_front());'
 k tty "the settings back at a stop" 32 standin/relay.rs $'if let Some(t) = &mut self.term { t.back(); }\n        let stood' 'let stood'
 k tty "a signal the caller ignored stays ignored" 45 standin/relay.rs 'sigs.retain(|s| !sys::ignored(*s));' ''
 k tty "a key that ended the program told to the caller's whole group" 37 standin/relay.rs 'key && (n == SIGINT || n == SIGQUIT)' 'false && key'

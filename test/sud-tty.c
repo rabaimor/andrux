@@ -14,6 +14,8 @@
  *   line         "ready", then a line read from /dev/tty: line TEXT, or line
  *                error N, or line end
  *   in           a line read from its input: in TEXT
+ *   secret       its terminal's echo off, then "secret? ", a line read, the
+ *                echo back: read N, its length
  *   flood N      its terminal raw, N bytes written while N are read, both of
  *                one pattern: "raw", the bytes, then "flood ok" or "flood bad"
  *   say WORD     WORD's own bytes
@@ -77,6 +79,20 @@ static void line(const char *what, int fd)
 	b[n] = 0;
 	b[strcspn(b, "\n")] = 0;
 	say("%s %s", what, b);
+}
+
+static void secret(void)
+{
+	struct termios old, t;
+	char b[64];
+	tcgetattr(0, &old);
+	t = old;
+	t.c_lflag &= ~(ECHO | ECHONL);
+	tcsetattr(0, TCSANOW, &t);
+	if (write(1, "secret? ", 8) != 8) return;
+	ssize_t n = read(0, b, sizeof b);
+	tcsetattr(0, TCSANOW, &old);
+	say("read %d", (int)n);
 }
 
 static void mark(const char *f)
@@ -168,6 +184,8 @@ int main(int argc, char **argv)
 			line("line", tty());
 		} else if (!strcmp(w, "in")) {
 			line("in", 0);
+		} else if (!strcmp(w, "secret")) {
+			secret();
 		} else if (!strcmp(w, "flood")) {
 			flood(atol(v)), i++;
 		} else if (!strcmp(w, "say")) {

@@ -237,6 +237,22 @@ def words(t):
     t.done()
 
 
+def secret(t):
+    """A program that turns its echo off before it asks: what is typed the
+    moment it asks is never shown."""
+    shown = 0
+    for _ in range(40):
+        at = t.at = len(t.seen)
+        t.run(p("secret", "exit", 4))
+        t.expect("secret? ")
+        t.type("hush\n")
+        t.expect("read 5")
+        while not t.ask("state"):
+            t.read(0.01)
+        shown += b"hush" in t.seen[at:]
+    print("shown", shown, "of 40")
+
+
 t = Term(alone=p("line", "exit", 4)) if CASE == "alone" else Term()
 try:
     (globals().get(CASE) or getattr(tty_starts, CASE))(t)
