@@ -10,9 +10,9 @@ Started 2026-11-26.
 - andrux lives in `/data/sysroot` on a rooted phone, outside any app.
 - Its programs are built against Android's own C library, bionic, so they run beside Android's own tools and can load what Android loads, the phone's GPU drivers among it.
 - Android's tools stay first-class commands: `input`, `screencap`, `wm`, `settings`, `am`.
-- One system holds root, system, shell, every other Android user and users of your own, each with a home, entered from any root shell by the door, `enter`; `su`, `passwd` and `login` are busybox's own, started through a small root service, since `/data` allows no setuid program.
+- One system holds root, system, shell, every other Android user and users of your own, each with a home, entered from any root shell by the door, `enter`.
 - No app is needed: any terminal emulator with a root shell is a way in, and ssh is a package its owner enables.
-- Android's own side, its apps and its screen, can be stopped and brought back without a reboot, by `af stop` and `af start`: andrux goes on meanwhile, the memory they held is free, and adb stays a way in.
+- Android's own side can be stopped and brought back without a reboot, by `af stop` and `af start`: andrux goes on meanwhile, the memory it held is free, and adb stays a way in.
 
 ## 2. What it is not
 
@@ -35,7 +35,7 @@ Every decision, with what is still open: [direction](docs/direction.md).
 
 ### The way to 1.0: stages 0 to 5, now in stage 0
 
-As of 2026-12-22, of 46 steps: 21 done, 1 under way, 2 built and not yet run, 14 decided, 1 being looked into, 7 open.
+As of 2026-12-22, of 47 steps: 21 done, 2 under way, 2 built and not yet run, 14 decided, 1 being looked into, 7 open.
 A check means it runs on a real phone; what is still missing is a step of its own.
 
 #### Stage 0: the base and its tools, 21 of 30 done
@@ -80,10 +80,11 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [ ] Logs and timed jobs. Not decided yet.
 - [ ] The base upgrading itself while it runs. Not looked into yet.
 
-#### Stage 2: the first packages, 0 of 2 done
+#### Stage 2: the first packages, 0 of 3 done
 
 - [ ] The everyday tools, built as they will ship; the phones in daily use move to andrux for good. Decided 2026-12-19, still to do.
 - [ ] **OpenSSH**, stock, for whoever installs it. Built 2026-12-19, not yet run on a phone.
+- [ ] **iwd**, a smaller Wi-Fi program, patched to do its own crypto, which phones' kernels lack. Runs on a phone since 2026-12-22; left: its offer upstream.
 
 #### Stage 3: programs of our own, 0 of 1 done
 
@@ -121,17 +122,16 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 
 ## 5. Installing
 
-Not yet: no release is out. The `install` at the top of this repository belongs to an earlier trial, whose packages were never published, and is of no use without them. What it will be:
+The `install` at the top of this repository belongs to an earlier trial, whose packages were never published, and is of no use without them. What it will be:
 
 - One folder, copied to the phone by adb or any other way, and one script in it, run as root from any root shell, at your own responsibility.
-- Each step is one command, shown as it runs; a step that prints anything else than it must stops the script, which then offers to take back every step done. `--walk` waits for your Enter at each step, `--guide` only shows them.
+- A step that prints anything else than it must stops the script, which then offers to take back every step done. `--walk` waits for your Enter at each step, `--guide` only shows them.
 - It asks for root's password, and whether you want a user besides root, no unless you say so, as Alpine's `setup-alpine` does.
 - It makes `/data/sysroot` and nothing else on storage; `--undo` takes it away again.
 - Its sources and how it is made: [installer](installer/README.md).
 
 ## 6. Documents
 
-- [Direction](docs/direction.md): every decision so far, and what is open.
 - [Layout](docs/layout.md): the tree under `/data/sysroot`.
 - The wiki: [which user is the best pick for me?](wiki/which-user.md), and [a user of your own name](wiki/android-users.md).
 - [Every Android user](docs/users.md): what each one's number gives.
