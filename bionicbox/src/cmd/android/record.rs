@@ -1,6 +1,7 @@
 //! The stop's record, run/android/stopped: this boot's id, the timer's
 //! process or none, its start, each watchdog feeder's process as a line
-//! feed PID, then each service the stop took, in its order. A
+//! feed PID, then each service the stop took, in its order; beside it
+//! zygote's environment. A
 //! record of another boot is stale: that boot's stop ended with it. And the
 //! timer: a process of its own that starts Android again once its minutes
 //! are up, unless the record is gone or names another timer by then.
@@ -37,7 +38,17 @@ pub fn write(r: &Record) -> std::io::Result<()> {
     std::fs::write(&tmp, t)?;
     std::fs::rename(&tmp, &p)
 }
-pub fn remove() { let _ = std::fs::remove_file(path()); }
+pub fn remove() { let _ = std::fs::remove_file(path()); let _ = std::fs::remove_file(os::run("android/environ")); }
+
+/// zygote's environment kept beside the record before zygote stops, for the
+/// door, which hands every session Android's own variables from it.
+pub fn keep_environ() -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let p = os::run("android/environ");
+    crate::environ::of_zygote().map_or(false, |e| std::fs::write(&p, e).is_ok() && std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600)).is_ok())
+}
+/// What was kept, while the stop that kept it lasts.
+pub fn kept_environ() -> Option<Vec<u8>> { read().and_then(|_| std::fs::read(os::run("android/environ")).ok()) }
 
 /// The state, for the command with no word.
 pub fn state() -> i32 {

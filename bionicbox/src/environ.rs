@@ -13,7 +13,9 @@
 //! and its boot stamps alone and exports the rest later. zygote64 is found by
 //! the first word of its command line, then zygote, the 32-bit one; either
 //! counts only as root's and init's own child, since any app can give itself
-//! the name. Two of one name, or none, and init's file alone is read.
+//! the name. While af stop holds Android stopped, zygote with it, what the
+//! stop kept of zygote's environment stands in. Two of one name, or none,
+//! and init's file alone is read.
 use crate::conf::Conf;
 use crate::os;
 
@@ -74,23 +76,27 @@ fn find_zygote() -> Option<(String, &'static str)> {
     None
 }
 
+/// Android's environment as zygote holds it now; None with no zygote of
+/// init's own, with two of one name, or with one that ended while it was
+/// read and left its number to another.
+pub fn of_zygote() -> Option<Vec<u8>> {
+    let (d, zn) = find_zygote()?;
+    let data = std::fs::read(format!("{d}/environ")).ok()?;
+    is_zygote(&d, zn).then_some(data)
+}
+
 /// u: the entering user's number, None for what holds for every user alike.
 pub fn build(u: Option<u32>) -> Env {
     let conf = Conf::read(&os::etc("enter.conf"));
     let mut want: Vec<String> = AOSP.iter().map(|s| s.to_string()).collect();
     want.extend(conf.words("android"));
-    let init = os::sysp("/proc/1/environ");
-    let zy = find_zygote();
     let mut words: Vec<String> = vec![];
     let mut names: Vec<String> = vec![];
     let mut ipath = String::new();
-    let mut nozygote = true;
-    let mut sources: Vec<String> = vec![];
-    if let Some((d, _)) = &zy { sources.push(format!("{d}/environ")); }
-    sources.push(init.clone());
-    for src in sources {
-        let data = match std::fs::read(&src) { Ok(d) => d, Err(_) => continue };
-        let before = words.len();
+    let zygote = of_zygote().or_else(crate::cmd::android::kept_environ);
+    let nozygote = zygote.is_none();
+    let init = std::fs::read(os::sysp("/proc/1/environ")).ok();
+    for data in [zygote, init].into_iter().flatten() {
         for rec in data.split(|b| *b == 0) {
             let rec = String::from_utf8_lossy(rec);
             let Some((n, v)) = rec.split_once('=') else { continue };
@@ -102,17 +108,6 @@ pub fn build(u: Option<u32>) -> Env {
             words.push(rec.to_string());
             names.push(n.to_string());
         }
-        if src == init { break; }
-        // zygote's still the one read: a process that ended and left its number
-        // to another in between is no source, and what it gave is taken back
-        let (d, zn) = zy.as_ref().unwrap();
-        if is_zygote(d, zn) {
-            nozygote = false;
-            continue;
-        }
-        words.truncate(before);
-        names.clear();
-        ipath.clear();
     }
     let mut nopath = false;
     if ipath.is_empty() {

@@ -50,6 +50,7 @@ pub fn run(minutes: Option<u64>, force: bool) -> i32 {
         say(&format!("[-] {}: its record, {}, can't be written: {e}; nothing stopped, since a start would not know what to bring back", name(), record::path()));
         return 1;
     }
+    if !record::keep_environ() { say("[!] zygote's environment could not be kept: a session entered while Android is stopped goes without Android's own variables"); }
     let mut kmsg = std::fs::OpenOptions::new().read(true).custom_flags_nonblock().open(os::sysp("/dev/kmsg")).ok();
     if let Some(k) = kmsg.as_mut() { let _ = k.seek(SeekFrom::End(0)); }
     say(&format!("[*] Android's userspace stopped through init: {} of its {} running services, nothing written", p.len(), run.len()));

@@ -101,6 +101,9 @@ if run_case 51; then
 	fed=$(/usr/bin/sed -n 's/^feed //p' "$R/run/android/stopped")
 	want "the feeder lives" [ -e "$RIG/proc/$fed/ours" ]
 	want "kept from the OOM killer" [ "$(/usr/bin/cat "$RIG/proc/self/oom_score_adj")" = -1000 ]
+	PROG=enter door init 0 root -c 'echo "$ANDROID_ROOT $BOOTCLASSPATH"'
+	want "a session while zygote is stopped has Android's variables: $(/usr/bin/cat "$RIG/out")" exact "$RIG/out" "/system /apex/a.jar:/apex/b.jar"
+	want "and says nothing" [ ! -s "$RIG/err" ]
 	: > "$RIG/log"
 	door init 0 stop --stay
 	want "a second stop asks nothing" hasnt "$RIG/log" "setprop"
@@ -108,7 +111,7 @@ if run_case 51; then
 	want "start: exit 0, got $rc: $(/usr/bin/tail -3 "$RIG/out")" [ "$rc" = 0 ]
 	want "the feeder ended by SIGTERM first" [ "$(/usr/bin/grep '^setprop \|^kill ' "$RIG/log" | /usr/bin/head -n 1)" = "kill -15 $fed" ]
 	want "every service back, in reverse: $(asked start)" [ "$(asked start)" = "vendor.wifi_hal logd netd surfaceflinger audioserver zygote_secondary zygote " ]
-	want "the record gone" [ ! -e "$R/run/android/stopped" ]
+	want "the record gone, zygote's environment with it" [ -z "$(/usr/bin/ls "$R/run/android")" ]
 	afend
 fi
 
