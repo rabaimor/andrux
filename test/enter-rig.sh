@@ -119,6 +119,7 @@ fresh() {
 	echo -1000 > "$RIG/proc/self/oom_score_adj"
 	/usr/bin/mkdir -p "$RIG/proc/sys/kernel/random" "$RIG/dev"
 	echo 0a1b2c3d-4e5f-6789-abcd-ef0123456789 > "$RIG/proc/sys/kernel/random/uuid"
+	echo localhost > "$RIG/proc/sys/kernel/hostname"
 	: > "$RIG/log"
 	: > "$RIG/mounts"
 	# stand-ins: each writes its line, then does what a phone's would as far as a rig needs

@@ -50,7 +50,10 @@ for t in "$@"; do
 	esac
 	loc=$CARGO_TARGET_DIR/libc-loc/$t
 	mkdir -p "$loc"
-	[ -f "$loc/libc.a" ] || "$N/bin/llvm-objcopy" --localize-symbol=rust_eh_personality "$N/sysroot/usr/lib/$lt/libc.a" "$loc/libc.a"
+	# beside libc.so in its level's folder, as the packages' builder has it, or
+	# in the folder above, as the NDK does
+	a=$N/sysroot/usr/lib/$lt/$API/libc.a; [ -f "$a" ] || a=$N/sysroot/usr/lib/$lt/libc.a
+	[ -f "$loc/libc.a" ] || "$N/bin/llvm-objcopy" --localize-symbol=rust_eh_personality "$a" "$loc/libc.a"
 	"$N/bin/clang" --no-default-config "--target=$ct$API" -S -o "$loc/numbers.s" "$here/numbers.c"
 	sed -n 's/^[[:space:]]*\.ascii[[:space:]]*"->\(.*\)"$/\1/p' "$loc/numbers.s" > "$loc/numbers.new"
 	# the same list keeps its file, so cargo builds nothing anew for it

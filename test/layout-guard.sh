@@ -5,10 +5,11 @@
 # package it needs and every one those are built against, is built for a
 # second layout, ROOT=/data/other, and what comes out, each package's names
 # and contents and the installer made of them, must hold no /data/sysroot; no
-# recipe, build script or source of ours may write it either. The release
-# ships only once this passes.
+# recipe, build script or source of ours may write it either; tree/ alone
+# does, for a reader, and is held to it as built, since baselayout's recipe
+# puts the layout's root there. The release ships only once this passes.
 #
-#   NDK= COMPAT_SRC= RUST= bash test/layout-guard.sh APORTS BUILDER [ARCH]
+#   COMPAT_SRC= RUST= bash test/layout-guard.sh APORTS BUILDER [ARCH]
 #
 # APORTS is the recipes' repository, main/ and builder/, taken as its last
 # commit has it into a copy, since a recipe renders its scripts beside itself.
@@ -16,7 +17,7 @@
 # sources/ serve here and stay as they are; the guard's own is made beside it,
 # on the same disk, and goes at the end. ARCH is armv7 unless named: paths do
 # not differ by processor, and so the one built least is built whole before
-# each release. From the environment: NDK, COMPAT_SRC and what else
+# each release. From the environment: COMPAT_SRC and what else
 # builder/build.sh reads on this machine; RUST, the folder of rustup-home/ and
 # cargo-home/; GUARD_OUT, a folder to be made for the release that comes out,
 # its installer with it, to try on a phone beside the default's; GUARD_KEEP,
@@ -24,16 +25,17 @@
 set -u
 here=$(cd "$(dirname "$0")/.." && pwd)
 [ $# -ge 2 ] && [ -r "$1/builder/config.sh" ] && [ -d "$2/toolchain/bin" ] && [ -x "$2/host/bin/abuild" ] || {
-	echo "usage: NDK= COMPAT_SRC= RUST= bash test/layout-guard.sh APORTS BUILDER [ARCH]" >&2; exit 2; }
+	echo "usage: COMPAT_SRC= RUST= bash test/layout-guard.sh APORTS BUILDER [ARCH]" >&2; exit 2; }
 P=$(cd "$1" && pwd); B=$(cd "$2" && pwd); A=${3:-armv7}
-: "${NDK:?NDK, the NDK the base builds with}" "${COMPAT_SRC:?COMPAT_SRC, the source of the compat library}" "${RUST:?RUST, the folder of rustup-home and cargo-home}"
+: "${COMPAT_SRC:?COMPAT_SRC, the source of the compat library}" "${RUST:?RUST, the folder of rustup-home and cargo-home}"
 [ ! -e "${GUARD_OUT:-/nonexistent}" ] || { echo "$GUARD_OUT is there already: name a new folder" >&2; exit 2; }
 OLD=$(sed -n 's/^ROOT=//p' "$here/default.layout")
 NEW=/data/other
 [ -n "$OLD" ] && [ "$OLD" != "$NEW" ] || { echo "default.layout names no ROOT, or $NEW itself" >&2; exit 2; }
-# the base and what it is built against; one missing here is one release.sh
-# can't find below, and says so
-base="android-system libbionic-compat libc++ zlib openssl ca-certificates apk-tools baselayout busybox bionicbox dinit opentmpfiles base"
+# the base and what it is built against, pkgconf among it, which abuild makes
+# every -dev package need; one missing here is one release.sh can't find
+# below, and says so
+base="android-system libbionic-compat libc++ pkgconf zlib openssl ca-certificates apk-tools baselayout busybox bionicbox dinit opentmpfiles base"
 G=$(mktemp -d "${B%/*}/layout-guard.XXXXXX") || exit 2
 over() { if [ -n "${GUARD_KEEP:-}" ]; then echo "kept: $G"; else chmod -R u+w "$G" 2>/dev/null; rm -rf "$G"; fi; }
 trap over EXIT
@@ -50,7 +52,7 @@ scan() { # scan LABEL FOLDER...
 }
 scan "the recipes" "$G/aports/main"
 scan "the builder" "$G/aports/builder"
-scan "ours" "$here/bionicbox" "$here/libbionic-compat" "$here/installer" "$here/tree"
+scan "ours" "$here/bionicbox" "$here/libbionic-compat" "$here/installer"
 echo "   $(ls -d "$G"/aports/main/*/ | wc -l) recipes read"
 
 step "2. a builder for ROOT=$NEW, $A"
@@ -61,7 +63,8 @@ cp -al "$(readlink -f "$B/toolchain")" "$G/toolchain" && rm -f "$G"/toolchain/bi
 LAYOUT=$G/guard.layout API=${API:-24} sh "$G/aports/builder/config.sh" "$A" "$G" > "$G/config.log" 2>&1 || { tail -5 "$G/config.log"; echo "no builder for $NEW: the guard can not pass"; exit 1; }
 
 step "3. the base built for it, $(echo $base | wc -w) recipes"
-(. "$G/env-$A.sh" && export CARCH=$A PROJECT=$here LOGS=$G/logs && mkdir -p "$LOGS" &&
+# the NDK a recipe reads is the builder's own toolchain, as everywhere
+(. "$G/env-$A.sh" && export CARCH=$A PROJECT=$here LOGS=$G/logs NDK=$G/toolchain && mkdir -p "$LOGS" &&
 	exec nice -n 19 python3 -I "$G/aports/builder/build-all.py" "$G/aports/main" -j "${GUARD_JOBS:-2}" $base) > "$G/build.log" 2>&1 || {
 	tail -20 "$G/build.log"; echo "the base did not build for $NEW: the guard can not pass"; exit 1; }
 

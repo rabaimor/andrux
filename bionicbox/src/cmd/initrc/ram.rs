@@ -1,6 +1,7 @@
 //! initrc's boot work, each a step of its own: run, and tmp when etc/fstab
 //! names it a tmpfs, made RAM folders with the table's owner, mode and label;
-//! run/user and each user's folder in it; /dev/shm; etc/machine-id once.
+//! run/user and each user's folder in it; /dev/shm; etc/machine-id once; the
+//! kernel's name for the machine, from etc/hostname.
 use super::{ctx, die, mounted, say};
 use crate::os;
 use crate::table;
@@ -126,4 +127,18 @@ pub(super) fn machine_id() {
         }
     }
 
+}
+
+/// The kernel's hostname from etc/hostname at a new boot, as every Linux's
+/// boot sets it: its first line that is no comment. Android's init names each
+/// phone localhost, and so does the file as shipped.
+pub(super) fn hostname() {
+    let (f, k) = (os::etc("hostname"), os::sysp("/proc/sys/kernel/hostname"));
+    let t = std::fs::read_to_string(&f).unwrap_or_default();
+    let Some(name) = t.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with('#')) else { return };
+    if std::fs::read_to_string(&k).is_ok_and(|now| now.trim_end() == name) { return; }
+    match std::fs::write(&k, name) {
+        Ok(()) => say(&format!("[+] the machine's name, by {f}: {name}")),
+        Err(e) => say(&format!("[!] {f}'s name, {name}, could not be set: {e}")),
+    }
 }

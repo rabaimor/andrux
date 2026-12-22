@@ -30,6 +30,7 @@ if run_case 18; then
 	/usr/bin/mkdir -p "$RIG/sys/fs/cgroup"
 	: > "$RIG/sys/fs/cgroup/cgroup.procs"
 	echo '0::/system/uid_0/pid_812' > "$RIG/proc/self/cgroup"
+	printf '# the name\n\nphone-1\n' > "$R/etc/hostname"
 	echo '24 21 0:7 / /sys/fs/cgroup rw shared:9 - cgroup2 none rw,nsdelegate' >> "$RIG/views/init.mountinfo"
 	PROG=initrc
 	CALLER_UMASK=027 door app 0
@@ -59,6 +60,8 @@ if run_case 18; then
 	want "made where it was not" [ -d "$RIG/dev/shm" ]
 	want "etc/machine-id: the kernel's random id, 32 hex digits" [ "$(/usr/bin/cat "$R/etc/machine-id")" = 0a1b2c3d4e5f6789abcdef0123456789 ]
 	want "0444" [ "$(/usr/bin/stat -c %a "$R/etc/machine-id")" = 444 ]
+	want "the hostname, etc/hostname's first line that is no comment" [ "$(/usr/bin/cat "$RIG/proc/sys/kernel/hostname")" = phone-1 ]
+	want "said" has "$RIG/out" "the machine's name, by $R/etc/hostname: phone-1"
 	want "tmpfiles before dinit" [ "$(/usr/bin/grep -n '^tmpfiles \|^setsid ' "$RIG/log" | /usr/bin/head -n 1 | /usr/bin/cut -d' ' -f1)" = "$(/usr/bin/grep -n '^tmpfiles ' "$RIG/log" | /usr/bin/cut -d' ' -f1)" ]
 	want "its first service boot" [ "$(/usr/bin/tr '\n' ' ' < "$RIG/dinit.args")" = "-s -o -q -l $R/var/log/dinit.log -t boot " ]
 	want "said" has "$RIG/out" "dinit runs; its services"
@@ -93,7 +96,9 @@ if run_case 44; then
 	dinitstand
 	PROG=initrc
 	printf '%s\n' "# tmpfs $R/tmp tmpfs size=1m 0 0" "tmpfs /tmp tmpfs size=2m 0 0" "none $R/tmp ext4 rw 0 0" > "$R/etc/fstab"
+	echo localhost > "$R/etc/hostname"
 	door init 0
+	want "the name as shipped, the kernel's already: nothing said of it" hasnt "$RIG/out" "the machine's name"
 	want "lines that name no tmpfs for tmp: tmp on storage, exit $rc" [ "$rc" = 0 ]
 	want "nothing mounted on tmp" [ "$(lines "$RIG/log" "tmpfs $R/tmp")" = 0 ]
 	/usr/bin/rm -f "$RIG/dinit-up"
@@ -187,12 +192,14 @@ if run_case 43; then
 	PROG=initrc
 	printf '%s\n' "31 22 0:40 / $R/run rw - tmpfs tmpfs rw" "32 22 0:41 / $R/tmp rw - tmpfs tmpfs rw" "33 22 0:42 / $RIG/dev/shm rw - tmpfs tmpfs rw" >> "$RIG/views/init.mountinfo"
 	printf '%s\n' ffffffffffffffffffffffffffffffff > "$R/etc/machine-id"
+	echo phone-1 > "$R/etc/hostname"
 	door init 0
 	want "the same boot: exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
 	want "nothing mounted again" [ "$(lines "$RIG/log" 'mount ')" = 0 ]
 	want "no rule of the boot again" [ "$(lines "$RIG/log" 'tmpfiles ')" = 0 ]
 	want "said" has "$RIG/out" "$R/run is a RAM folder already: left as it is"
 	want "/dev/shm left as it is" has "$RIG/out" "/dev/shm is a RAM folder already: left as it is"
+	want "the hostname as it is" [ "$(/usr/bin/cat "$RIG/proc/sys/kernel/hostname")" = localhost ]
 	want "a valid machine-id kept" [ "$(/usr/bin/cat "$R/etc/machine-id")" = ffffffffffffffffffffffffffffffff ]
 	want "dinit started" has "$RIG/log" "setsid $R/usr/bin/dinit"
 	/usr/bin/rm -f "$RIG/dinit-up"

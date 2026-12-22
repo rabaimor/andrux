@@ -209,6 +209,8 @@ rs "the tree's labels set only when they are wrong" 72 cmd/initrc/labels.rs 'Ok(
 rs "a relabel asked for until it ended well" 72 cmd/initrc/labels.rs 'let _ = std::fs::write(&asks, "");' ''
 rs "a relabel done is asked for no more" 72 cmd/initrc/labels.rs 'let _ = std::fs::remove_file(&asks);' ''
 rs "a relabel asked for by hand needs no look" 72 cmd/initrc/labels.rs 'if !std::path::Path::new(&asks).exists() {' 'if true {'
+rs "the hostname set at a new boot alone" 43 cmd/initrc/mod.rs 'if newboot { ram::hostname(); }' 'ram::hostname();'
+rs "a comment in etc/hostname is no name" 18 cmd/initrc/ram.rs " && !l.starts_with('#')" ''
 rs "a new boot only when initrc mounted run" 18 cmd/initrc/ram.rs 'if *p == "run" { newboot = true; }' ''
 rs "a RAM folder already mounted left as it is" 43 cmd/initrc/ram.rs $'left as it is"));\n            continue;' $'left as it is"));'
 rs "a RAM folder's label from the table" 18 cmd/initrc/ram.rs 'if os::chown(path, u, g).is_err() || os::set_label(path, &row.label).is_err() {' 'if os::chown(path, u, g).is_err() {'
