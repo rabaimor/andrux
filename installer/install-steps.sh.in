@@ -219,6 +219,8 @@ undoline() {
 	runit "$1"
 	showout "$RO"
 	[ "$RC" = 0 ] && [ -z "$RO" ] && return 0
+	# what the packages' own scripts say as they go is no fault of this line's
+	case $1 in *"/usr/bin/apk --repositories-file /dev/null --quiet del "*) [ "$RC" != 0 ] || return 0 ;; esac
 	say "[-] it ended with $RC${RO:+ and showed what is above}: the way back stops here"
 	return 1
 }

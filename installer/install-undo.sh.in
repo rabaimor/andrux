@@ -40,12 +40,14 @@ knownset() {
 						# time in sh, takes minutes
 						known="$known$("$BB" awk -v pr="$pr" '/^F:/ { d = substr($0, 3); if (d != "") { d = "/" d; printf "%s%s ", pr, d } } /^R:/ { printf "%s%s/%s ", pr, d, substr($0, 3) }' "$pr/@LIBDIR@/apk/db/installed")"
 					fi ;;
-				*/usr/bin/busybox)
-					pr=${4%/usr/bin/busybox}
-					if [ -x "$4" ]; then
-						runit "$4 --list"
+				*/usr/bin)
+					if [ "${7-}" = ls ]; then
+						# by the release's own busybox once the tree's is gone
+						lb=$4/busybox
+						[ -x "$lb" ] || lb=$BB
+						runit "$lb --list"
 						[ "$RC" = 0 ] || { showout "$RO"; set +f; say "[-] busybox could not list its applets: nothing was taken back"; exit 1; }
-						for q in $RO; do known="$known$pr/usr/bin/$q "; done
+						known="$known$(put "$RO" | "$BB" awk -v d="$4/" 'NF { printf "%s%s ", d, $1 }')"
 					fi ;;
 				esac
 			fi ;;
@@ -70,11 +72,14 @@ cflist() {
 # line each, a line of a tab and --, then $2's lines. $1: tops, the known
 # paths whose folder is not known; unknown, the count of $2's paths and of
 # those not known, then the first 12 of them; keep, $2's paths not known
-# whose folder is known or is the tree.
+# whose folder is known or is the tree. $own is taken for not known. Nothing
+# here cuts $known by a pattern in sh: with sixty packages one such cut took
+# Android's sh minutes.
+own=
 sets() {
-	SETS=$( { set -f; for q in $known; do put "$q"; done; set +f; put "	--"; putn "${2-}"; } | "$BB" awk -v m="$1" -v r="$R" '
+	SETS=$( { put "$known" | "$BB" tr -s ' ' '\n'; put "	--"; putn "${2-}"; } | "$BB" awk -v m="$1" -v r="$R" -v x="$own" '
 		$0 == "\t--" { part = 1; next }
-		part != 1 { if (!($0 in k)) ks[++nk] = $0; k[$0] = 1; next }
+		part != 1 { if ($0 == "" || $0 == x) next; if (!($0 in k)) ks[++nk] = $0; k[$0] = 1; next }
 		{ f[++nf] = $0 }
 		END {
 			if (m == "tops") {
@@ -200,12 +205,12 @@ keepout() {
 	knownset
 	# the system's own id, which initrc wrote once, stays this system's: moved
 	# aside and back with the users' data
-	repl "$known" " $R/@SYSCONFDIR@/machine-id " ' '
-	known=$RP
+	own=$R/@SYSCONFDIR@/machine-id
 	backread || { say "[-] nothing was moved"; exit 1; }
 	runit "/system/bin/find $R -xdev"
 	[ "$RC" = 0 ] || { showout "$RO"; say "[-] find ended with $RC: nothing was moved"; exit 1; }
 	sets keep "$RO"
+	own=
 	tops=
 	nt=0
 	[ -z "$SETS" ] || { tops=$SETS$NL; nt=$(put "$SETS" | /system/bin/wc -l); nt=${nt##* }; }

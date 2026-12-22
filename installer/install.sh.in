@@ -197,7 +197,7 @@ vinit=$(/system/bin/readlink /proc/1/ns/mnt 2>/dev/null) || vinit=
 inview=no
 [ -n "$vme" ] && [ "$vme" = "$vinit" ] && inview=yes
 if [ "$mode" != guide ]; then
-	[ "$me" = 0 ] || refuse "as root only, and this shell is uid ${me:-unknown} in $ctx: run it from a root shell, as your root solution's su gives one"
+	[ "$me" = 0 ] || refuse "as root only, and this shell is uid ${me:-unknown} in $ctx: run it from a root shell, as your root solution's su gives one; it asks on the screen, or refuses with Permission denied until its app allows this shell, under Superuser"
 	[ -x "$BB" ] || /system/bin/chmod 755 "$BB" 2>/dev/null
 	pe=$("$BB" true 2>&1) || refuse "the release's busybox can't run, '$pe': push the release to a folder on /data, as /data/local/tmp/andrux-release"
 	if [ "$ininit" = 0 ]; then

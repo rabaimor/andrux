@@ -214,12 +214,14 @@ def bootstrap(part):
     # its root and no chroot are compiled into this apk; no repository but
     # the release, and none on the way back, so it asks no network
     apk = '--repositories-file /dev/null'
-    bb = ROOT + '/usr/bin/busybox'
-    links = '[ ! -x %s ] || ls -l %s/usr/bin | {BB} awk \'$(NF - 1) == "->" && $NF == "%s" { print "%s/usr/bin/" $(NF - 2) }\' | {BB} xargs -r rm' % (
-        bb, ROOT, bb, ROOT)
+    # the packages go first, while the links their own scripts call still
+    # stand; then etc/shells, which busybox's remove-shell in them makes anew;
+    # then the links, which no package owns, and their folder
+    links = '[ ! -d %s/usr/bin ] || ls -l %s/usr/bin | {BB} awk \'$(NF - 1) == "->" && $NF == "%s/usr/bin/busybox" { print "%s/usr/bin/" $(NF - 2) }\' | {BB} xargs -r rm' % (
+        ROOT, ROOT, ROOT, ROOT)
     undo = '[ ! -x %s/usr/bin/apk ] || %s/usr/bin/apk %s --quiet del $(cat %s/apk/world)' % (ROOT, ROOT, apk, E)
     out.append(dict(entry(part, '{SRC}/{ARCH}/apk %s --initdb --arch {ARCH} --keys-dir %s/apk/keys -X {SRC} --quiet add %s' % (
-                        apk, E, ' '.join(PKGS)), [links, undo]),
+                        apk, E, ' '.join(PKGS)), [undo, 'rm -f %s/shells' % E, links, gone(ROOT + '/usr/bin')]),
                     partial=True,
                     fails='apk did not put the base in: what it showed above says why'))
     out.append(dict(entry(part, '%s/usr/bin/apk %s info -e %s' % (ROOT, apk, ' '.join(PKGS)), show=list(PKGS)),
