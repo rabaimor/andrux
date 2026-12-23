@@ -28,6 +28,25 @@ chmod 755 /data/adb/post-fs-data.d/initrc
 - Android 7 writes nothing down, so there the services still end by force.
 - A program started from a session is no service: as before, it ends with the phone.
 
+## A way in over ssh
+
+- Not in the base: OpenSSH is a package, its `sshd` stock, on port 22, started once its owner enables it. In root's session:
+
+```sh
+apk add openssh
+dinitctl enable sshd
+```
+
+- A key belongs to the user it logs in as, root like any other: one line in that user's own `~/.ssh/authorized_keys`. Typed in that user's session, the public key in place of `KEY`:
+
+```sh
+mkdir -p -m 700 ~/.ssh
+echo 'KEY' >> ~/.ssh/authorized_keys
+```
+
+- Root is let in by a key alone, never by a password: OpenSSH's own default, kept. With the key in root's file `scp root@PHONE:FILE .` reads and writes what only root may, and `sftp` does too; `rsync` is a package.
+- A file put on the phone that way is root's, with the SELinux label of the folder it lands in; one written over keeps its owner, mode and label. Tried on Android 14 (measured 2026-12-23).
+
 ## While Android is stopped
 
 - `dinitctl enable NAME` attaches a service to `boot`, so it starts with dinit, beside a running Android. A network can't live there: Android's Wi-Fi and one of ours throw each other off the phone's one chip (measured 12-22).
