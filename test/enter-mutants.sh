@@ -52,10 +52,13 @@ only() {
 	[ -z "${MUTANTS:-}" ] || case $1 in *"$MUTANTS"*) return 0 ;; *) return 1 ;; esac
 }
 build() { # build RIG FOLDER OUT: FOLDER's bionicbox as RIG needs it, into OUT
+	# the whole one apart: cargo takes two copies for one and goes by their
+	# times, so a mutant copied before the whole was built came out whole
+	local t=$T; [ "$2" != "$HERE" ] || t=$T-whole
 	if [ "$1" = kernel-rig ]; then
-		LAYOUT=$HERE/test/kernel-rig.layout OUT=$3 CARGO_TARGET_DIR=$T-k /bin/sh "$2/bionicbox/build.sh" --kfault x86_64-linux-android
+		LAYOUT=$HERE/test/kernel-rig.layout OUT=$3 CARGO_TARGET_DIR=$t-k /bin/sh "$2/bionicbox/build.sh" --kfault x86_64-linux-android
 	else
-		OUT=$3 CARGO_TARGET_DIR=$T /bin/sh "$2/bionicbox/build.sh" --rig x86_64-linux-android
+		OUT=$3 CARGO_TARGET_DIR=$t /bin/sh "$2/bionicbox/build.sh" --rig x86_64-linux-android
 	fi > "$M.build" 2>&1
 }
 try() { # try RIG CASES OUT: RIG's CASES by the program in OUT
@@ -178,6 +181,10 @@ rs "state: a stop by another's hand" 73 cmd/android/record.rs 'if !off.is_empty(
 rs "state: Android not started yet" 73 cmd/android/record.rs 'else if plan::state("zygote").is_empty() {' 'else if false {'
 rs "network: netd's first rule" 58 cmd/android/network.rs '= 10000..=32000;' '= 10001..=32000;' kernel-rig net
 rs "network: nothing outside netd's" 59 cmd/android/network.rs '= 10000..=32000;' '= 9999..=32001;' kernel-rig net
+rs "network: a link that stands keeps its address" 77 cmd/android/network.rs 'theirs.iter().filter(|n| os::no_link(n))' 'theirs.iter()'
+rs "network: the interfaces netd's rules name alone" 77 cmd/android/network.rs 'let mut out = 0;' 'let mut out = 0; theirs.extend(all.iter().filter_map(|r| r.out.clone()));'
+rs "network: an address by its interface's number" 70 sys/netlink.rs 'if at::<4>(b, c::ifaddrmsg_ifa_index).map(u32::from_ne_bytes) == Some(index) {' 'if true {' kernel-rig net
+rs "network: a second address gone with the first" 70 sys/netlink.rs 'Some(c::EADDRNOTAVAIL) => {}' 'Some(c::EPERM) => {}' kernel-rig net
 rs "network: a rule by its own bytes" 58 sys/netlink.rs 'ACK, &r.bytes,' 'ACK, &r.bytes[..RULE_HEAD],' kernel-rig net
 rs "a half-made home taken away again" 25 cmd/enter/inside.rs 'let _ = os::rmdir(h);' ''
 rs "a number is digits alone" 29 cmd/enter/user.rs 'if user.as_bytes()[0].is_ascii_digit() && users::number(&user).is_none() {' 'if false {'

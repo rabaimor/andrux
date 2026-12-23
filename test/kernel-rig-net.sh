@@ -1,5 +1,5 @@
 # kernel-rig-net.sh: kernel-rig.sh's cases of the kernel's network after af
-# stop, 58 to 60, in the sandbox's own network namespace: netd's rules put in
+# stop, 58 to 60 and 70, in the sandbox's own network namespace: netd's rules put in
 # by iproute2 as a phone held them on 2026-12-22, then taken out by the
 # program through rtnetlink; the model is what the kernel itself had there at
 # the start. Sourced inside the sandbox. No Android runs here, so the stop has
@@ -66,3 +66,32 @@ check "60 nothing to do, nothing changed" cmp -s "$S/model.4" "$S/after.4"
 check "60 and nothing said of it" hasnt "the kernel's network"
 "$R/usr/bin/af" start > "$S/o" 2>&1
 for v in -4 -6; do for p in 5210 9999 32001; do ip $v rule del pref $p; done; done
+
+# 70. A dead link's old addresses, a second one of the same network with them,
+# and a cable on that network: before, its router is asked for on the dead link;
+# after, on the cable. A dead link netd never ran keeps its address, and so does
+# netd's own that stands.
+mount -t sysfs sysfs /sys || bad "70 a /sys of the sandbox's own"
+for i in wlan0 eth0 eth1 rmnet8; do ip link add $i type veth peer name "far-$i"; ip link set $i up; ip link set "far-$i" up; done
+echo 0 > /proc/sys/net/ipv4/conf/wlan0/promote_secondaries
+ip addr add 192.0.2.20/24 dev wlan0
+ip addr add 192.0.2.30/24 dev wlan0
+ip addr add 10.9.0.2/8 dev wlan0
+ip addr add 192.0.2.21/24 dev eth0
+ip addr add 203.0.113.1/24 dev eth1
+ip addr add 198.51.100.1/24 dev rmnet8
+for i in wlan0 eth1; do ip link set "far-$i" down; n=0; while [ "$(cat /sys/class/net/$i/carrier)" != 0 ] && [ $n -lt 50 ]; do sleep 0.1; n=$((n + 1)); done; done
+netd_rules -4
+ip rule add pref 17000 iif lo oif rmnet8 lookup 1024
+check "70 before, the cable's router is asked for on the dead link: $(ip route show table main 192.0.2.0/24 | head -n 1)" eval 'ip route show table main 192.0.2.0/24 | head -n 1 | grep -q "dev wlan0"'
+"$R/usr/bin/af" stop --stay > "$S/o" 2>&1
+rc=$?
+check "70 the stop goes on, 0" [ "$rc" = 0 ]
+check "70 none left on wlan0: $(ip -4 -o addr show dev wlan0)" [ -z "$(ip -4 -o addr show dev wlan0)" ]
+check "70 the router is asked for on the cable: $(ip route get 192.0.2.1 | head -n 1)" eval 'ip route get 192.0.2.1 | grep -q "dev eth0 src 192.0.2.21"'
+check "70 every other address there" [ "$(ip -4 -o addr show | grep -c 'eth0 .*192.0.2.21/24\|eth1 .*203.0.113.1/24\|rmnet8 .*198.51.100.1/24')" = 3 ]
+check "70 said, wlan0 alone: $(grep 'as Linux has it' "$S/o")" has "the old address off wlan0, which has no link"
+check "70 and nothing refused" hasnt "not as Linux has it"
+"$R/usr/bin/af" start > "$S/o" 2>&1
+for i in wlan0 eth0 eth1 rmnet8; do ip link del $i; done
+umount /sys

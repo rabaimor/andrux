@@ -1,7 +1,9 @@
 //! What a stop of Android changes in the kernel's network: a routing rule
-//! read, taken out or put in, by sys/netlink.rs, a setting under /proc/sys,
+//! read, taken out or put in, and an interface's IPv4 addresses taken out, by
+//! sys/netlink.rs, a setting under /proc/sys,
 //! and the word of Android's firewall lists, by sys/bpf.rs. The rigs' build keeps the rules as lines of
-//! its files rules4 and rules6, as ip rule prints them, and logs each act.
+//! its files rules4 and rules6, as ip rule prints them, the addresses as lines
+//! of addr4, INTERFACE ADDRESS, and logs each act.
 use std::io;
 
 /// A setting of the kernel's, its file under /proc/sys/net/ipv6/conf.
@@ -14,6 +16,19 @@ pub const IPV6: &str = "/proc/sys/net/ipv6/conf";
 
 #[cfg(not(feature = "rig"))]
 pub use crate::sys::netlink::{add_rule, drop_rule, rules};
+/// An interface's IPv4 addresses out; how many went.
+#[cfg(not(feature = "rig"))]
+pub fn drop_ipv4(name: &str) -> io::Result<usize> {
+    let index = std::fs::read_to_string(super::sysp(&format!("{NET}/{name}/ifindex")))?;
+    crate::sys::netlink::drop_ipv4(index.trim().parse().map_err(|_| io::ErrorKind::InvalidData)?)
+}
+/// Whether an interface is there and has no link: its carrier 0, or none to
+/// read while it is down.
+pub fn no_link(name: &str) -> bool {
+    let d = super::sysp(&format!("{NET}/{name}"));
+    std::fs::metadata(&d).is_ok() && std::fs::read_to_string(format!("{d}/carrier")).map_or(true, |c| c.trim() == "0")
+}
+const NET: &str = "/sys/class/net";
 /// The entry `key` of the map pinned at `path` made 0.
 #[cfg(not(feature = "rig"))]
 pub fn zero_entry(path: &str, key: u32) -> io::Result<()> { crate::sys::bpf::zero(path, key) }
@@ -26,14 +41,14 @@ mod stand_in {
     use crate::os::{log, rig, sysp};
     use std::fs;
 
-    pub struct Rule { pub pref: u32, v6: bool, line: String }
+    pub struct Rule { pub pref: u32, pub out: Option<String>, v6: bool, line: String }
     fn file(v6: bool) -> String { format!("{}/rules{}", rig(), if v6 { 6 } else { 4 }) }
     fn ip(v6: bool) -> &'static str { if v6 { "ip -6 rule" } else { "ip rule" } }
     fn refused(what: &str) -> io::Result<()> {
         if fs::metadata(format!("{}/{what}", rig())).is_ok() { Err(io::Error::from_raw_os_error(crate::sys::c::EPERM)) } else { Ok(()) }
     }
     pub fn rules(v6: bool) -> io::Result<Vec<Rule>> {
-        Ok(fs::read_to_string(file(v6))?.lines().map(|l| Rule { pref: l.split(':').next().and_then(|p| p.parse().ok()).unwrap_or(0), v6, line: l.to_string() }).collect())
+        Ok(fs::read_to_string(file(v6))?.lines().map(|l| Rule { pref: l.split(':').next().and_then(|p| p.parse().ok()).unwrap_or(0), out: l.split(" oif ").nth(1).and_then(|r| r.split(' ').next()).map(|s| s.to_string()), v6, line: l.to_string() }).collect())
     }
     pub fn drop_rule(r: &Rule) -> io::Result<()> {
         refused("refuse-rules")?;
@@ -47,6 +62,16 @@ mod stand_in {
         refused("refuse-rules")?;
         log(&format!("{} add pref {pref} table {table}", ip(v6)));
         fs::write(file(v6), fs::read_to_string(file(v6))? + &format!("{pref}:\tfrom all lookup {table}\n"))
+    }
+    pub fn drop_ipv4(name: &str) -> io::Result<usize> {
+        let f = format!("{}/addr4", rig());
+        let all = fs::read_to_string(&f).unwrap_or_default();
+        let (gone, left): (Vec<&str>, Vec<&str>) = all.lines().partition(|l| l.split(' ').next() == Some(name));
+        if gone.is_empty() { return Ok(0); }
+        refused("refuse-addr")?;
+        for l in &gone { log(&format!("ip addr del {l}")); }
+        fs::write(f, left.iter().map(|l| format!("{l}\n")).collect::<String>())?;
+        Ok(gone.len())
     }
     pub fn zero_entry(path: &str, key: u32) -> io::Result<()> {
         fs::metadata(sysp(path))?;

@@ -1,5 +1,5 @@
 # enter-rig-android.sh: enter-rig.sh's cases of af, Android's userspace
-# stopped and started: 50 to 60; sourced by it after the others.
+# stopped and started: 50 to 60, 73 and 77; sourced by it after the others.
 #
 # init is a file, props, a line NAME=VALUE each, which the stand-in setprop
 # changes as init would: zygote stopped takes its child system_server with
@@ -254,6 +254,28 @@ if run_case 60; then
 	want "entry 1 of its map: $(/usr/bin/cat "$RIG/sys/fs/bpf/map_netd_configuration_map")" [ "$(/usr/bin/cat "$RIG/sys/fs/bpf/map_netd_configuration_map")" = "1 0" ]
 	want "no rule touched" hasnt "$RIG/log" "ip "
 	want "only that said" exact "$RIG/out" "[+] the kernel's network as Linux has it: IPv6 on for rmnet9, Android's firewall lists off"
+	afend
+fi
+
+# 77. The addresses Android leaves: gone where netd's rules name the interface
+# and its link is dead; kept on a link that stands, on one netd never ran, and
+# on one that only a rule of the tree's own names.
+if run_case 77; then
+	afstand
+	printf '%s\n' '6000:	from all iif lo oif tun0 lookup 52' '11000:	from all iif lo oif wlan0 lookup 1016' '17000:	from all iif lo oif wlan0 lookup 1016' '17000:	from all iif lo oif rmnet9 lookup 1009' >> "$RIG/rules4"
+	for s in wlan0:0 rmnet9:1 eth0:0 tun0:0; do /usr/bin/mkdir -p "$RIG/sys/class/net/${s%:*}"; echo "${s#*:}" > "$RIG/sys/class/net/${s%:*}/carrier"; done
+	printf '%s\n' 'wlan0 192.0.2.20/24' 'rmnet9 198.51.100.9/32' 'wlan0 192.0.2.30/24' 'eth0 192.0.2.40/24' 'tun0 203.0.113.4/32' > "$RIG/addr4"
+	/usr/bin/cp "$RIG/addr4" "$RIG/addr4.was"
+	: > "$RIG/refuse-addr"
+	door init 0 stop --stay
+	want "refused: exit 0, got $rc" [ "$rc" = 0 ]
+	want "and said" has "$RIG/out" "[!] the kernel's network, not as Linux has it: wlan0's old address: Operation not permitted"
+	door init 0 start
+	/usr/bin/rm "$RIG/refuse-addr"
+	printf '%s\n' '17000:	from all iif lo oif wlan0 lookup 1016' '17000:	from all iif lo oif rmnet9 lookup 1009' >> "$RIG/rules4"
+	door init 0 stop --stay
+	want "wlan0's two gone, every other one there: $(/usr/bin/tr '\n' ';' < "$RIG/addr4")" [ "$(/usr/bin/cat "$RIG/addr4")" = "$(/usr/bin/grep -v wlan0 "$RIG/addr4.was")" ]
+	want "said once" [ "$(lines "$RIG/out" "[+] the kernel's network as Linux has it: 2 of Android's routing rules out for IPv4, the old address off wlan0, which has no link")" = 1 ]
 	afend
 fi
 

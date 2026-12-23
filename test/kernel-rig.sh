@@ -30,7 +30,7 @@
 # door, 20 to 27, and the commands' names, 28; kernel-rig-tty.sh, the caller's
 # terminal under sud, 29 to 50 and 57; kernel-rig-hold.sh, a start held at each
 # step, sud's restart, stock su and login on a terminal, 51 to 56;
-# kernel-rig-net.sh, the kernel's routing rules after af stop, 58 to 60;
+# kernel-rig-net.sh, the kernel's routing rules and dead addresses after af stop, 58 to 60 and 70;
 # kernel-rig-mem.sh, an owner's limit on the system's memory, 61 to 63;
 # kernel-rig-restart.sh, a restart of the phone heard by sud, 64 to 69.
 # RIG_CASES="tty" runs those of one alone, hold only after tty.

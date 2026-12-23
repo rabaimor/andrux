@@ -1,7 +1,8 @@
 //! The kernel's routing rules by rtnetlink(7), what ip rule shows and sets:
 //! all read, one taken out by the very bytes the kernel gave for it, as
 //! netd's own flush does, so of eight alike but for a user's range the right
-//! one goes, and one put in. Each request is answered before the next.
+//! one goes, and one put in; and an interface's IPv4 addresses, taken out the
+//! same way. Each request is answered before the next.
 use super::c;
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
@@ -22,8 +23,13 @@ const _: () = assert!(HEAD == 16 && c::nlmsghdr_nlmsg_len == 0 && c::nlmsghdr_nl
 const _: () = assert!(RULE_HEAD == 12 && c::fib_rule_hdr_family == 0 && c::fib_rule_hdr_table == 4 && c::fib_rule_hdr_action == 7, "a rule's head not as C has it");
 const _: () = assert!(c::size_nlattr == 4 && c::nlattr_nla_len == 0 && c::nlattr_nla_type == 2 && c::NLA_ALIGNTO == 4, "an attribute not as C has it");
 
-/// A rule as the kernel gave it, its priority read out of it.
-pub struct Rule { pub pref: u32, bytes: Vec<u8> }
+/// An address's head, its interface's number in it.
+const ADDR_HEAD: usize = c::size_ifaddrmsg;
+const _: () = assert!(ADDR_HEAD == 8 && c::ifaddrmsg_ifa_index == 4, "an address's head not as C has it");
+
+/// A rule as the kernel gave it, its priority read out of it, and the
+/// interface it is for, if it names one a packet leaves by.
+pub struct Rule { pub pref: u32, pub out: Option<String>, bytes: Vec<u8> }
 
 fn family(v6: bool) -> u8 { if v6 { c::AF_INET6 } else { c::AF_INET } }
 fn at<const N: usize>(b: &[u8], i: usize) -> Option<[u8; N]> { b.get(i..i + N)?.try_into().ok() }
@@ -34,15 +40,21 @@ fn attribute(to: &mut Vec<u8>, kind: u16, value: &[u8]) {
     to.extend(value);
     to.resize(padded(to.len()), 0);
 }
-/// FRA_PRIORITY among a rule's attributes; without one it is 0.
-fn priority(rule: &[u8]) -> u32 {
+/// The value of a rule's attribute of this kind.
+fn value(rule: &[u8], wanted: u16) -> Option<&[u8]> {
     let mut i = RULE_HEAD;
     while let (Some(n), Some(kind)) = (at::<2>(rule, i).map(u16::from_ne_bytes), at::<2>(rule, i + 2).map(u16::from_ne_bytes)) {
         if n < 4 { break; }
-        if kind == c::FRA_PRIORITY { return at::<4>(rule, i + 4).map_or(0, u32::from_ne_bytes); }
+        if kind == wanted { return rule.get(i + 4..i + n as usize); }
         i += padded(n as usize);
     }
-    0
+    None
+}
+/// Without FRA_PRIORITY it is 0.
+fn priority(rule: &[u8]) -> u32 { value(rule, c::FRA_PRIORITY).and_then(|v| at::<4>(v, 0)).map_or(0, u32::from_ne_bytes) }
+fn leaves_by(rule: &[u8]) -> Option<String> {
+    let name = value(rule, c::FRA_OIFNAME)?;
+    Some(String::from_utf8_lossy(name.split(|b| *b == 0).next()?).into_owned())
 }
 
 struct Netlink { fd: OwnedFd, seq: u32 }
@@ -102,12 +114,31 @@ pub fn rules(v6: bool) -> io::Result<Vec<Rule>> {
     let mut head = [0u8; RULE_HEAD];
     head[0] = family(v6);
     Netlink::open()?.ask(c::RTM_GETRULE, c::NLM_F_DUMP, &head, |b| {
-        if b.len() >= RULE_HEAD { all.push(Rule { pref: priority(b), bytes: b.to_vec() }); }
+        if b.len() >= RULE_HEAD { all.push(Rule { pref: priority(b), out: leaves_by(b), bytes: b.to_vec() }); }
     })?;
     Ok(all)
 }
 /// One rule out, the one these bytes are.
 pub fn drop_rule(r: &Rule) -> io::Result<()> { Netlink::open()?.ask(c::RTM_DELRULE, c::NLM_F_ACK, &r.bytes, |_| ()) }
+/// Every IPv4 address of the interface of this number out, and with each the
+/// route to its own network; how many went.
+pub fn drop_ipv4(index: u32) -> io::Result<usize> {
+    let mut all: Vec<Vec<u8>> = vec![];
+    let mut head = [0u8; ADDR_HEAD];
+    head[0] = c::AF_INET;
+    let mut link = Netlink::open()?;
+    link.ask(c::RTM_GETADDR, c::NLM_F_DUMP, &head, |b| {
+        if at::<4>(b, c::ifaddrmsg_ifa_index).map(u32::from_ne_bytes) == Some(index) { all.push(b.to_vec()); }
+    })?;
+    for a in &all {
+        match link.ask(c::RTM_DELADDR, c::NLM_F_ACK, a, |_| ()) {
+            // a second one of the same network goes with the first
+            Err(e) if e.raw_os_error() == Some(c::EADDRNOTAVAIL) => {}
+            r => r?,
+        }
+    }
+    Ok(all.len())
+}
 /// A rule in, as the kernel makes its own at boot: from all, look up `table`.
 pub fn add_rule(v6: bool, pref: u32, table: u8) -> io::Result<()> {
     let mut b = vec![family(v6), 0, 0, 0, table, 0, 0, c::FR_ACT_TO_TBL, 0, 0, 0, 0];

@@ -8,6 +8,13 @@
 //!   came so far: a route in the main table is never asked. They go, and
 //!   Linux's own come back, main and, for IPv4, default. A rule outside that
 //!   range is no rule of netd's, a VPN's of the tree's own say, and stays.
+//! - The IPv4 address of an interface whose link went with the stop, and the
+//!   route to its network, which nothing of Android's is left to take back:
+//!   a cable on the same network then reaches nothing, its packets sent to
+//!   the dead link, and Tailscale tries without end where with no address it
+//!   rests (both measured 2026-12-23). They go, for the interfaces netd's own
+//!   rules name alone; an address on a link that stands stays, since nothing
+//!   would ask for it anew.
 //! - accept_ra_rt_table, a setting only Android's kernels have: it sends the
 //!   IPv6 routes a router announces to a table for each interface. At 0 they
 //!   go to main, as on Linux; and each interface that had another value
@@ -25,6 +32,7 @@
 //! Android sets all of it anew (measured too).
 use super::{plan, say};
 use crate::os;
+use std::collections::BTreeSet;
 use std::io;
 use std::ops::RangeInclusive;
 
@@ -41,6 +49,7 @@ const LISTS: [(&str, u32); 2] = [("/sys/fs/bpf/netd_shared/map_netd_configuratio
 pub fn guide() {
     say("[*] then the kernel's network as Linux has it, and Android's firewall lists off; by hand, but for the lists:");
     say("    ip rule del pref N, for each N from 10000 to 32000; ip rule add pref 32766 table main; ip rule add pref 32767 table default");
+    say("    ip -4 addr flush dev NAME, for each interface those rules name whose /sys/class/net/NAME/carrier is not 1");
     say("    the same with ip -6 rule, without default; in each folder of /proc/sys/net/ipv6/conf echo 0 > accept_ra_rt_table, then disable_ipv6 to 1 and back to 0");
 }
 
@@ -51,12 +60,19 @@ pub fn as_linux() {
         say("[!] netd still runs: the kernel's network stays as Android has it, and a network beside Android's will not work");
         return;
     }
-    let (mut done, mut not) = (vec![], vec![]);
+    let (mut done, mut not, mut theirs) = (vec![], vec![], BTreeSet::new());
     for (v6, name) in [(false, "IPv4"), (true, "IPv6")] {
-        match rules(v6) {
+        match rules(v6, &mut theirs) {
             Ok(0) => {}
             Ok(n) => done.push(format!("{n} of Android's routing rules out for {name}")),
             Err(e) => not.push(format!("{name}'s routing rules: {e}")),
+        }
+    }
+    for name in theirs.iter().filter(|n| os::no_link(n)) {
+        match os::drop_ipv4(name) {
+            Ok(0) => {}
+            Ok(_) => done.push(format!("the old address off {name}, which has no link")),
+            Err(e) => not.push(format!("{name}'s old address: {e}")),
         }
     }
     let (main, on) = ipv6(&mut not);
@@ -73,14 +89,16 @@ pub fn as_linux() {
 }
 
 /// Linux's rules in where they are missing, then netd's out; how many went,
-/// or the first refusal, once every rule was tried.
-fn rules(v6: bool) -> io::Result<usize> {
+/// or the first refusal, once every rule was tried. The interfaces netd's
+/// name go into `theirs`.
+fn rules(v6: bool, theirs: &mut BTreeSet<String>) -> io::Result<usize> {
     let all = os::rules(v6)?;
     let own = if v6 { &LINUX[..1] } else { &LINUX[..] };
     let mut first = Ok(());
     for (pref, table) in own.iter().filter(|(p, _)| all.iter().all(|r| r.pref != *p)) { first = first.and(os::add_rule(v6, *pref, *table)); }
     let mut out = 0;
     for r in all.iter().filter(|r| NETD.contains(&r.pref)) {
+        theirs.extend(r.out.clone());
         match os::drop_rule(r) { Ok(()) => out += 1, Err(e) => first = first.and(Err(e)) }
     }
     first.map(|_| out)
