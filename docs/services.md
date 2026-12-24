@@ -47,6 +47,21 @@ echo 'KEY' >> ~/.ssh/authorized_keys
 - Root is let in by a key alone, never by a password: OpenSSH's own default, kept. With the key in root's file `scp root@PHONE:FILE .` reads and writes what only root may, and `sftp` does too; `rsync` is a package.
 - A file put on the phone that way is root's, with the SELinux label of the folder it lands in; one written over keeps its owner, mode and label. Tried on Android 14 (measured 2026-12-23).
 
+## Logs and timed jobs
+
+- Alpine's three, busybox's own programs, installed and off until their owner enables them. In root's session:
+
+```sh
+dinitctl enable syslog
+dinitctl enable klogd
+dinitctl enable crond
+```
+
+- `syslog` keeps what programs log in `var/log/messages`, readable by root alone. It cuts the file itself, at 200 KB with one older beside it. With it off, a program's log goes to Android's.
+- `klogd` adds the kernel's messages while Android is stopped. The kernel gives each message to one reader alone, and while Android runs that is Android's own log.
+- `crond` runs root's crontab, `crontab -e`, and the scripts in `etc/periodic/`. A sleeping phone runs nothing: a job due within the last hour runs late, once, and an older one not at all.
+- Tried in an emulator's Android 8, 14 and 17 (measured 2026-12-24).
+
 ## While Android is stopped
 
 - `dinitctl enable NAME` attaches a service to `boot`, so it starts with dinit, beside a running Android. A network can't live there: Android's Wi-Fi and one of ours throw each other off the phone's one chip (measured 12-22).

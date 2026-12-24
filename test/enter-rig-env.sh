@@ -1,5 +1,5 @@
 # enter-rig-env.sh: enter-rig.sh's cases of the environment a session is
-# given: 30, 39 and 42; sourced by it last.
+# given: 30, 39, 42 and 78; sourced by it last.
 
 # 30. Android's own variables by name alone: a name the source lacks is left out;
 # conf/android adds names, never a loader's nor one the shell keeps for itself.
@@ -85,4 +85,13 @@ if run_case 42; then
 	/usr/bin/rmdir "$R/tmp"
 	door init 0 -c 'echo "${TMPDIR-unset}"'
 	want "no tmp, no TMPDIR" [ "$(/usr/bin/cat "$RIG/out")" = unset ]
+fi
+
+# 78. A broken pipe ends a program of the session, as on Linux: the signal is
+# at its default there, though Rust's own start ignores it in enter itself.
+if run_case 78; then
+	door init 0 -c '/usr/bin/sed -n "s/^SigIgn:[^0-9a-f]*//p" /proc/self/status'
+	want "exit 0, got $rc" [ "$rc" = 0 ]
+	ign=$(/usr/bin/cat "$RIG/out")
+	want "SIGPIPE at its default, ignored: $ign" [ -n "$ign" -a $((0x${ign:-1000} & 0x1000)) = 0 ]
 fi

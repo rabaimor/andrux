@@ -227,11 +227,16 @@ pub fn c_words<'a>(v: impl Iterator<Item = &'a OsStr>) -> io::Result<Vec<CString
 }
 /// Their addresses, the list ended as execve wants it.
 pub fn pointers(v: &[CString]) -> Vec<*const c_char> { v.iter().map(|s| s.as_ptr()).chain([std::ptr::null()]).collect() }
-/// execve with the given words and environment, nothing else.
+/// execve with the given words and environment, nothing else. A broken pipe
+/// ends the new program again, as Linux has it: Rust's own start ignores that
+/// signal, an exec hands it on so, and "yes | head" would never end.
 pub fn exec(path: &str, argv: &[OsString], env: &[OsString]) -> io::Error {
     let (a, e) = match (c_words(argv.iter().map(|w| w.as_os_str())), c_words(env.iter().map(|w| w.as_os_str()))) {
         (Ok(a), Ok(e)) => (a, e),
         (Err(e), _) | (_, Err(e)) => return e,
     };
-    exec_ptrs(&cs(path), &pointers(&a), &pointers(&e))
+    set_signal(c::SIGPIPE, SIG_DFL);
+    let e = exec_ptrs(&cs(path), &pointers(&a), &pointers(&e));
+    set_signal(c::SIGPIPE, SIG_IGN);
+    e
 }

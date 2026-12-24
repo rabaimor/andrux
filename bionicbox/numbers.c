@@ -48,7 +48,7 @@ void numbers(void) {
 	N(c_int, PR_SET_PDEATHSIG); N(c_int, PR_SET_DUMPABLE);
 	N(c_int, EPERM); N(c_int, ESRCH); N(c_int, EINTR); N(c_int, EAGAIN); N(c_int, EACCES); N(c_int, EINVAL); N(c_int, EPIPE); N(c_int, ERANGE); N(c_int, ENOTTY); N(c_int, ENOPROTOOPT);
 	N(c_int, SIGHUP); N(c_int, SIGINT); N(c_int, SIGQUIT); N(c_int, SIGTRAP); N(c_int, SIGKILL); N(c_int, SIGTERM); N(c_int, SIGCHLD);
-	N(c_int, SIGCONT); N(c_int, SIGSTOP); N(c_int, SIGTSTP); N(c_int, SIGTTIN); N(c_int, SIGTTOU); N(c_int, SIGWINCH);
+	N(c_int, SIGPIPE); N(c_int, SIGCONT); N(c_int, SIGSTOP); N(c_int, SIGTSTP); N(c_int, SIGTTIN); N(c_int, SIGTTOU); N(c_int, SIGWINCH);
 	N(usize, SIG_DFL); N(usize, SIG_IGN);
 	SIZE(passwd); FIELD(passwd, pw_name); FIELD(passwd, pw_passwd); FIELD(passwd, pw_uid); FIELD(passwd, pw_gid); FIELD(passwd, pw_dir); FIELD(passwd, pw_shell);
 	/* bpf.rs: bpf_attr is a union, each command's words from its start */

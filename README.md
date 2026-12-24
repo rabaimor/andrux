@@ -35,7 +35,7 @@ Every decision, with what is still open: [direction](docs/direction.md).
 
 ### The way to 1.0: stages 0 to 5, now in stage 0
 
-As of 2026-12-24, of 49 steps: 24 done, 3 under way, 5 built and not yet run, 9 decided, 1 being looked into, 7 open.
+As of 2026-12-24, of 49 steps: 24 done, 3 under way, 6 built and not yet run, 9 decided, 1 being looked into, 6 open.
 A check means it runs on a real phone; what is still missing is a step of its own.
 
 #### Stage 0: the base and its tools, 24 of 30 done
@@ -79,7 +79,7 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [ ] **The base on older phones**, Android 7 to 9, Linux from 3.10, whole in an emulator. Built 2026-12-22, not yet run on a phone; left: one that old.
 - [ ] When the phone may sleep while andrux works. Not looked into yet.
 - [ ] Sound and shared storage for a plain user. Being looked into since 2026-12-22.
-- [ ] Logs and timed jobs. Not decided yet.
+- [ ] Logs and timed jobs. Built 2026-12-24, not yet run on a phone.
 - [ ] The base upgrading itself while it runs. Not looked into yet.
 
 #### Stage 2: the first packages, 0 of 3 done
