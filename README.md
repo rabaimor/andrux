@@ -94,7 +94,7 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 
 #### Stage 4: every package, 0 of 2 done
 
-- [ ] **All of them**, 1,374 packages for aarch64, clang, go and node included. Built 2026-12-22, not yet run on a phone; left: armv7, x86_64.
+- [ ] **All of them**, 1,470 packages for aarch64, clang, go, node, rust included. Built 2026-12-22, not yet run on a phone; left: armv7, x86_64.
 - [ ] **The recommended logins**, an opt-in: Linux-PAM, util-linux's `su`, OpenDoas, shadow. Decided 2026-12-16, still to do; left: the middle two.
 
 #### Stage 5: the release itself, 0 of 5 done
