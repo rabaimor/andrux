@@ -62,6 +62,31 @@ dinitctl enable crond
 - `crond` runs root's crontab, `crontab -e`, and the scripts in `etc/periodic/`. A sleeping phone runs nothing: a job due within the last hour runs late, once, and an older one not at all.
 - Tried in an emulator's Android 8, 14 and 17 (measured 2026-12-24).
 
+## After an upgrade
+
+- `apk upgrade` replaces the files and restarts no service, as on Alpine. What runs goes on from the old file, a session too, until it is started again.
+- This lists the programs that still run from a file an upgrade took away:
+
+```sh
+lsof | grep deleted | cut -f1,2 | sort -u
+```
+
+- A service gets its new program by a restart. When its service file changed too, dinit says so, and takes the new one by `reload`, before the restart. For `sud`, whose restart ends no session, not even one inside `su`:
+
+```sh
+dinitctl reload sud
+dinitctl restart sud
+```
+
+- dinit itself is new after the phone's next restart. Without one, with Android running, from a root shell; every service stops and starts once, and the sessions stay:
+
+```sh
+/data/sysroot/usr/bin/dinitctl shutdown
+/data/sysroot/usr/bin/initrc
+```
+
+- An upgrade cut off halfway, by a power loss or a full disk, is finished by the same `apk upgrade`, once there is room.
+
 ## While Android is stopped
 
 - `dinitctl enable NAME` attaches a service to `boot`, so it starts with dinit, beside a running Android. A network can't live there: Android's Wi-Fi and one of ours throw each other off the phone's one chip (measured 12-22).
