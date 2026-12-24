@@ -35,7 +35,7 @@ Every decision, with what is still open: [direction](docs/direction.md).
 
 ### The way to 1.0: stages 0 to 5, now in stage 0
 
-As of 2026-12-24, of 49 steps: 24 done, 3 under way, 6 built and not yet run, 9 decided, 1 being looked into, 6 open.
+As of 2026-12-24, of 49 steps: 24 done, 3 under way, 7 built and not yet run, 8 decided, 1 being looked into, 6 open.
 A check means it runs on a real phone; what is still missing is a step of its own.
 
 #### Stage 0: the base and its tools, 24 of 30 done
@@ -90,7 +90,7 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 
 #### Stage 3: programs of our own, 0 of 1 done
 
-- [ ] Android tools with no maintained build anywhere else, as packages, scanmem among them. Decided 2026-12-14, still to do.
+- [ ] Android tools nobody else still builds, scanmem among them. Built 2026-12-24, not yet run on a phone; left: a phone.
 
 #### Stage 4: every package, 0 of 2 done
 
