@@ -15,6 +15,7 @@ printf '%s\n' '#!/system/bin/sh' 'umask 022' '/data/sysroot/usr/bin/initrc > /da
 chmod 755 /data/adb/post-fs-data.d/initrc
 ```
 
+- **Not on a phone whose root is loaded only after the start, by an app,** as on one with a locked bootloader: that root reads `/data/adb` while it comes up, so a fault in there could keep root away, and only root could take the file out again. There, run `initrc` by hand once root is up.
 - Tried by real boots with Magisk 31.1, in an emulator's Android 14 (measured 2026-12-22): every enabled service ran 4 seconds before Android's first program of its own, with the variables Android gives its own, and 2 seconds before it on Android 17; the hook held the boot for 0.7 seconds, one that hangs for 35, and safe mode skipped it. KernelSU 3.3.2 did the same in an emulator's Android 16 (measured 2026-12-22). On a phone with Android 18 and SukiSU, a fork of KernelSU, dinit and `sud` started 3.6 seconds after the kernel, a second before Android's first program of its own, and ssh was up with nothing typed (measured 2026-12-30). APatch is read in its source, not yet tried.
 - With no root solution, the same line runs from whatever root shell the phone has, by hand.
 - After a system update Android may give every file of the root its own SELinux label, and then only root could run a program there. `initrc` sees that before it starts dinit and puts the labels back: [layout](layout.md) section 3.
