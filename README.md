@@ -124,13 +124,13 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 
 ## 5. Installing
 
-The `install` at the top of this repository belongs to an earlier trial, whose packages were never published, and is of no use without them. What it will be:
+Not for everyone yet: `install` is the newest, but nothing makes its packages on your phone so far. What it does:
 
-- One folder, copied to the phone by adb or any other way, and one script in it, run as root from any root shell, at your own responsibility.
-- A step that prints anything else than it must stops the script, which then offers to take back every step done. `--walk` waits for your Enter at each step, `--guide` only shows them.
+- One script, run as root, at your own responsibility: `sh install --packages <folder>`, packages built from [the recipes](../../../andrux-aports). Building them on the phone comes next, as the default.
+- A step that prints anything else than it must stops it; it then offers to take back every step done. `--walk` waits for your Enter at each step, `--guide` only shows them.
 - It asks for root's password, and whether you want a user besides root, no unless you say so, as Alpine's `setup-alpine` does.
 - It makes `/data/sysroot` and nothing else on storage; `--undo` takes it away again.
-- Its sources and how it is made: [installer](installer/README.md).
+- Its sources: [installer](installer/README.md).
 
 ## 6. Documents
 
