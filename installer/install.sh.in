@@ -25,8 +25,8 @@
 #              password and whether to take a user, as setup-alpine does,
 #              and with none it ends with root alone
 #   --packages the folder of packages, its full path, in place of this
-#              file's own; it becomes apk's repository, so apk add takes the
-#              rest from it, and stays where it is for that
+#              file's own. Either becomes apk's repository, so apk add
+#              takes the rest from it, and stays where it is for that
 #   --user     the user to take, answered beforehand: a name of Android's
 #              own, sys the one suggested, or a new one; no for none
 #   --group    a group it joins beside inet, once a group
@@ -100,7 +100,7 @@ usage() {
 	say "             shows anything else than it must, and offers its way back;"
 	say "             on a terminal it asks root's password and for a user"
 	say "  --packages the folder of packages, its full path; without it, the one this"
-	say "             file lies in. Named, it becomes the repository apk add uses"
+	say "             file lies in. It stays there, as the repository apk add uses"
 	say "  --user     the user to take: Android's own, sys the one suggested, or a"
 	say "             new name; no for none, as with no terminal to ask on"
 	say "  --group    a group it joins beside inet, once a group"
@@ -172,6 +172,16 @@ case $0 in
 *) self=$(pwd -P 2>/dev/null) && self=$self/$0 || self= ;;
 esac
 [ -n "$self" ] && [ -f "$self" ] || refuse "it could not find its own file from '$0'"
+# real PATH: RP, that path with its links followed, and the phone's shared
+# storage, /sdcard, by its real place on /data, since from Android's own view of
+# it no program can start: so a folder somebody downloaded there will do
+real() {
+	RP=$(cd "$1" 2>/dev/null && pwd -P) || RP=$1
+	case $RP in /storage/emulated/[0-9]*) [ ! -d "/data/media/${RP#/storage/emulated/}" ] || RP=/data/media/${RP#/storage/emulated/} ;; esac
+}
+real "${self%/*}"
+self=$RP/${self##*/}
+[ -z "$a_PACKAGES" ] || { real "$a_PACKAGES"; a_PACKAGES=$RP; }
 case $self in
 *[!A-Za-z0-9._/-]*) refuse "its path, $self, holds a character a line would have to quote: push the release to a plain folder, as /data/local/tmp/andrux-release" ;;
 esac
@@ -190,9 +200,7 @@ for q in "$SRC"/keys/*.pub; do
 	[ -z "$c_KEY" ] || refuse "more than one key in $SRC/keys: the packages are signed with one"
 	c_KEY=${q##*/}
 done
-[ -n "$c_KEY" ] || refuse "no key in $SRC/keys, NAME.pub, which the packages are signed with"
-c_PACKAGES=${a_PACKAGES:-none}
-# BB: the release's own busybox for this phone's processor. What Android 7
+[ -n "$c_KEY" ] || refuse "no key in $SRC/keys, NAME.pub, which the packages are signed with"# BB: the release's own busybox for this phone's processor. What Android 7
 # to 9 lack in /system/bin, or take otherwise, is asked of it on every
 # Android, so each gives the same result: nsenter, awk, sha256sum, mv -T,
 # an mv -n that never overwrites, and an xargs -r that runs nothing on nothing.
@@ -244,8 +252,8 @@ restoreonly=0
 if [ "$renew" = restore ] && [ -d "$R/usr/bin" ]; then restoreonly=1; undo=1; fi
 n=0
 over=
-# the words kept from the start: the key's name, and --packages's folder or none
-caps='KEY PACKAGES'
+# the word kept from the start: the key's name
+caps=KEY
 ans=
 eof=0
 back_cmd=

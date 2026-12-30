@@ -7,7 +7,7 @@ from lines_tools import check
 
 
 # the words the installer fills itself, install.values's
-RUN = ('SRC', 'BB', 'KEY', 'PACKAGES')
+RUN = ('SRC', 'BB', 'KEY')
 
 UNDO_FORMS = (re.compile(r'rmdir (/\S+)'), re.compile(r'rm (/\S+)'), re.compile(r'rm -f (/\S+)'),
               re.compile(r'rm -rf (/\S+)'),

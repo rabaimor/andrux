@@ -13,7 +13,5 @@ SRC       run       --packages's folder, else the installer's own
 # lack in /system/bin or take otherwise; installer/README.md has the list
 BB        run       busybox in SRC's folder of the phone's processor
 
-# the one public key in SRC's keys, its file's name; and the folder --packages
-# names, or none
+# the one public key in SRC's keys, its file's name
 KEY       run       the key's file name
-PACKAGES  run       --packages's folder, or none

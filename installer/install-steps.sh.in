@@ -123,8 +123,8 @@ e() {
 	done
 	n=$((n + 1))
 	if [ "$undo" = 1 ]; then
-		# what only --packages writes is this installer's with it alone
-		if [ "$ew" = PACKAGES ] && ! held "$ek" "$ew" "$et"; then return 0; fi
+		# apk's repositories are this installer's only while they name its folder alone
+		case $eu in *"$R/@SYSCONFDIR@/apk/repositories$NL") rp=; { read -r rp < "$R/@SYSCONFDIR@/apk/repositories" && [ "$rp" = "$SRC" ] && [ "$(/system/bin/wc -l < "$R/@SYSCONFDIR@/apk/repositories")" = 1 ]; } 2>/dev/null || return 0 ;; esac
 		if [ -n "$eu" ]; then fill "$eu"; all_u=$F-$NL$all_u; fi
 		return 0
 	fi

@@ -25,8 +25,8 @@
 #              password and whether to take a user, as setup-alpine does,
 #              and with none it ends with root alone
 #   --packages the folder of packages, its full path, in place of this
-#              file's own; it becomes apk's repository, so apk add takes the
-#              rest from it, and stays where it is for that
+#              file's own. Either becomes apk's repository, so apk add
+#              takes the rest from it, and stays where it is for that
 #   --user     the user to take, answered beforehand: a name of Android's
 #              own, sys the one suggested, or a new one; no for none
 #   --group    a group it joins beside inet, once a group
@@ -62,7 +62,7 @@
 #
 # The list below is made from installer/install.tmpl by installer/lines.py
 # script, in andrux's own repository, and is never edited here by hand:
-# made by installer/lines.py script from install.tmpl, sha256 2e80b152bd4285ef, and its runner install.sh.in, sha256 0ab984a3c4689211
+# made by installer/lines.py script from install.tmpl, sha256 2e80b152bd4285ef, and its runner install.sh.in, sha256 32a3a46d7d261fb0
 unset LD_PRELOAD LD_LIBRARY_PATH
 # A shell's own IFS, whatever its caller set, so every unquoted word below
 # splits as written: unset, it is space, tab and line break.
@@ -100,7 +100,7 @@ usage() {
 	say "             shows anything else than it must, and offers its way back;"
 	say "             on a terminal it asks root's password and for a user"
 	say "  --packages the folder of packages, its full path; without it, the one this"
-	say "             file lies in. Named, it becomes the repository apk add uses"
+	say "             file lies in. It stays there, as the repository apk add uses"
 	say "  --user     the user to take: Android's own, sys the one suggested, or a"
 	say "             new name; no for none, as with no terminal to ask on"
 	say "  --group    a group it joins beside inet, once a group"
@@ -172,6 +172,16 @@ case $0 in
 *) self=$(pwd -P 2>/dev/null) && self=$self/$0 || self= ;;
 esac
 [ -n "$self" ] && [ -f "$self" ] || refuse "it could not find its own file from '$0'"
+# real PATH: RP, that path with its links followed, and the phone's shared
+# storage, /sdcard, by its real place on /data, since from Android's own view of
+# it no program can start: so a folder somebody downloaded there will do
+real() {
+	RP=$(cd "$1" 2>/dev/null && pwd -P) || RP=$1
+	case $RP in /storage/emulated/[0-9]*) [ ! -d "/data/media/${RP#/storage/emulated/}" ] || RP=/data/media/${RP#/storage/emulated/} ;; esac
+}
+real "${self%/*}"
+self=$RP/${self##*/}
+[ -z "$a_PACKAGES" ] || { real "$a_PACKAGES"; a_PACKAGES=$RP; }
 case $self in
 *[!A-Za-z0-9._/-]*) refuse "its path, $self, holds a character a line would have to quote: push the release to a plain folder, as /data/local/tmp/andrux-release" ;;
 esac
@@ -190,9 +200,7 @@ for q in "$SRC"/keys/*.pub; do
 	[ -z "$c_KEY" ] || refuse "more than one key in $SRC/keys: the packages are signed with one"
 	c_KEY=${q##*/}
 done
-[ -n "$c_KEY" ] || refuse "no key in $SRC/keys, NAME.pub, which the packages are signed with"
-c_PACKAGES=${a_PACKAGES:-none}
-# BB: the release's own busybox for this phone's processor. What Android 7
+[ -n "$c_KEY" ] || refuse "no key in $SRC/keys, NAME.pub, which the packages are signed with"# BB: the release's own busybox for this phone's processor. What Android 7
 # to 9 lack in /system/bin, or take otherwise, is asked of it on every
 # Android, so each gives the same result: nsenter, awk, sha256sum, mv -T,
 # an mv -n that never overwrites, and an xargs -r that runs nothing on nothing.
@@ -244,8 +252,8 @@ restoreonly=0
 if [ "$renew" = restore ] && [ -d "$R/usr/bin" ]; then restoreonly=1; undo=1; fi
 n=0
 over=
-# the words kept from the start: the key's name, and --packages's folder or none
-caps='KEY PACKAGES'
+# the word kept from the start: the key's name
+caps=KEY
 ans=
 eof=0
 back_cmd=
@@ -497,8 +505,8 @@ e() {
 	done
 	n=$((n + 1))
 	if [ "$undo" = 1 ]; then
-		# what only --packages writes is this installer's with it alone
-		if [ "$ew" = PACKAGES ] && ! held "$ek" "$ew" "$et"; then return 0; fi
+		# apk's repositories are this installer's only while they name its folder alone
+		case $eu in *"$R/etc/apk/repositories$NL") rp=; { read -r rp < "$R/etc/apk/repositories" && [ "$rp" = "$SRC" ] && [ "$(/system/bin/wc -l < "$R/etc/apk/repositories")" = 1 ]; } 2>/dev/null || return 0 ;; esac
 		if [ -n "$eu" ]; then fill "$eu"; all_u=$F-$NL$all_u; fi
 		return 0
 	fi
@@ -1009,7 +1017,7 @@ e 'mkdir /data/sysroot/etc/apk/keys' u '[ ! -d /data/sysroot/etc/apk/keys ] || r
 e 'cp {SRC}/keys/{KEY} /data/sysroot/etc/apk/keys/{KEY}' u 'rm -f /data/sysroot/etc/dinit.d/boot.d/sud' u '[ ! -d /data/sysroot/etc/dinit.d/boot.d ] || rmdir /data/sysroot/etc/dinit.d/boot.d' u '[ ! -d /data/sysroot/etc/dinit.d ] || rmdir /data/sysroot/etc/dinit.d' u 'rm -f /data/sysroot/etc/passwd' u 'rm -f /data/sysroot/etc/passwd-' u 'rm -f /data/sysroot/etc/group' u 'rm -f /data/sysroot/etc/group-' u 'rm -f /data/sysroot/etc/shadow' u 'rm -f /data/sysroot/etc/shadow-' u 'rm -f /data/sysroot/etc/machine-id' u 'rm -rf /data/sysroot/run' u 'rm -f /data/sysroot/etc/apk/world' u 'rm -f /data/sysroot/etc/apk/arch' u '[ ! -d /data/sysroot/etc/apk/protected_paths.d ] || rmdir /data/sysroot/etc/apk/protected_paths.d' u 'rm -f /data/sysroot/etc/apk/keys/{KEY}' u 'rm -f /data/sysroot/usr/lib/apk/db/installed' u 'rm -f /data/sysroot/usr/lib/apk/db/lock' u 'rm -f /data/sysroot/usr/lib/apk/db/scripts.tar.gz' u 'rm -f /data/sysroot/usr/lib/apk/db/triggers' u '[ ! -d /data/sysroot/usr/lib/apk/db ] || rmdir /data/sysroot/usr/lib/apk/db' u '[ ! -d /data/sysroot/usr/lib/apk/exec ] || rmdir /data/sysroot/usr/lib/apk/exec' u '[ ! -d /data/sysroot/usr/lib/apk ] || rmdir /data/sysroot/usr/lib/apk' u '[ ! -d /data/sysroot/usr/lib ] || rmdir /data/sysroot/usr/lib' u '[ ! -d /data/sysroot/usr ] || rmdir /data/sysroot/usr' u 'rm -f /data/sysroot/var/log/apk.log' u 'rm -f /data/sysroot/var/log/dinit.log' u '[ ! -d /data/sysroot/var/log ] || rmdir /data/sysroot/var/log' u 'rm -rf /data/sysroot/var/cache' u '[ ! -d /data/sysroot/var ] || rmdir /data/sysroot/var'
 e '{SRC}/{ARCH}/apk --repositories-file /dev/null --initdb --arch {ARCH} --keys-dir /data/sysroot/etc/apk/keys -X {SRC} --quiet add base' u '[ ! -x /data/sysroot/usr/bin/apk ] || /data/sysroot/usr/bin/apk --repositories-file /dev/null --quiet del $(cat /data/sysroot/etc/apk/world)' u 'rm -f /data/sysroot/etc/shells' u '[ ! -d /data/sysroot/usr/bin ] || ls -l /data/sysroot/usr/bin | {BB} awk '\''$(NF - 1) == "->" && $NF == "/data/sysroot/usr/bin/busybox" { print "/data/sysroot/usr/bin/" $(NF - 2) }'\'' | {BB} xargs -r rm' u '[ ! -d /data/sysroot/usr/bin ] || rmdir /data/sysroot/usr/bin' f 'apk did not put the base in: what it showed above says why' x
 e '/data/sysroot/usr/bin/apk --repositories-file /dev/null info -e base' s 'base' f 'the base is not all in apk'\''s database: the one missing from what it showed'
-e 'printf '\''%s\n'\'' '\''{SRC}'\'' > /data/sysroot/etc/apk/repositories' u 'rm -f /data/sysroot/etc/apk/repositories' n PACKAGES 'none'
+e 'printf '\''%s\n'\'' '\''{SRC}'\'' > /data/sysroot/etc/apk/repositories' u 'rm -f /data/sysroot/etc/apk/repositories'
 e '/data/sysroot/usr/bin/setfiles -q /data/sysroot/etc/selinux/targeted/contexts/files/file_contexts /data/sysroot' f 'setfiles could not label the tree: without system_file on them, only root could run its programs'
 e '/data/sysroot/usr/bin/setfiles -q -n -o - /data/sysroot/etc/selinux/targeted/contexts/files/file_contexts /data/sysroot' f 'a path kept another label than file_contexts gives it: each named above'
 e 'cat /data/sysroot/etc/passwd' s 'root:x:0:0::/data/sysroot/root:' s 'system:x:1000:1000::/data/sysroot/home/system:/data/sysroot/usr/bin/nologin' s 'shell:x:2000:2000::/data/sysroot/home/shell:/data/sysroot/usr/bin/nologin' s 'sshd:x:22:22:sshd:/dev/null:/data/sysroot/usr/bin/nologin' f 'Android'\''s own names and numbers for root, system and shell are not AOSP'\''s on this phone, or Alpine'\''s sshd is not there'

@@ -27,7 +27,7 @@ sh installer/release.sh <repository> <private key> <folder> aarch64 base
 sh installer/release.sh <repository> <private key> <folder> aarch64 all
 ```
 
-- `all` takes every package of the repository with the index it has; a name takes that package and what it needs. On the phone, `sh install --packages <folder>` puts the base in from it and leaves it as apk's repository, so `apk add` takes the rest.
+- `all` takes every package of the repository with the index it has; a name takes that package and what it needs. On the phone, `sh install --packages <folder>`, or `sh <folder>/install` with the installer copied into it, puts the base in from it and leaves it as apk's repository, so `apk add` takes the rest. It needs no variable, no home and no folder it is started in: a root shell with an empty environment will do.
 
 - `apk fetch` takes `base`, the meta package of the minimal base, and every package apk resolves for it from the repository, a folder a processor, as `abuild` makes it; their index is made and signed with the key; the static `apk` and `busybox` come out of their own packages; and `keys/` holds the key's public half, which the installer puts in the root before the first package. `apk` and `abuild-sign` come from `PATH`, and `CBUILD` is set for `abuild-sign`.
 

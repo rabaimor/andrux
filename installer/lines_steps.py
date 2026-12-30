@@ -184,9 +184,9 @@ def bootstrap(part):
                     fails='apk did not put the base in: what it showed above says why'))
     out.append(dict(entry(part, '%s/usr/bin/apk %s info -e %s' % (ROOT, apk, ' '.join(PKGS)), show=list(PKGS)),
                     fails='the base is not all in apk\'s database: the one missing from what it showed'))
-    # a folder named by --packages stays apk's repository
-    out.append(dict(entry(part, "printf '%%s\\n' '{SRC}' > %s/apk/repositories" % E, ['rm -f %s/apk/repositories' % E]),
-                    unless=['PACKAGES', 'none']))
+    # the folder stays apk's repository; the runner's e leaves it out of
+    # --undo once its owner has written another
+    out.append(entry(part, "printf '%%s\\n' '{SRC}' > %s/apk/repositories" % E, ['rm -f %s/apk/repositories' % E]))
     return out
 
 
