@@ -8,7 +8,9 @@
 # a build that stopped, by a restart or a full disk, is begun again by the same
 # line and goes on after the last package built. So is an update: from a newer
 # folder of tools it builds what changed, signed by the same key, and apk
-# upgrade takes it from the same folder.
+# upgrade takes it from the same folder. What changed goes by the version alone
+# (-k), as apk itself has it, never by a file's time, which a new folder of
+# tools has newer for every recipe: a recipe edited by hand raises its pkgrel.
 #
 # What builds is fetched built, since no phone has a compiler, and goes away
 # again at the end; what the system will run or holds inside is built here.

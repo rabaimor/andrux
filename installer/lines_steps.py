@@ -138,7 +138,7 @@ BUILDS = 'android-system libbionic-compat pkgconf zlib openssl ca-certificates b
 def builds(part):
     # one step a recipe, by Alpine's own command, its words in a log of its
     # own; one built already is passed over by abuild itself
-    return [dict(entry(part, 'cd {WORK}/recipes/main/%s && sh {WORK}/view abuild -F rootbld > {WORK}/log/%s.txt 2>&1 && echo built' % (r, r), show=['built']),
+    return [dict(entry(part, 'cd {WORK}/recipes/main/%s && sh {WORK}/view abuild -k -F rootbld > {WORK}/log/%s.txt 2>&1 && echo built' % (r, r), show=['built']),
                  fails='%s was not built: the end of {WORK}/log/%s.txt says why; begun again, the build goes on here' % (r, r)) for r in BUILDS]
 
 
