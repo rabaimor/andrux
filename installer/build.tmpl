@@ -84,7 +84,8 @@ fails the installer for these folders was not made
 
 == 6. The tools away again; kept are the packages, the key, the recipes and the layout
 do    rm -r {WORK}/tools {WORK}/view
-do    [ -n "$(ls -A {ROOT})" ] || rmdir {ROOT}
+do    for r in {ROOT} $(sed -n 's/^ROOT=//p' {WORK}/layout); do [ ! -d $r ] || [ -n "$(ls -A $r)" ] || rmdir $r || exit 1; done
+fails an empty root the builds were shown at could not be taken away, and install wants none there
 
 == The way back
 back  ! grep -F ' {WORK}/' /proc/self/mountinfo && echo nothing mounted in it
