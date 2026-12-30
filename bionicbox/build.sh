@@ -61,6 +61,10 @@ for t in "$@"; do
 	# in the folder above, as the NDK does
 	a=$L/$lt/$API/libc.a; [ -f "$a" ] || a=$L/$lt/libc.a
 	[ -f "$loc/libc.a" ] || "$(tool objcopy)" --localize-symbol=rust_eh_personality "$a" "$loc/libc.a"
+	# a phone's own Rust names the compat library in its standard library, as
+	# every program of the packages does; an empty one here, found first, since
+	# this program takes nothing of it, and one that did would not link
+	[ -z "$sys" ] || [ -f "$loc/libbionic-compat.a" ] || "$(tool ar)" rcs "$loc/libbionic-compat.a"
 	"$N/bin/clang" --no-default-config $sys "--target=$ct$API" -S -o "$loc/numbers.s" "$here/numbers.c"
 	sed -n 's/^[[:space:]]*\.ascii[[:space:]]*"->\(.*\)"$/\1/p' "$loc/numbers.s" > "$loc/numbers.new"
 	# the same list keeps its file, so cargo builds nothing anew for it
