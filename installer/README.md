@@ -35,6 +35,7 @@ sh installer/release.sh <repository> <private key> <folder> aarch64 all
 python3 -I -B installer/lines.py script installer/install.tmpl installer/install.values installer/install.sh.in > install
 ```
 
+- `LAYOUT=<file>` ahead of that line makes the installer of another layout, for packages built for it: the list, the runner and the table all take their folders from the file, `default.layout` without one. It runs on the phone too, by the `python3` a build there has, with Android's own `sh` in mksh's place.
 - It first runs `test/size-check.sh` on the whole tree and makes nothing while any source file is past 300 lines, `AGENTS.md`'s rule; its words go to stderr, never into `install`.
 - The installer checks the folder against its own `SHA256SUMS`, which finds a copy cut short; whether the packages are their signer's, apk checks by the key in `keys/`. Whoever gives the installer a folder trusts that key.
 - The base is put in by the release's own apk, by name, from the release as its one repository; the installer makes the empty root, labels every path by busybox's `setfiles` from the base's own `file_contexts`, reads the users' files back, asks root's password and whether to take a user, on a terminal, and reads the base back.
@@ -59,4 +60,4 @@ The steps are typed with Android's own tools, as they are in Android 7. What the
 - A path's label is read by `ls -Z`, which all of them have.
 - Tried whole on all three in the emulator, on their kernels, 3.10, 3.18 and 4.4: the install, `--undo`, the install again, the start, and `su` by root's password.
 
-`lines.py` runs `tree/usr/bin/base-layout` under mksh, at `/usr/bin/mksh`, so the base's lines come from the table itself, `tree/usr/lib/base/layout`.
+`lines.py` runs `tree/usr/bin/base-layout`, as `tree-for-layout.py` writes it for the layout, under mksh, at `/usr/bin/mksh`, so the base's lines come from the table itself, `tree/usr/lib/base/layout`.

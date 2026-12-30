@@ -6,7 +6,7 @@
 labelof() { set -- $(/system/bin/ls -1Zd "$1"); put "$1"; }
 restore() {
 	[ -d "$KEEP/tree" ] && [ ! -L "$KEEP" ] || refuse "no $KEEP/tree, a --keep's, to move back"
-	[ -d "$R" ] && [ -x "$R/usr/bin/enter" ] || { say "[-] no installed andrux at $R to move the users' data back into: nothing was moved back"; exit 1; }
+	[ -d "$R" ] && [ -x "$R/@BINDIR@/enter" ] || { say "[-] no installed andrux at $R to move the users' data back into: nothing was moved back"; exit 1; }
 	# a folder at a time, from the mirror's top: a path the tree lacks is
 	# moved back whole; into a folder both hold, the walk goes on; anything
 	# else stays, said. So a moved folder's thousands of files are never read.
@@ -37,17 +37,17 @@ restore() {
 		# the kept lines, then each of the new install's whose name they
 		# lack, so a user's shell, password and groups come back whole
 		say "[*] the kept lines of etc/$f back, the new install's own beside them"
-		(umask 077; "$BB" awk -F: 'NR == FNR { if ($1 != "") { k[$1] = 1; print } next } !($1 in k)' "$I/$f" "$R/etc/$f" > "$R/etc/$f.new") || exit 1
-		undoline "chmod $(stat -c %a $R/etc/$f) $R/etc/$f.new" || exit 1
-		undoline "chown $(stat -c %u:%g $R/etc/$f) $R/etc/$f.new" || exit 1
-		undoline "chcon $(labelof "$R/etc/$f") $R/etc/$f.new" || exit 1
-		undoline "$BB mv -f -T $R/etc/$f.new $R/etc/$f" || exit 1
+		(umask 077; "$BB" awk -F: 'NR == FNR { if ($1 != "") { k[$1] = 1; print } next } !($1 in k)' "$I/$f" "$R/@SYSCONFDIR@/$f" > "$R/@SYSCONFDIR@/$f.new") || exit 1
+		undoline "chmod $(stat -c %a $R/@SYSCONFDIR@/$f) $R/@SYSCONFDIR@/$f.new" || exit 1
+		undoline "chown $(stat -c %u:%g $R/@SYSCONFDIR@/$f) $R/@SYSCONFDIR@/$f.new" || exit 1
+		undoline "chcon $(labelof "$R/@SYSCONFDIR@/$f") $R/@SYSCONFDIR@/$f.new" || exit 1
+		undoline "$BB mv -f -T $R/@SYSCONFDIR@/$f.new $R/@SYSCONFDIR@/$f" || exit 1
 		undoline "rm $I/$f" || exit 1
 	done
 	if [ -f "$I/packages" ]; then
 		read -r pk < "$I/packages"
 		say "[!] installed by name before the --keep, beyond the base; from a repository the system names, as root:"
-		say "      $R/usr/bin/apk add $pk"
+		say "      $R/@SBINDIR@/apk add $pk"
 		undoline "rm $I/packages" || exit 1
 	fi
 	runit "/system/bin/find $KEEP -depth -type d"
@@ -79,12 +79,12 @@ finish() {
 	fi
 	say "[+] andrux is on this phone, at @ROOT@: every step that ran showed what it must${over:+; passed over, steps$over}."
 	say "[*] Start it, as root, now and after each restart of the phone; su and every service wait for it:"
-	say "      @ROOT@/usr/bin/initrc"
+	say "      @ROOT@/@BINDIR@/initrc"
 	say "[*] Come in from any root shell, as root:"
-	say "      @ROOT@/usr/bin/enter root"
-	case ${c_USER-no} in no) ;; *) say "    or as the user taken:"; say "      @ROOT@/usr/bin/enter $c_USER" ;; esac
+	say "      @ROOT@/@BINDIR@/enter root"
+	case ${c_USER-no} in no) ;; *) say "    or as the user taken:"; say "      @ROOT@/@BINDIR@/enter $c_USER" ;; esac
 	say "[*] Inside, a package's service is started, now and at each start: dinitctl enable <service>"
-	case ${c_USER-no} in no) ;; *) say "[*] $c_USER's shell is sh; another, as dash, inside as root: apk add dash, then"; say "      sed -i '/^$c_USER:/s|[^:]*\$|@ROOT@/usr/bin/dash|' @ROOT@/etc/passwd" ;; esac
+	case ${c_USER-no} in no) ;; *) say "[*] $c_USER's shell is sh; another, as dash, inside as root: apk add dash, then"; say "      sed -i '/^$c_USER:/s|[^:]*\$|@ROOT@/@BINDIR@/dash|' @ROOT@/@SYSCONFDIR@/passwd" ;; esac
 	if [ "$renew" = restore ]; then say ""; say "[*] now the users' data moved back from $KEEP"; restore; fi
 	exit 0
 }

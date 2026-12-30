@@ -33,14 +33,14 @@ knownset() {
 			# which its install script made and no database lists
 			if [ "${6-}" = '||' ]; then
 				case $4 in
-				*/usr/bin/apk)
-					pr=${4%/usr/bin/apk}
+				*/@SBINDIR@/apk)
+					pr=${4%/@SBINDIR@/apk}
 					if [ -f "$pr/@LIBDIR@/apk/db/installed" ]; then
 						# one awk pass: a list of thousands, cut a line at a
 						# time in sh, takes minutes
 						known="$known$("$BB" awk -v pr="$pr" '/^F:/ { d = substr($0, 3); if (d != "") { d = "/" d; printf "%s%s ", pr, d } } /^R:/ { printf "%s%s/%s ", pr, d, substr($0, 3) }' "$pr/@LIBDIR@/apk/db/installed")"
 					fi ;;
-				*/usr/bin)
+				@BINS@)
 					if [ "${7-}" = ls ]; then
 						# by the release's own busybox once the tree's is gone
 						lb=$4/busybox
@@ -60,8 +60,8 @@ knownset() {
 # audit marks it, U, a line each; empty without apk
 cflist() {
 	CF=
-	[ -x "$R/usr/bin/apk" ] || return 0
-	runit "$R/usr/bin/apk --repositories-file /dev/null audit"
+	[ -x "$R/@SBINDIR@/apk" ] || return 0
+	runit "$R/@SBINDIR@/apk --repositories-file /dev/null audit"
 	[ "$RC" = 0 ] || { showout "$RO"; say "[-] apk could not list the packages' config files: nothing was taken"; exit 1; }
 	CF=$(put "$RO" | "$BB" awk -v r="$R" '$1 == "U" { print r "/" $2 }')
 	[ -z "$CF" ] || CF=$CF$NL
@@ -178,13 +178,13 @@ busy() {
 # runs from it: what they hold goes, as at a restart. With --guide, the lines shown alone.
 ramout() {
 	rm_m=
-	for rm_p in "$R/run" "$R/tmp"; do
+	for rm_p in "$R/@RUNSTATEDIR@" "$R/@TEMPDIR@"; do
 		while read -r rm_a rm_b rm_c rm_d rm_q rm_rest; do
 			[ "$rm_q" != "$rm_p" ] || { rm_m="$rm_m $rm_p"; break; }
 		done < /proc/self/mountinfo
 	done
 	[ -n "$rm_m" ] || return 0
-	busy && { say "[-] programs run from $R, pids$bz: end them first, as by $R/usr/bin/dinitctl shutdown, and leave every session of the door; nothing was taken"; exit 1; }
+	busy && { say "[-] programs run from $R, pids$bz: end them first, as by $R/@BINDIR@/dinitctl shutdown, and leave every session of the door; nothing was taken"; exit 1; }
 	for rm_p in $rm_m; do
 		say "[*] $rm_p is a RAM folder initrc mounted at boot: unmounted first, what it holds gone, as at a restart"
 		say "    /system/bin/umount $rm_p"
@@ -200,7 +200,7 @@ rmove() {
 	[ ! -e "$1" ] && [ ! -L "$1" ] && [ "$(/system/bin/stat -c %i "$2" 2>/dev/null)" = "$mi" ]
 }
 keepout() {
-	busy && { say "[-] programs run from $R, pids$bz: end them first, as by $R/usr/bin/dinitctl shutdown, and leave every session of the door; nothing was moved"; exit 1; }
+	busy && { say "[-] programs run from $R, pids$bz: end them first, as by $R/@BINDIR@/dinitctl shutdown, and leave every session of the door; nothing was moved"; exit 1; }
 	ramout
 	knownset
 	# the system's own id, which initrc wrote once, stays this system's: moved
@@ -216,9 +216,9 @@ keepout() {
 	[ -z "$SETS" ] || { tops=$SETS$NL; nt=$(put "$SETS" | /system/bin/wc -l); nt=${nt##* }; }
 	pk=
 	cf=
-	if [ -x "$R/usr/bin/apk" ]; then
+	if [ -x "$R/@SBINDIR@/apk" ]; then
 		# installed by name: apk's world, less the base
-		for q in $(cat "$R/etc/apk/world"); do case " $BASE " in *" $q "*) ;; *) pk="$pk $q" ;; esac; done
+		for q in $(cat "$R/@SYSCONFDIR@/apk/world"); do case " $BASE " in *" $q "*) ;; *) pk="$pk $q" ;; esac; done
 		# a package's config file the user changed, as apk's audit marks it
 		cflist
 		cf=$CF
@@ -243,7 +243,7 @@ keepout() {
 	undoline "chmod 700 $kn" || exit 1
 	undoline "$BB mv -n -T $kn $KEEP" || exit 1
 	undoline "mkdir $KEEP/tree $KEEP/identity" || exit 1
-	for q in /etc/passwd /etc/group /etc/shadow; do undoline "cp -p $R$q $KEEP/identity/" || exit 1; done
+	for q in /@SYSCONFDIR@/passwd /@SYSCONFDIR@/group /@SYSCONFDIR@/shadow; do undoline "cp -p $R$q $KEEP/identity/" || exit 1; done
 	[ -z "$pk" ] || { put "${pk# }" > "$KEEP/identity/packages" || exit 1; }
 	# the changed config files with them: apk, taking a package out, leaves
 	# one its user changed where it stands

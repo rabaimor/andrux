@@ -18,12 +18,12 @@ def copies():
 def srcsums(part):
     # the sources' sums before anything is written: a sync that is behind stops the list at its start
     rels = copies()
-    sums = ['%s  {SRC}/%s' % (hashlib.sha256((A / 'tree' / r).read_bytes()).hexdigest(), r) for r in rels]
+    sums = ['%s  {SRC}/%s' % (hashlib.sha256((TREE / r).read_bytes()).hexdigest(), r) for r in rels]
     return dict(entry(part, '{BB} sha256sum ' + ' '.join('{SRC}/' + r for r in rels), show=sums),
                 fails='a file of the release is not the one this list was made from: push the release again, whole')
 
 
-USERS = re.compile(r'\[ -e (\S+) \] \|\| \[ -L \1 \] \|\| \S+/usr/bin/base-layout (passwd|group|shadow) > \1\.new')
+USERS = re.compile(r'\[ -e (\S+) \] \|\| \[ -L \1 \] \|\| \S+/base-layout (passwd|group|shadow) > \1\.new')
 USERS_PUT = re.compile(r'\[ ! -s (\S+)\.new \] \|\| mv -n \1\.new \1')
 
 
@@ -53,7 +53,7 @@ def base(part):
                     die('base-layout lines: no file copied before the users\' files')
                 sums = []
                 for c in copied:
-                    data = (A / 'tree' / c[len(ROOT) + 1:]).read_bytes()
+                    data = (TREE / c[len(ROOT) + 1:]).read_bytes()
                     sums.append('%s  %s' % (hashlib.sha256(data).hexdigest(), c))
                 out.append(entry(part, '{BB} sha256sum ' + ' '.join(copied), show=sums))
                 summed = True
@@ -121,7 +121,7 @@ def labels(part):
     # made later takes its folder's label. The packages' removal takes every
     # label away with its file, so no undo of its own
     spec = '%s/%s/selinux/targeted/contexts/files/file_contexts' % (ROOT, layout_value('SYSCONFDIR'))
-    line = '%s/%s/setfiles %%s%s %s' % (ROOT, layout_value('BINDIR'), spec, ROOT)
+    line = '%s/setfiles %%s%s %s' % (FOLDERS['SBIN'], spec, ROOT)
     return [dict(entry(part, line % '-q '), fails='setfiles could not label the tree: without system_file on them, only root could run its programs'),
             dict(entry(part, line % '-q -n -o - '), fails='a path kept another label than file_contexts gives it: each named above')]
 
@@ -158,7 +158,9 @@ def bootstrap(part):
     etc, lib, var = layout_value('SYSCONFDIR'), layout_value('LIBDIR'), layout_value('LOCALSTATEDIR')
     E, L, V = ROOT + '/' + etc, ROOT + '/' + lib, ROOT + '/' + var
     gone = lambda d: '[ ! -d %s ] || rmdir %s' % (d, d)
-    out = [entry(part, 'mkdir ' + d, [gone(d)]) for d in (E, E + '/apk', E + '/apk/keys')]
+    # etc's own parents first, in a layout that has any
+    above = [ROOT + '/' + etc[:i] for i, c in enumerate(etc) if c == '/']
+    out = [entry(part, 'mkdir ' + d, [gone(d)]) for d in (*above, E, E + '/apk', E + '/apk/keys')]
     left = ['rm -f %s/dinit.d/boot.d/sud' % E, gone(E + '/dinit.d/boot.d'), gone(E + '/dinit.d'),
             *('rm -f %s/%s%s' % (E, f, b) for f in ('passwd', 'group', 'shadow') for b in ('', '-')),
             'rm -f %s/machine-id' % E, 'rm -rf %s/%s' % (ROOT, layout_value('RUNSTATEDIR')),
@@ -166,7 +168,7 @@ def bootstrap(part):
             'rm -f %s/apk/keys/%s' % (E, key)]
     for f in ('installed', 'lock', 'scripts.tar.gz', 'triggers'):
         left.append('rm -f %s/apk/db/%s' % (L, f))
-    left += [gone(L + '/apk/db'), gone(L + '/apk/exec'), gone(L + '/apk'), gone(L), gone(ROOT + '/usr'),
+    left += [gone(L + '/apk/db'), gone(L + '/apk/exec'), gone(L + '/apk'), gone(L), gone(ROOT + '/' + layout_value('PREFIX')),
              'rm -f %s/log/apk.log' % V, 'rm -f %s/log/dinit.log' % V, gone(V + '/log'), 'rm -rf %s/cache' % V, gone(V)]
     out.append(entry(part, 'cp {SRC}/keys/%s %s/apk/keys/%s' % (key, E, key), left))
     # its root and no chroot are compiled into this apk; no repository but
@@ -175,14 +177,15 @@ def bootstrap(part):
     # the packages go first, while the links their own scripts call still
     # stand; then etc/shells, which busybox's remove-shell in them makes anew;
     # then the links, which no package owns, and their folder
-    links = '[ ! -d %s/usr/bin ] || ls -l %s/usr/bin | {BB} awk \'$(NF - 1) == "->" && $NF == "%s/usr/bin/busybox" { print "%s/usr/bin/" $(NF - 2) }\' | {BB} xargs -r rm' % (
-        ROOT, ROOT, ROOT, ROOT)
-    undo = '[ ! -x %s/usr/bin/apk ] || %s/usr/bin/apk %s --quiet del $(cat %s/apk/world)' % (ROOT, ROOT, apk, E)
+    links = ['[ ! -d %s ] || ls -l %s | {BB} awk \'$(NF - 1) == "->" && $NF == "%s/busybox" { print "%s/" $(NF - 2) }\' | {BB} xargs -r rm' % (
+        d, d, FOLDERS['BIN'], d) for d in BINS]
+    own = FOLDERS['SBIN'] + '/apk'
+    undo = '[ ! -x %s ] || %s %s --quiet del $(cat %s/apk/world)' % (own, own, apk, E)
     out.append(dict(entry(part, '{SRC}/{ARCH}/apk %s --initdb --arch {ARCH} --keys-dir %s/apk/keys -X {SRC} --quiet add %s' % (
-                        apk, E, ' '.join(PKGS)), [undo, 'rm -f %s/shells' % E, links, gone(ROOT + '/usr/bin')]),
+                        apk, E, ' '.join(PKGS)), [undo, 'rm -f %s/shells' % E, *links, *map(gone, BINS)]),
                     partial=True,
                     fails='apk did not put the base in: what it showed above says why'))
-    out.append(dict(entry(part, '%s/usr/bin/apk %s info -e %s' % (ROOT, apk, ' '.join(PKGS)), show=list(PKGS)),
+    out.append(dict(entry(part, '%s %s info -e %s' % (own, apk, ' '.join(PKGS)), show=list(PKGS)),
                     fails='the base is not all in apk\'s database: the one missing from what it showed'))
     # the folder stays apk's repository; the runner's e leaves it out of
     # --undo once its owner has written another
@@ -191,9 +194,9 @@ def bootstrap(part):
 
 
 def table():
-    # A's table, usr/lib/base/layout: path -> (kind, owner, group, mode, label)
+    # the tree's table, base/layout in its lib: path -> (kind, owner, group, mode, label)
     words, rows = {}, {}
-    for raw in (A / 'tree/usr/lib/base/layout').read_text().splitlines():
+    for raw in (TREE / layout_value('LIBDIR') / 'base/layout').read_text().splitlines():
         l = raw.split('#', 1)[0].split()
         if not l:
             continue

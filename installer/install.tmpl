@@ -115,13 +115,13 @@ fails apk and busybox could not be made programs: put the packages in a folder o
 @root
 @bootstrap
 @labels
-do    cat {ROOT}/etc/passwd
+do    cat {ETC}/passwd
 show  root:x:0:0::{ROOT}/root:
-show  system:x:1000:1000::{ROOT}/home/system:{ROOT}/usr/bin/nologin
-show  shell:x:2000:2000::{ROOT}/home/shell:{ROOT}/usr/bin/nologin
-show  sshd:x:22:22:sshd:/dev/null:{ROOT}/usr/bin/nologin
+show  system:x:1000:1000::{ROOT}/home/system:{SBIN}/nologin
+show  shell:x:2000:2000::{ROOT}/home/shell:{SBIN}/nologin
+show  sshd:x:22:22:sshd:/dev/null:{SBIN}/nologin
 fails Android's own names and numbers for root, system and shell are not AOSP's on this phone, or Alpine's sshd is not there
-do    cat {ROOT}/etc/group
+do    cat {ETC}/group
 show  root:x:0:
 show  system:x:1000:
 show  shell:x:2000:
@@ -129,7 +129,7 @@ show  inet:x:3003:system,shell
 show  sshd:x:22:
 show  nogroup:x:65533:
 fails Android's own groups for root, system, shell and inet are not AOSP's on this phone, or Alpine's sshd and nogroup are not there
-do    cat {ROOT}/etc/shadow
+do    cat {ETC}/shadow
 show  root:*::0:::::
 show  system:!::0:::::
 show  shell:!::0:::::
@@ -137,14 +137,14 @@ show  sshd:!::0:::::
 fails a user of etc/passwd is not locked, as each is until its password is set
 
 == 3. The door, from this root shell
-do    {ROOT}/usr/bin/enter --guide root -c 'id -u'
+do    {BIN}/enter --guide root -c 'id -u'
 capture GUIDE
-do    {ROOT}/usr/bin/enter root -c 'id -u'
+do    {BIN}/enter root -c 'id -u'
 show  0
 fails the door could not enter root's own session
 
 == 4. Root's password, as setup-alpine asks it; su asks for it
-password root {ROOT}/usr/bin/enter root -c chpasswd
+password root {BIN}/enter root -c chpasswd
 
 == 5. A user, if you want one; the install ends with root alone without
 ask   USER user no Take a user? Its name, sys, Android's uid 3 that nothing runs as, the one suggested, a new name, or no
@@ -155,32 +155,32 @@ unless USER no
 do    id -u {USER} 2>/dev/null || { [ {USER} = sys ] && echo 3; } || echo new
 unless USER no
 capture UID
-do    {ROOT}/usr/bin/enter root -c 'adduser -D -H -s {ROOT}/usr/bin/sh {USER}'
+do    {BIN}/enter root -c 'adduser -D -H -s {BIN}/sh {USER}'
 when  UID new
 fails busybox's adduser did not make {USER}
-do    sed -i '/^{USER}:/d' {ROOT}/etc/passwd {ROOT}/etc/shadow
+do    sed -i '/^{USER}:/d' {ETC}/passwd {ETC}/shadow
 unless UID new
-do    printf '%s\n' '{USER}:x:{UID}:{UID}::{ROOT}/home/{USER}:{ROOT}/usr/bin/sh' >> {ROOT}/etc/passwd
+do    printf '%s\n' '{USER}:x:{UID}:{UID}::{ROOT}/home/{USER}:{BIN}/sh' >> {ETC}/passwd
 unless UID new
 fails {USER} could not be taken: its line of etc/passwd
-do    printf '%s\n' '{USER}:*::0:::::' >> {ROOT}/etc/shadow
+do    printf '%s\n' '{USER}:*::0:::::' >> {ETC}/shadow
 unless UID new
 fails {USER} could not be taken: its line of etc/shadow, * until its password is set, so a key lets it in
-do    {ROOT}/usr/bin/enter root -c 'addgroup {USER} inet'
+do    {BIN}/enter root -c 'addgroup {USER} inet'
 unless USER no
 fails {USER} is not in inet, without which Android opens it no network
-do    for g in $(echo {GROUPS} | tr , ' '); do grep -q "^$g:" {ROOT}/etc/group || printf '%s:x:%s:\n' "$g" "$(id -g "$g")" >> {ROOT}/etc/group; {ROOT}/usr/bin/enter root -c "addgroup {USER} $g" || exit 1; done
+do    for g in $(echo {GROUPS} | tr , ' '); do grep -q "^$g:" {ETC}/group || printf '%s:x:%s:\n' "$g" "$(id -g "$g")" >> {ETC}/group; {BIN}/enter root -c "addgroup {USER} $g" || exit 1; done
 unless GROUPS none
 fails a group is none Android or etc/group knows: the one named above
-do    {ROOT}/usr/bin/enter root -c 'id {USER}'
+do    {BIN}/enter root -c 'id {USER}'
 unless USER no
 capture IDS
-password {USER} {ROOT}/usr/bin/enter root -c chpasswd
+password {USER} {BIN}/enter root -c chpasswd
 unless USER no
 
 == 6. The base read back
 @read
 
 == The way back
-back  ! {BB} awk '($5 == "{ROOT}" || index($5, "{ROOT}/") == 1) && $5 != "{ROOT}/run" && $5 != "{ROOT}/tmp" { f = 1 } END { exit !f }' /proc/self/mountinfo && echo nothing mounted in it but run and tmp
+back  ! {BB} awk '($5 == "{ROOT}" || index($5, "{ROOT}/") == 1) && $5 != "{RUN}" && $5 != "{TMP}" { f = 1 } END { exit !f }' /proc/self/mountinfo && echo nothing mounted in it but run and tmp
 show  nothing mounted in it but run and tmp

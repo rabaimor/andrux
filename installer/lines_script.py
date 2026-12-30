@@ -12,8 +12,8 @@ RUN = ('SRC', 'BB', 'KEY')
 UNDO_FORMS = (re.compile(r'rmdir (/\S+)'), re.compile(r'rm (/\S+)'), re.compile(r'rm -f (/\S+)'),
               re.compile(r'rm -rf (/\S+)'),
               re.compile(r'\{BB\} mv -n -T (/\S+) (/\S+)'), re.compile(r'\[ ! -d (/\S+) \] \|\| rmdir \1'),
-              re.compile(r'\[ ! -x (/\S+)/usr/bin/apk \] \|\| \1/usr/bin/apk --repositories-file /dev/null --quiet del \$\(cat /\S+/apk/world\)'),
-              re.compile(r'\[ ! -d (/\S+)/usr/bin \] \|\| ls -l \1/usr/bin \| \{BB\} awk \'\$\(NF - 1\) == "->" && \$NF == "\1/usr/bin/busybox" \{ print "\1/usr/bin/" \$\(NF - 2\) \}\' \| \{BB\} xargs -r rm'))
+              re.compile(r'\[ ! -x (/\S+/apk) \] \|\| \1 --repositories-file /dev/null --quiet del \$\(cat /\S+/apk/world\)'),
+              re.compile(r'\[ ! -d (/\S+) \] \|\| ls -l \1 \| \{BB\} awk \'\$\(NF - 1\) == "->" && \$NF == "/\S+/busybox" \{ print "\1/" \$\(NF - 2\) \}\' \| \{BB\} xargs -r rm'))
 
 
 def sq(s):
@@ -60,8 +60,9 @@ def script(out, tmpl, values_path, runner):
     raw = runner_text(runner)
     # Android 7 to 9 have fewer tools: every line held against them
     check(out, raw)
-    # the root, the layout file's, wherever the runner names it
-    text = raw.replace('@ROOT@', ROOT).replace('@LIBDIR@', layout_value('LIBDIR')).replace('@SYSCONFDIR@', layout_value('SYSCONFDIR'))
+    # the root and its folders, the layout file's, wherever the runner names them
+    text = raw.replace('@ROOT@', ROOT).replace('@BINS@', '|'.join('*' + d[len(ROOT):] for d in BINS))
+    text = re.sub('@([A-Z]+DIR)@', lambda m: layout_value(m.group(1)), text)
     for mark in ('#@made', '#@list', '#@total', '#@base'):
         if text.count(mark) != 1:
             die('%s: the line %s once, and it has it %d times' % (runner, mark, text.count(mark)))

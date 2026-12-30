@@ -11,6 +11,8 @@ def template(path):
             continue
         # the root, the layout file's, wherever the list names it
         raw = raw.replace('{ROOT}', ROOT)
+        for w, d in FOLDERS.items():
+            raw = raw.replace('{%s}' % w, d)
         key, _, rest = raw.partition(' ')
         rest = rest.strip()
         if key == 'title':

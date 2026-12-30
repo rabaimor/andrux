@@ -62,7 +62,7 @@
 #
 # The list below is made from installer/install.tmpl by installer/lines.py
 # script, in andrux's own repository, and is never edited here by hand:
-# made by installer/lines.py script from install.tmpl, sha256 64e48463dc7a11cf, and its runner install.sh.in, sha256 6612ef6694fe0f85
+# made by installer/lines.py script from install.tmpl, sha256 85786c91dec72b18, and its runner install.sh.in, sha256 de99e66509646b4e
 unset LD_PRELOAD LD_LIBRARY_PATH
 # A shell's own IFS, whatever its caller set, so every unquoted word below
 # splits as written: unset, it is space, tab and line break.

@@ -249,7 +249,7 @@ cd / || refuse "it could not enter /"
 
 # --restore onto an andrux already here restores alone: the list only read
 restoreonly=0
-if [ "$renew" = restore ] && [ -d "$R/usr/bin" ]; then restoreonly=1; undo=1; fi
+if [ "$renew" = restore ] && [ -d "$R/@BINDIR@" ]; then restoreonly=1; undo=1; fi
 n=0
 over=
 # the word kept from the start: the key's name

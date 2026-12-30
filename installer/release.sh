@@ -51,11 +51,13 @@ for a in $(echo "$ARCHES" | tr , ' '); do
 	(cd "$o" && abuild-sign -k "$KEY" -p "${KEY##*/}.pub" APKINDEX.tar.gz > /dev/null) || die "$a: the index not signed"
 	fi
 	# the static apk that puts the base in and the installer's busybox, each
-	# from its own package
+	# from its own package, wherever its layout has programs
 	for p in apk-tools/apk busybox/busybox; do
 		t=$(mktemp -d) || exit 1
-		tar -xzf "$o"/${p%/*}-[0-9]*.apk -C "$t" usr/bin/${p#*/} 2> /dev/null && [ -f "$t/usr/bin/${p#*/}" ] || die "$a: no usr/bin/${p#*/} in ${p%/*}"
-		install -m 755 "$t/usr/bin/${p#*/}" "$o/${p#*/}" && rm -rf "$t" || exit 1
+		tar -xzf "$o"/${p%/*}-[0-9]*.apk -C "$t" 2> /dev/null
+		f=$(find "$t" -type f -name "${p#*/}" -perm -100)
+		[ -f "$f" ] || die "$a: no program ${p#*/} in ${p%/*}"
+		install -m 755 "$f" "$o/${p#*/}" && rm -rf "$t" || exit 1
 	done
 done
 (cd "$OUT" && find . -type f ! -name SHA256SUMS | sed 's|^\./||' | sort | xargs sha256sum > SHA256SUMS) && ls -lR "$OUT"
