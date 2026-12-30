@@ -62,7 +62,7 @@
 #
 # The list below is made from installer/install.tmpl by installer/lines.py
 # script, in andrux's own repository, and is never edited here by hand:
-# made by installer/lines.py script from install.tmpl, sha256 85786c91dec72b18, and its runner install.sh.in, sha256 de99e66509646b4e
+# made by installer/lines.py script from install.tmpl, sha256 85786c91dec72b18, and its runner install.sh.in, sha256 9187fa3b21c4d8e2
 unset LD_PRELOAD LD_LIBRARY_PATH
 # A shell's own IFS, whatever its caller set, so every unquoted word below
 # splits as written: unset, it is space, tab and line break.
@@ -591,7 +591,8 @@ e() {
 		showout "$F" '      '
 	fi
 	if [ "$ex" = 1 ] && [ -n "$eu" ]; then fill "$eu"; done_u=$F-$NL$done_u; fi
-	stop "${ef:-step $n showed something else than it must}"
+	fill "${ef:-step $n showed something else than it must}"
+	stop "$F"
 }
 
 # stop WHY: nothing more runs; the way back of the steps done offered

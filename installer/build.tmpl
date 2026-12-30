@@ -6,7 +6,9 @@
 #                  ones before
 # Every step can be run a second time and then changes nothing it had done, so
 # a build that stopped, by a restart or a full disk, is begun again by the same
-# line and goes on after the last package built.
+# line and goes on after the last package built. So is an update: from a newer
+# folder of tools it builds what changed, signed by the same key, and apk
+# upgrade takes it from the same folder.
 #
 # What builds is fetched built, since no phone has a compiler, and goes away
 # again at the end; what the system will run or holds inside is built here.
@@ -21,7 +23,7 @@ note Every step of the build, as it runs, with what it must show; the build is m
 do    id -u
 show  0
 fails this shell is not root
-do    ls -1 /system/bin/chmod /system/bin/cp /system/bin/df /system/bin/grep /system/bin/id /system/bin/ls /system/bin/mkdir /system/bin/printf /system/bin/rm /system/bin/rmdir /system/bin/sed /system/bin/sh /system/bin/uname /system/bin/wc
+do    ls -1 /system/bin/chmod /system/bin/cp /system/bin/df /system/bin/grep /system/bin/id /system/bin/ls /system/bin/mkdir /system/bin/mv /system/bin/printf /system/bin/rm /system/bin/rmdir /system/bin/sed /system/bin/sh /system/bin/uname /system/bin/wc
 show  /system/bin/chmod
 show  /system/bin/cp
 show  /system/bin/df
@@ -29,6 +31,7 @@ show  /system/bin/grep
 show  /system/bin/id
 show  /system/bin/ls
 show  /system/bin/mkdir
+show  /system/bin/mv
 show  /system/bin/printf
 show  /system/bin/rm
 show  /system/bin/rmdir
@@ -57,11 +60,13 @@ do    sh {WORK}/view {SRC}/{ARCH}/apk --repositories-file /dev/null --initdb --a
 fails apk did not put the tools in: what it showed above says why
 
 == 3. The owner's folders, a key, and the recipes
-do    sh {WORK}/view cp {LAYOUT} {WORK}/layout
+do    sh {WORK}/view cat {LAYOUT} > {WORK}/layout.new && mv {WORK}/layout.new {WORK}/layout
 fails the layout file could not be read
 do    grep -E '^[A-Z]+=' {WORK}/layout
 capture FOLDERS
 do    sed -i '/^LAYOUT=/d; /^REPODEST=/d' {WORK}/tools/etc/abuild.conf && printf '%s\n' LAYOUT={WORK}/layout REPODEST={WORK}/packages >> {WORK}/tools/etc/abuild.conf
+do    [ ! -d {WORK}/key ] || { mkdir -p {WORK}/tools/root/.config/abuild && cp {WORK}/key/* {WORK}/tools/root/.config/abuild/ && cp {WORK}/key/*.pub {WORK}/tools/etc/apk/keys/; }
+fails the key of the build before this one could not be taken, which the system knows its packages by
 do    ls {WORK}/tools/root/.config/abuild/*.rsa > /dev/null 2>&1 || sh {WORK}/view env SUDO= PACKAGER='this phone <phone@localhost>' abuild-keygen -a -i -n > {WORK}/log/key.txt 2>&1
 fails no key of this phone's own was made, which signs what it builds: {WORK}/log/key.txt says why
 do    mkdir -p {WORK}/key && cp {WORK}/tools/root/.config/abuild/* {WORK}/key/ && chmod 700 {WORK}/key

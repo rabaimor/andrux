@@ -185,7 +185,8 @@ e() {
 		showout "$F" '      '
 	fi
 	if [ "$ex" = 1 ] && [ -n "$eu" ]; then fill "$eu"; done_u=$F-$NL$done_u; fi
-	stop "${ef:-step $n showed something else than it must}"
+	fill "${ef:-step $n showed something else than it must}"
+	stop "$F"
 }
 
 # stop WHY: nothing more runs; the way back of the steps done offered

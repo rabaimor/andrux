@@ -51,7 +51,7 @@ sh installer/tools.sh <repository> <private key> <folder> aarch64 <the recipes' 
 
 - On the phone, as root, `sh <folder>/build --layout <file>`: the compiler and `abuild` put in a folder of their own, the base's recipes built in order for that file's root and folders, then the folder of packages and its installer made, `/data/local/build/release/install`, and the tools taken away.
 - Only what goes away again is fetched built. The sources come from their own sites, each checked by the sum in its recipe; the key that signs what is built is made on the phone.
-- Begun again by the same line, a build that stopped goes on after the last package built. `--undo` takes everything of it away.
+- Begun again by the same line, a build that stopped goes on after the last package built. An update is the same line from a newer folder of tools: what changed is built, signed by the same key, for `apk upgrade`. `--undo` takes everything of it away.
 - The tools run from the default root alone, so each command sees them there in a view of the mounts of its own; whatever ends it, nothing stays mounted.
 
 ## 4. Android 7 to 16

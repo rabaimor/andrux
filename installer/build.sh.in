@@ -16,7 +16,8 @@
 #        sh build [--work DIR] --undo
 #   (nothing)  each step shown, then run; it stops only at a step that shows
 #              anything else than it must. Begun again, by the same line, it
-#              goes on after the last package built
+#              goes on after the last package built; from a newer folder of
+#              tools it builds what changed, for an apk upgrade
 #   --tools    the folder of tools, its full path, in place of this file's own
 #   --layout   the layout file, its full path
 #   --work     where all of it happens, on /data: /data/local/build without it
@@ -76,7 +77,7 @@ plain() { case $2 in /*) ;; *) refuse "$1 needs a full path after it" ;; esac
 mode=run
 undo=0
 c_WORK=/data/local/build
-c_LAYOUT=@ROOT@/@DATADIR@/abuild/layout
+c_LAYOUT=
 SRC=
 while [ $# -gt 0 ]; do
 	case $1 in
@@ -91,6 +92,9 @@ while [ $# -gt 0 ]; do
 	esac
 	shift
 done
+# the layout of the build before this one, else the default one the tools have
+[ -n "$c_LAYOUT" ] || [ ! -f "$c_WORK/layout" ] || c_LAYOUT=$c_WORK/layout
+: "${c_LAYOUT:=@ROOT@/@DATADIR@/abuild/layout}"
 case $c_WORK in /data/?*) ;; *) refuse "$c_WORK is not on /data, where programs can run" ;; esac
 me=$(/system/bin/id -u)
 if [ "$undo" = 1 ]; then
@@ -149,6 +153,8 @@ end() {
 	showout "$c_FOLDERS" '      '
 	say "[*] Put it on this phone, as root:"
 	say "      sh $c_WORK/release/install"
+	say "    or, where that system is already, bring it up to date, inside it as root:"
+	say "      apk upgrade"
 	say "[*] That folder stays, as the repository apk add uses."
 	exit 0
 }
