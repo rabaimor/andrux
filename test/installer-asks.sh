@@ -18,7 +18,7 @@ ran() { [ "$(tr '\n' '|' < "$RIG/log" 2>/dev/null)" = "$1" ]; }
 part() { sed '1,/^$/d' "$here/installer/$1" | sed 's|/system/bin/sh|/usr/bin/mksh|g'; }
 {
 	printf '%s\n' "NL='" "'" 'put() { print -r -- "$1"; }' 'putn() { print -rn -- "$1"; }' 'say() { put "$*"; }' \
-		'backread() { return 0; }' "SRC=$RIG self=$RIG/list n=0 TOTAL=9 over= caps= ans= eof=0 done_u= all_u= back_cmd= back_want=" \
+		'backread() { return 0; }' "SRC=$RIG self=$RIG/list again=$RIG/list n=0 TOTAL=9 over= caps= ans= eof=0 done_u= all_u= back_cmd= back_want=" \
 		'mode=${MODE:-run} undo=${UNDO:-0} renew=${RENEW-} a_USER=${A_USER-} a_GROUPS=${A_GROUPS-}'
 	part install-asks.sh.in; part install-steps.sh.in
 	printf '%s\n' "p '1. the list'" "t 'echo terminal >> $RIG/log; [ -e $RIG/ok ] || { : > $RIG/ok; exit 1; }'" \

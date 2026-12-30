@@ -129,60 +129,18 @@ def labels(part):
 # the base by name, as apk puts it in and the way back takes it out: base,
 # the meta package, every dependency apk resolves for it beside it
 PKGS = ('base',)
-# the two static programs in each processor's folder, and its signed index
-APK_FILES = ('apk', 'busybox', 'APKINDEX.tar.gz')
-
-def release():
-    # the release folder, installer/release.sh's: keys, the public key the
-    # index is signed with, and one folder a processor, each the static apk
-    # and busybox, APKINDEX.tar.gz and the packages, one file a name: RELEASE
-    # in the environment
-    r = os.environ.get('RELEASE')
-    if not r or not os.path.isdir(r):
-        die('RELEASE, the release folder with a folder a processor, is not given or not there')
-    keys = sorted(os.listdir(os.path.join(r, 'keys'))) if os.path.isdir(os.path.join(r, 'keys')) else []
-    if len(keys) != 1 or not keys[0].endswith('.pub'):
-        die('%s/keys: one public key, NAME.pub, is wanted, and it holds %r' % (r, keys))
-    arches = sorted(d for d in os.listdir(r) if d != 'keys' and os.path.isdir(os.path.join(r, d)))
-    if not arches:
-        die('%s holds no folder a processor' % r)
-    out = {}
-    for a in arches:
-        files = sorted(os.listdir(os.path.join(r, a)))
-        for f in APK_FILES:
-            if f not in files:
-                die('%s/%s: no %s' % (r, a, f))
-        vers = {}
-        for f in files:
-            m = re.fullmatch(r'(.+)-([0-9][^-]*-r[0-9]+)\.apk', f)
-            if m:
-                vers[m.group(1)] = m.group(2)
-            elif f not in APK_FILES:
-                die('%s/%s: %s is neither a package nor one of %s' % (r, a, f, ', '.join(APK_FILES)))
-        for p in PKGS:
-            if p not in vers:
-                die('%s/%s: no package %s' % (r, a, p))
-        out[a] = (files, vers)
-    v0 = list(out.values())[0][1]
-    for a, (files, vers) in out.items():
-        if vers != v0:
-            die('the packages\' versions differ between processors: %s %r, %r' % (a, vers, v0))
-    return r, out, keys[0]
-
 
 def relsums(part):
-    # the release's files summed before anything is written: the key, then
-    # each processor's, the phone's own alone run, by the capture ARCH
-    r, arches, key = release()
-    out = [dict(entry(part, '{BB} sha256sum {SRC}/keys/' + key,
-                      show=['%s  {SRC}/keys/%s' % (hashlib.sha256(pathlib.Path(r, 'keys', key).read_bytes()).hexdigest(), key)]),
-                fails='a file of the release is not the one this list was made from: push the release again, whole')]
-    for a, (files, _) in arches.items():
-        sums = ['%s  {SRC}/%s/%s' % (hashlib.sha256(pathlib.Path(r, a, f).read_bytes()).hexdigest(), a, f) for f in files]
-        out.append(dict(entry(part, '{BB} sha256sum ' + ' '.join('{SRC}/%s/%s' % (a, f) for f in files), show=sums),
-                        when=['ARCH', a],
-                        fails='a file of the release is not the one this list was made from: push the release again, whole'))
-    return out
+    # the folder of packages held against its own SHA256SUMS before anything
+    # is written, the key and the phone's processor's alone: what a copy cut
+    # short or a file changed since shows. Whether the packages are their
+    # signer's is apk's to check, by the key. No sum and no version stands in
+    # the installer, so one installer fits every folder
+    sums = "grep -E '  (keys|{ARCH})/' {SRC}/SHA256SUMS"
+    return [dict(entry(part, "grep -c '  {ARCH}/APKINDEX.tar.gz$' {SRC}/SHA256SUMS", show=['1']),
+                 fails="the folder of packages has no SHA256SUMS that names this processor's index: installer/release.sh makes it"),
+            dict(entry(part, "cd {SRC} && ! %s | {BB} sha256sum -c 2>&1 | grep -v ': OK$'" % sums),
+                 fails='a file of the folder of packages is not what its SHA256SUMS says: copy the folder again, whole')]
 
 
 def bootstrap(part):
@@ -196,7 +154,7 @@ def bootstrap(part):
     # machine-id and dinit's log, the key's step's undoing. run and var/cache
     # go whole, whatever they hold: Linux empties the one at every start and
     # may empty the other at any time
-    _, _, key = release()
+    key = '{KEY}'
     etc, lib, var = layout_value('SYSCONFDIR'), layout_value('LIBDIR'), layout_value('LOCALSTATEDIR')
     E, L, V = ROOT + '/' + etc, ROOT + '/' + lib, ROOT + '/' + var
     gone = lambda d: '[ ! -d %s ] || rmdir %s' % (d, d)
@@ -226,6 +184,9 @@ def bootstrap(part):
                     fails='apk did not put the base in: what it showed above says why'))
     out.append(dict(entry(part, '%s/usr/bin/apk %s info -e %s' % (ROOT, apk, ' '.join(PKGS)), show=list(PKGS)),
                     fails='the base is not all in apk\'s database: the one missing from what it showed'))
+    # a folder named by --packages stays apk's repository
+    out.append(dict(entry(part, "printf '%%s\\n' '{SRC}' > %s/apk/repositories" % E, ['rm -f %s/apk/repositories' % E]),
+                    unless=['PACKAGES', 'none']))
     return out
 
 

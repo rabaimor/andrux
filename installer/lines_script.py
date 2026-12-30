@@ -6,6 +6,9 @@ from lines_steps import PKGS
 from lines_tools import check
 
 
+# the words the installer fills itself, install.values's
+RUN = ('SRC', 'BB', 'KEY', 'PACKAGES')
+
 UNDO_FORMS = (re.compile(r'rmdir (/\S+)'), re.compile(r'rm (/\S+)'), re.compile(r'rm -f (/\S+)'),
               re.compile(r'rm -rf (/\S+)'),
               re.compile(r'\{BB\} mv -n -T (/\S+) (/\S+)'), re.compile(r'\[ ! -d (/\S+) \] \|\| rmdir \1'),
@@ -74,8 +77,8 @@ def script(out, tmpl, values_path, runner):
             for m in WORD.finditer(s if not e.get('ask') else e['ask']['default'] + e['ask']['text']):
                 if m.group(2):
                     die('{%s:q} has no place in the installer' % m.group(1))
-                if m.group(1) not in ('SRC', 'BB') and m.group(1) not in caps:
-                    die('{%s} in %r: neither SRC, BB nor an earlier capture' % (m.group(1), s))
+                if m.group(1) not in RUN and m.group(1) not in caps:
+                    die('{%s} in %r: neither a word the installer fills itself nor an earlier capture' % (m.group(1), s))
         for u in e['undo']:
             if not any(f.fullmatch(u) for f in UNDO_FORMS):
                 die('an undo the installer\'s --undo can\'t guard by the phone\'s state: %r' % u)

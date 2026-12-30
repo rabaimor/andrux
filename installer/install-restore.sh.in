@@ -72,7 +72,7 @@ restore() {
 finish() {
 	say ""
 	if [ "$renew" != restore ]; then
-		say "[*] The way back, whenever you want it: sh $self --undo"
+		say "[*] The way back, whenever you want it: sh $again --undo"
 		say "    or these lines as root, in this order:"
 		showlines "$done_u"
 		say ""

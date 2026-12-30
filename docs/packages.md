@@ -15,6 +15,7 @@ Android's packages, built from source against bionic; started 2026-11-26, its go
 - The manager is apk and the builder abuild, Alpine's, in place of pacman and makepkg (2026-12-16 06:33); apk 3.0.12 links fully static against bionic with no patch (measured).
 - The recipes are ours and hosted: Termux's converted once and checked, then kept as our own, with Termux an upstream we watch; a conversion on each phone would pay only if it never failed. Termux's recipes stay the source of Android's patches for the programs they cover, and a Termux patch is kept only where Android forces it.
 - Two repositories with the same package names, one of sources and one of built packages, so anyone can switch between fast and flexible.
+- The phone builds: installing and updating compile there, in a temporary build environment, from the public recipes; a folder of built packages, or a repository of them, is an option beside it (2026-11-26, 2026-12-30). Not built yet: today the packages are cross-built on a PC.
 - Every package is built from source; what must be compiled in, not read at run time, is rebuilt by a local update for a system with other folders.
 - Android tools that exist nowhere else as a maintained build, scanmem among them, ship as packages too.
 - The base programs are static, so no package upgrade can break the way in: [layout](layout.md).

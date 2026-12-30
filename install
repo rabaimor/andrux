@@ -1,14 +1,15 @@
 #!/system/bin/sh
-# install: andrux put on this phone at /data/andrux, from scratch, as root,
+# install: andrux put on this phone at /data/sysroot, from scratch, as root,
 # from any root shell: an adb shell's su, a terminal app's su, a root
-# solution's own shell. Android's own sh and /system/bin alone; nothing of
-# any app's.
+# solution's own shell. Android's own sh and /system/bin, and the release's
+# own busybox for what an older Android lacks there; nothing of any app's.
 #
-# The release is this file with its tree beside it, tree/, both pushed to
-# the phone, as by adb from a computer:
-#   adb -s <serial> push install tree /data/local/tmp/andrux-release/
-# then, in a root shell on the phone:
-#   sh /data/local/tmp/andrux-release/install --walk
+# It puts andrux in from a folder of packages, built on this phone or
+# anywhere else: a folder for each processor, as abuild makes it, with the
+# static apk and busybox in it, keys with the key they are signed with, and
+# SHA256SUMS. It is the folder this file lies in, or the one --packages names:
+#   sh install --packages /data/local/tmp/andrux-packages
+# This file knows no version of any package, so it fits every such folder.
 #
 # Its steps are one list, each step one command with what it must show and
 # the undo that takes it back; each step shows its full command as it runs.
@@ -16,10 +17,19 @@
 # own view of the mounts, which it enters itself, so every way in gives the
 # same result; a shell that can't is refused whole, before any step.
 #
-# usage: sh install [--walk | --guide] [--undo [--keep [PATH]] | --restore [PATH]]
+# usage: sh install [--packages DIR] [--walk | --guide] [--user NAME [--group NAME]...]
+#        sh install [--packages DIR] [--walk | --guide] --undo [--keep [PATH]] | --restore [PATH]
 #   (nothing)  each step shown, then run; it stops only at a step that shows
 #              anything else than it must, or ends with another code, and
-#              then offers its way back
+#              then offers its way back; on a terminal it asks root's
+#              password and whether to take a user, as setup-alpine does,
+#              and with none it ends with root alone
+#   --packages the folder of packages, its full path, in place of this
+#              file's own; it becomes apk's repository, so apk add takes the
+#              rest from it, and stays where it is for that
+#   --user     the user to take, answered beforehand: a name of Android's
+#              own, sys the one suggested, or a new one; no for none
+#   --group    a group it joins beside inet, once a group
 #   --walk     each step shown; Enter runs it, b takes back the steps done,
 #              q stops there
 #   --guide    each step shown, Enter shows the next, and nothing runs; the
@@ -30,16 +40,19 @@
 #              makes taken away, the last made first; with --walk, Enter
 #              before each line; with --guide, the lines shown alone
 #   --keep     with --undo: every path that neither this installer nor
-#              pacman nor a package brought, the users' data, is first moved
+#              a package brought, the users' data, is first moved
 #              by rename into a mirror of the tree at PATH, without one the
-#              root's own path and .data, /data/andrux.data, with its owner, mode and label; the packages'
-#              config files changed by hand, etc/passwd, etc/group and the ssh
-#              host keys are kept there as copies; then the rest is taken
+#              root's own path and .data, /data/sysroot.data, with its owner, mode and label,
+#              the packages' config files changed by hand among them;
+#              etc/passwd, etc/group and etc/shadow are kept there as
+#              copies; then the rest is taken
 #              away. It refuses while anything runs from the tree or is
-#              mounted in it.
+#              mounted in it but run, and tmp when etc/fstab puts it in RAM,
+#              the RAM folders initrc mounts at boot, which --undo, with or
+#              without --keep, unmounts first.
 #   --restore  the users' data of a --keep moved back from PATH,
-#              /data/andrux.data without one, each path to its place, the
-#              host keys and the users' lines of etc/passwd and etc/group with
+#              /data/sysroot.data without one, each path to its place, the
+#              kept lines of etc/passwd, etc/group and etc/shadow with
 #              it; with no andrux on the phone, a clean install first. A path
 #              the install already holds stays in PATH, said, and so does
 #              PATH while anything is left in it.
@@ -49,7 +62,7 @@
 #
 # The list below is made from installer/install.tmpl by installer/lines.py
 # script, in andrux's own repository, and is never edited here by hand:
-# made by installer/lines.py script from install.tmpl, sha256 4ecbcd5a72b0abe5, and its runner install.sh.in, sha256 1a36dbf2a9cf149e
+# made by installer/lines.py script from install.tmpl, sha256 2e80b152bd4285ef, and its runner install.sh.in, sha256 0ab984a3c4689211
 unset LD_PRELOAD LD_LIBRARY_PATH
 # A shell's own IFS, whatever its caller set, so every unquoted word below
 # splits as written: unset, it is space, tab and line break.
@@ -70,27 +83,34 @@ export PATH
 umask 022
 NL='
 '
-TOTAL=148
+TOTAL=47
 # the base's packages, the release's, from lines.py's PKGS
-BASE='filesystem andrux openssh pacman busybox'
+BASE='base'
 put() { if [ -n "${KSH_VERSION:-}" ]; then print -r -- "$1"; else printf '%s\n' "$1"; fi; }
 putn() { if [ -n "${KSH_VERSION:-}" ]; then print -rn -- "$1"; else printf '%s' "$1"; fi; }
 say() { put "$*"; }
 refuse() { put "[-] andrux-install: $*; nothing was done" >&2; exit 2; }
 
 usage() {
-	say "install: andrux put on this phone at /data/andrux, from scratch, as root."
+	say "install: andrux put on this phone at /data/sysroot, from scratch, as root."
 	say ""
-	say "usage: sh $0 [--walk | --guide] [--undo [--keep [PATH]] | --restore [PATH]]"
+	say "usage: sh $0 [--packages DIR] [--walk | --guide] [--user NAME [--group NAME]...]"
+	say "       sh $0 [--packages DIR] [--walk | --guide] --undo [--keep [PATH]] | --restore [PATH]"
 	say "  (nothing)  each step shown, then run; it stops only at a step that"
-	say "             shows anything else than it must, and offers its way back"
+	say "             shows anything else than it must, and offers its way back;"
+	say "             on a terminal it asks root's password and for a user"
+	say "  --packages the folder of packages, its full path; without it, the one this"
+	say "             file lies in. Named, it becomes the repository apk add uses"
+	say "  --user     the user to take: Android's own, sys the one suggested, or a"
+	say "             new name; no for none, as with no terminal to ask on"
+	say "  --group    a group it joins beside inet, once a group"
 	say "  --walk     each step shown; Enter runs it, b takes back the steps done,"
 	say "             q stops there"
 	say "  --guide    each step shown, Enter shows the next, and nothing runs"
 	say "  --undo     the way back from whatever a run of it left, once a read"
 	say "             shows the tree holds nothing it never makes"
 	say "  --keep     with --undo: the users' data, what no install brought, moved"
-	say "             aside first into PATH, the root and .data without one: /data/andrux.data"
+	say "             aside first into PATH, the root and .data without one: /data/sysroot.data"
 	say "  --restore  the users' data of a --keep moved back from PATH; with no"
 	say "             andrux here, a clean install first; skipped paths said"
 	say "  -h, --help this"
@@ -100,9 +120,13 @@ mode=run
 undo=0
 renew=
 # the root, and the users' data kept beside it, its path and .data unless named
-R=/data/andrux
+R=/data/sysroot
 KEEP=$R.data
 ininit=0
+# the answers given beforehand, by the word that keeps each
+a_USER=
+a_GROUPS=
+a_PACKAGES=
 while [ $# -gt 0 ]; do
 	case $1 in
 	--walk|--guide) [ "$mode" = run ] || refuse "one of --walk and --guide at a time"; mode=${1#--} ;;
@@ -111,12 +135,24 @@ while [ $# -gt 0 ]; do
 		[ -z "$renew" ] || refuse "one of --keep and --restore at a time"
 		renew=${1#--}
 		case ${2-} in /*) KEEP=$2; shift ;; esac ;;
+	--user|--group)
+		[ $# -ge 2 ] || refuse "$1 needs its word after it"
+		case $2 in ''|-*|*[!A-Za-z0-9._/,-]*) refuse "$1 takes a plain word, and '$2' is none" ;; esac
+		case $1 in
+		--user) a_USER=$2 ;;
+		--group) a_GROUPS=${a_GROUPS:+$a_GROUPS,}$2 ;;
+		esac
+		shift ;;
+	--packages)
+		case ${2-} in /*) a_PACKAGES=${2%/}; shift ;; *) refuse "--packages needs the folder's full path after it" ;; esac ;;
 	--in-init) ininit=1 ;;
 	-h|--help) usage; exit 0 ;;
-	*) refuse "no word '$1' here: --walk, --guide, --undo, --keep and --restore are, and -h shows them" ;;
+	*) refuse "no word '$1' here: --packages, --walk, --guide, --user, --group, --undo, --keep and --restore are, and -h shows them" ;;
 	esac
 	shift
 done
+[ -z "$a_USER$a_GROUPS" ] || { [ "$undo" = 0 ] && [ -z "$renew" ]; } || refuse "--user and --group go with an install, not with --undo or --restore"
+[ -z "$a_GROUPS" ] || [ "${a_USER:-no}" != no ] || refuse "--group says what --user's user joins: name it with it"
 
 if [ -n "$renew" ]; then
 	[ "$renew" = restore ] || [ "$undo" = 1 ] || refuse "--keep goes with --undo"
@@ -139,10 +175,30 @@ esac
 case $self in
 *[!A-Za-z0-9._/-]*) refuse "its path, $self, holds a character a line would have to quote: push the release to a plain folder, as /data/local/tmp/andrux-release" ;;
 esac
-# the release: this file's own folder, a folder a processor in it, each the
-# base's packages, pacman and its bootstrap.conf
-SRC=${self%/*}
-[ -f "$SRC/aarch64/pacman" ] || [ -f "$SRC/armv7h/pacman" ] || [ -f "$SRC/x86_64/pacman" ] || refuse "no folder of packages beside it in $SRC: push the release whole, this file and its folders"
+# the folder of packages, --packages's or this file's own: a folder a
+# processor in it, each the packages, their index, apk and busybox, and keys,
+# the one key the index is signed with. again: how this file is called anew
+SRC=${a_PACKAGES:-${self%/*}}
+again=$self${a_PACKAGES:+ --packages $a_PACKAGES}
+case $SRC in
+*[!A-Za-z0-9._/-]*) refuse "the folder of packages, $SRC, has a character a line would have to quote: give it a plain path, as /data/local/tmp/andrux-packages" ;;
+esac
+[ -f "$SRC/aarch64/apk" ] || [ -f "$SRC/armv7/apk" ] || [ -f "$SRC/x86_64/apk" ] || refuse "no packages in $SRC, a folder a processor with apk and busybox in it: name their folder with --packages"
+c_KEY=
+for q in "$SRC"/keys/*.pub; do
+	[ -f "$q" ] || continue
+	[ -z "$c_KEY" ] || refuse "more than one key in $SRC/keys: the packages are signed with one"
+	c_KEY=${q##*/}
+done
+[ -n "$c_KEY" ] || refuse "no key in $SRC/keys, NAME.pub, which the packages are signed with"
+c_PACKAGES=${a_PACKAGES:-none}
+# BB: the release's own busybox for this phone's processor. What Android 7
+# to 9 lack in /system/bin, or take otherwise, is asked of it on every
+# Android, so each gives the same result: nsenter, awk, sha256sum, mv -T,
+# an mv -n that never overwrites, and an xargs -r that runs nothing on nothing.
+hw=$(/system/bin/uname -m)
+case $hw in aarch64) BB=$SRC/aarch64/busybox ;; armv7l|armv8l) BB=$SRC/armv7/busybox ;; *) BB=$SRC/$hw/busybox ;; esac
+[ -f "$BB" ] || refuse "this release holds no programs for this phone's processor, $hw: no $BB"
 
 # Who runs it: its number, its SELinux context, and whether it stands in
 # init's own view of the mounts, each read by the shell or one tool.
@@ -158,20 +214,26 @@ vinit=$(/system/bin/readlink /proc/1/ns/mnt 2>/dev/null) || vinit=
 inview=no
 [ -n "$vme" ] && [ "$vme" = "$vinit" ] && inview=yes
 if [ "$mode" != guide ]; then
-	[ "$me" = 0 ] || refuse "as root only, and this shell is uid ${me:-unknown} in $ctx: run it from a root shell, as your root solution's su gives one"
+	[ "$me" = 0 ] || refuse "as root only, and this shell is uid ${me:-unknown} in $ctx: run it from a root shell, as your root solution's su gives one; it asks on the screen, or refuses with Permission denied until its app allows this shell, under Superuser"
+	[ -x "$BB" ] || /system/bin/chmod 755 "$BB" 2>/dev/null
+	pe=$("$BB" true 2>&1) || refuse "the release's busybox can't run, '$pe': push the release to a folder on /data, as /data/local/tmp/andrux-release"
 	if [ "$ininit" = 0 ]; then
 		say "[*] this shell: uid 0, SELinux context $ctx, in init's own view of the mounts: $inview"
 		[ -n "$vinit" ] || refuse "this root shell can't read init's view of the mounts, /proc/1/ns/mnt, standing in $ctx, as an app's own domain would; andrux's door enters that view at every entry: run it from your root solution's su"
 		[ "/proc/1/root$self" -ef "$self" ] || refuse "init's own view of the mounts holds no such file at $self, where this one is: push the release to a folder every view shares, as /data/local/tmp"
-		pe=$(/system/bin/nsenter --mount=/proc/1/ns/mnt -- /system/bin/sh -c : 2>&1) || refuse "this root shell can't enter init's view of the mounts, standing in $ctx: nsenter said '$pe'; andrux's door enters that view at every entry: run it from your root solution's su"
+		[ "/proc/1/root$SRC" -ef "$SRC" ] || refuse "init's own view of the mounts holds no such folder at $SRC: put the packages in one every view shares, as /data/local/tmp/andrux-packages"
+		pe=$("$BB" nsenter --mount=/proc/1/ns/mnt -- /system/bin/sh -c : 2>&1) || refuse "this root shell can't enter init's view of the mounts, standing in $ctx: nsenter said '$pe'; andrux's door enters that view at every entry: run it from your root solution's su"
 		words=--in-init
 		[ "$mode" = run ] || words="$words --$mode"
 		[ "$undo" = 0 ] || words="$words --undo"
 		[ -z "$renew" ] || words="$words --$renew $KEEP"
+		[ -z "$a_PACKAGES" ] || words="$words --packages $a_PACKAGES"
+		[ -z "$a_USER" ] || words="$words --user $a_USER"
+		[ -z "$a_GROUPS" ] || words="$words --group $a_GROUPS"
 		say "[*] on in init's own view, so every way in gives the same result:"
-		say "    /system/bin/nsenter --mount=/proc/1/ns/mnt -- /system/bin/sh $self $words"
-		exec /system/bin/nsenter --mount=/proc/1/ns/mnt -- /system/bin/sh "$self" $words
-		refuse "it could not go on in init's view: /system/bin/nsenter is missing"
+		say "    $BB nsenter --mount=/proc/1/ns/mnt -- /system/bin/sh $self $words"
+		exec "$BB" nsenter --mount=/proc/1/ns/mnt -- /system/bin/sh "$self" $words
+		refuse "it could not go on in init's view: $BB did not start"
 	fi
 	[ "$inview" = yes ] || refuse "--in-init is its own word, and this shell does not stand in init's own view"
 fi
@@ -179,10 +241,11 @@ cd / || refuse "it could not enter /"
 
 # --restore onto an andrux already here restores alone: the list only read
 restoreonly=0
-if [ "$renew" = restore ] && [ -d "$R/usr/sbin" ]; then restoreonly=1; undo=1; fi
+if [ "$renew" = restore ] && [ -d "$R/usr/bin" ]; then restoreonly=1; undo=1; fi
 n=0
 over=
-caps=
+# the words kept from the start: the key's name, and --packages's folder or none
+caps='KEY PACKAGES'
 ans=
 eof=0
 back_cmd=
@@ -192,6 +255,128 @@ back_want=
 done_u=
 all_u=
 
+# held KIND NAME TEXT: whether a step's condition holds: w, the word holds
+# that text; n, the word was kept and holds anything else
+held() {
+	eval "wv=\${c_$2-}"
+	case $1 in
+	w) [ "$wv" = "$3" ] ;;
+	n) [ -n "$wv" ] && [ "$wv" != "$3" ] ;;
+	*) broken "$1" ;;
+	esac
+}
+# a condition in words, for --guide and a step passed over
+heldwords() {
+	case $1 in w) put "{$2} is '$3'" ;; n) put "{$2} is kept and is not '$3'" ;; esac
+}
+
+# taken KIND ANSWER: whether it is an answer of that kind; else why not, shown
+taken() {
+	case $1:$2 in
+	user:no|groups:none) return 0 ;;
+	user:root) say "    root is on the phone already, and is taken by its password alone"; return 1 ;;
+	user:[a-z_]*|groups:[a-z_]*) ;;
+	*) say "    a name is small letters, digits, - and _, a letter first"; return 1 ;;
+	esac
+	case $1:$2 in
+	user:*[!a-z0-9_-]*) say "    a user's name is small letters, digits, - and _"; return 1 ;;
+	groups:*[!a-z0-9_,-]*|groups:*,,*|groups:*,) say "    groups' names go with one comma between them, no space"; return 1 ;;
+	esac
+	return 0
+}
+
+# q: a question. $1 the word that keeps its answer, $2 its kind, $3 its
+# default, $4 the question; then o and the option that answers it
+# beforehand, kept in a_ and the word, and w or n, a word and a text, as a
+# step's. Asked again while it is no answer of its kind; the default at the
+# input's end, and with --restore, whose users come back with their data.
+q() {
+	n=$((n + 1))
+	qn=$1
+	qk=$2
+	fill "$3"
+	qd=$F
+	qt=$4
+	shift 4
+	qo=
+	qc=
+	while [ $# -gt 0 ]; do
+		case $1 in
+		o) [ $# -ge 2 ] || broken o; qo=$2; shift 2 ;;
+		w|n) [ $# -ge 3 ] || broken "$1"; qc=$1; qw=$2; qx=$3; shift 3 ;;
+		*) broken "$1" ;;
+		esac
+	done
+	[ "$undo" = 0 ] || return 0
+	if [ "$mode" = guide ]; then
+		say "[*] step $n of $TOTAL, a question: $qt [$qd]"
+		[ -z "$qc" ] || say "    it is asked only when $(heldwords "$qc" "$qw" "$qx")"
+		say "    its answer is kept as {$qn}${qo:+; $qo answers it beforehand}"
+		eval "c_$qn=\"<\$qn>\""
+		caps="$caps $qn"
+		if [ -t 0 ] && [ "$eof" = 0 ]; then ask "    Enter shows the next: "; fi
+		return 0
+	fi
+	if [ -n "$qc" ] && ! held "$qc" "$qw" "$qx"; then return 0; fi
+	eval "qa=\${a_$qn-}"
+	if [ "$renew" = restore ]; then
+		qa=$qd
+	elif [ -n "$qa" ]; then
+		taken "$qk" "$qa" || stop "$qo $qa is no answer to: $qt"
+	else
+		while :; do
+			ask "[?] $qt [$qd]: "
+			qa=${ans:-$qd}
+			[ "$eof" = 0 ] || { qa=$qd; break; }
+			! taken "$qk" "$qa" || break
+		done
+	fi
+	say "[*] step $n of $TOTAL: {$qn} is $qa"
+	eval "c_$qn=\$qa"
+	caps="$caps $qn"
+}
+
+# t: a step on the terminal itself, its command $1, its input and output the
+# terminal's; then w or n, a word and a text. Offered again while it ends with
+# anything but 0, as setup-alpine offers passwd; s passes it over. With no
+# terminal, or with --restore, passed over, said with its line.
+t() {
+	n=$((n + 1))
+	td=$1
+	shift
+	[ "$undo" = 0 ] || return 0
+	fill "$td"
+	cmd=$F
+	if [ $# -gt 0 ]; then
+		[ $# = 3 ] || broken "$1"
+		if [ "$mode" != guide ] && ! held "$1" "$2" "$3"; then return 0; fi
+	fi
+	if [ "$mode" = guide ]; then
+		say "[*] step $n of $TOTAL, on the terminal itself: $cmd"
+		[ $# = 0 ] || say "    it runs only when $(heldwords "$1" "$2" "$3")"
+		say "    offered again while it ends with anything but 0; s passes it over"
+		if [ -t 0 ] && [ "$eof" = 0 ]; then ask "    Enter shows the next: "; fi
+		return 0
+	fi
+	if [ "$renew" = restore ] || [ ! -t 0 ] || [ "$eof" = 1 ]; then
+		[ "$renew" = restore ] && tw="the users' own come back with their data" || tw="no terminal to ask on; run it when you want"
+		say "[*] step $n of $TOTAL, passed over, $tw: $cmd"
+		over="$over $n"
+		return 0
+	fi
+	say "[*] step $n of $TOTAL, on the terminal itself: $cmd"
+	while :; do
+		ask "    Enter runs it, s passes it over: "
+		case $ans$eof in
+		0) ;;
+		*) say "[*] passed over; run it when you want"; over="$over $n"; return 0 ;;
+		esac
+		/system/bin/sh -c "$cmd"
+		tr=$?
+		[ "$tr" != 0 ] || return 0
+		say "[-] it ended with $tr"
+	done
+}
 broken() { put "[-] andrux-install: its own list is broken at step $((n + 1)), at '$1'; nothing more runs" >&2; exit 2; }
 
 # RP: the text $1 with each $2 in it put as $3
@@ -205,9 +390,10 @@ repl() {
 		esac
 	done
 }
-# F: the text $1 with {SRC} and each capture's word put in
+# F: the text $1 with {SRC}, {BB} and each capture's word put in
 fill() {
 	repl "$1" '{SRC}' "$SRC"
+	repl "$RP" '{BB}' "$BB"
 	F=$RP
 	for cn in $caps; do
 		eval "cv=\${c_$cn}"
@@ -284,7 +470,9 @@ p() { [ "$undo" = 1 ] || { say ""; say "== $1"; }; }
 # e: a step. Its command, then u an undo, s a line it must show, c the word
 # that keeps what it shows, f what it means when it shows anything else, x
 # that its undo runs on the way back even when it fails, w a word and a text:
-# the step runs only while that word holds that text, else is passed over.
+# the step runs only while that word holds that text, else is passed over,
+# said; n a word and a text: only while the word was kept and holds anything
+# else, else passed over in silence, as a user's steps with no user asked for.
 e() {
 	ed=$1
 	shift
@@ -293,6 +481,7 @@ e() {
 	ec=
 	ef=
 	ex=0
+	ek=
 	ew=
 	et=
 	while [ $# -gt 0 ]; do
@@ -301,29 +490,29 @@ e() {
 			[ $# -ge 2 ] || broken "$1"
 			case $1 in u) eu=$eu$2$NL ;; s) es=$es$2$NL ;; c) ec=$2 ;; f) ef=$2 ;; esac
 			shift 2 ;;
-		w) [ $# -ge 3 ] || broken w; ew=$2; et=$3; shift 3 ;;
+		w|n) [ $# -ge 3 ] || broken "$1"; ek=$1; ew=$2; et=$3; shift 3 ;;
 		x) ex=1; shift ;;
 		*) broken "$1" ;;
 		esac
 	done
 	n=$((n + 1))
 	if [ "$undo" = 1 ]; then
+		# what only --packages writes is this installer's with it alone
+		if [ "$ew" = PACKAGES ] && ! held "$ek" "$ew" "$et"; then return 0; fi
 		if [ -n "$eu" ]; then fill "$eu"; all_u=$F-$NL$all_u; fi
 		return 0
 	fi
 	fill "$ed"
 	cmd=$F
-	if [ -n "$ew" ] && [ "$mode" != guide ]; then
-		eval "wv=\${c_$ew-}"
-		if [ "$wv" != "$et" ]; then
-			say "[*] step $n of $TOTAL, passed over, since {$ew} is '$wv', not '$et': $cmd"
-			over="$over $n"
-			return 0
-		fi
+	if [ -n "$ew" ] && [ "$mode" != guide ] && ! held "$ek" "$ew" "$et"; then
+		[ "$ek" = w ] && [ -n "$wv" ] || return 0
+		say "[*] step $n of $TOTAL, passed over, since {$ew} is '$wv', not '$et': $cmd"
+		over="$over $n"
+		return 0
 	fi
 	say "[*] step $n of $TOTAL: $cmd"
 	if [ "$mode" = guide ]; then
-		[ -z "$ew" ] || say "    it runs only when {$ew} is '$et'"
+		[ -z "$ew" ] || say "    it runs only when $(heldwords "$ek" "$ew" "$et")"
 		fill "$es"
 		[ -z "$F" ] || { say "    it must show:"; showout "$F" '      '; }
 		if [ -n "$ec" ]; then
@@ -389,7 +578,7 @@ stop() {
 	later
 }
 later() {
-	say "[*] left as it is: sh $self --undo takes back what this run left, whenever you want, or the lines above as root, in their order"
+	say "[*] left as it is: sh $again --undo takes back what this run left, whenever you want, or the lines above as root, in their order"
 	exit 1
 }
 # one line of a way back, shown and run: it must end with 0 and show nothing
@@ -399,13 +588,15 @@ undoline() {
 	if [ "$mode" = walk ]; then
 		ask "    Enter runs it, q stops the way back here: "
 		if [ "$eof" = 1 ] || [ -n "$ans" ]; then
-			say "[-] the way back stopped before this line: sh $self --undo takes back what is left"
+			say "[-] the way back stopped before this line: sh $again --undo takes back what is left"
 			return 1
 		fi
 	fi
 	runit "$1"
 	showout "$RO"
 	[ "$RC" = 0 ] && [ -z "$RO" ] && return 0
+	# what the packages' own scripts say as they go is no fault of this line's
+	case $1 in *"/usr/bin/apk --repositories-file /dev/null --quiet del "*) [ "$RC" != 0 ] || return 0 ;; esac
 	say "[-] it ended with $RC${RO:+ and showed what is above}: the way back stops here"
 	return 1
 }
@@ -427,9 +618,10 @@ guard() {
 	set -f
 	set -- $1
 	set +f
+	[ "$1" != "$BB" ] || shift
 	case $1 in
 	rmdir) [ -d "$2" ] && [ ! -L "$2" ] ;;
-	rm) if [ "$2" = -f ]; then [ -e "$3" ] || [ -L "$3" ]; else [ -e "$2" ] || [ -L "$2" ]; fi ;;
+	rm) case $2 in -f|-rf) [ -e "$3" ] || [ -L "$3" ] ;; *) [ -e "$2" ] || [ -L "$2" ] ;; esac ;;
 	mv) [ -d "$4" ] && [ ! -L "$4" ] && [ ! -e "$5" ] && [ ! -L "$5" ] ;;
 	'[') if [ "$3" = -x ]; then [ -x "$4" ]; else [ -d "$4" ] && [ ! -L "$4" ]; fi ;;
 	*) return 1 ;;
@@ -447,36 +639,39 @@ knownset() {
 		ul=${ul#*"$NL"}
 		[ "$ln" != - ] || continue
 		set -- $ln
+		[ "$1" != "$BB" ] || shift
 		case $1 in
 		rmdir) known="$known$2 " ;;
-		rm) if [ "$2" = -f ]; then known="$known$3 "; else known="$known$2 "; fi ;;
+		rm)
+			case $2 in
+			-f) known="$known$3 " ;;
+			# a folder that goes with whatever it holds, as run
+			-rf) known="$known$3 $(/system/bin/find "$3" -xdev 2>/dev/null) " ;;
+			*) known="$known$2 " ;;
+			esac ;;
 		mv) known="$known$4 $5 " ;;
 		'[')
 			known="$known$4 "
-			# the packages' way back: every path pacman's database holds,
-			# under the root alone, its folders without their last /
+			# the packages' way back: every path apk's database holds, read
+			# from its file, under the root alone; and busybox's applet links,
+			# which its install script made and no database lists
 			if [ "${6-}" = '||' ]; then
-				case ${7-} in
-				*/usr/bin/pacman)
-					pr=${7%/usr/bin/pacman}
-					if [ -x "$7" ] && [ -f "$9" ]; then
-						runit "$7 --config $9 -Qlq"
-						[ "$RC" = 0 ] || { showout "$RO"; set +f; say "[-] pacman could not list what the base's packages hold: nothing was taken back"; exit 1; }
+				case $4 in
+				*/usr/bin/apk)
+					pr=${4%/usr/bin/apk}
+					if [ -f "$pr/usr/lib/apk/db/installed" ]; then
 						# one awk pass: a list of thousands, cut a line at a
 						# time in sh, takes minutes
-						known="$known$(put "$RO" | /system/bin/awk -v pr="$pr/" '{ sub(/\/$/, ""); if (index($0 "/", pr) == 1 && $0 "/" != pr) printf "%s ", $0 }')"
-						# and the database's own entry of each package, which
-						# pacman takes away with it
-						runit "$7 --config $9 -Q"
-						[ "$RC" = 0 ] || { showout "$RO"; set +f; say "[-] pacman could not list the base's packages: nothing was taken back"; exit 1; }
-						pl=$RO
-						while [ -n "$pl" ]; do
-							q=${pl%%"$NL"*}
-							case $pl in *"$NL"*) pl=${pl#*"$NL"} ;; *) pl= ;; esac
-							[ -n "$q" ] || continue
-							d=$pr/var/lib/pacman/local/${q% *}-${q#* }
-							known="$known$d $d/desc $d/files $d/mtree $d/install "
-						done
+						known="$known$("$BB" awk -v pr="$pr" '/^F:/ { d = substr($0, 3); if (d != "") { d = "/" d; printf "%s%s ", pr, d } } /^R:/ { printf "%s%s/%s ", pr, d, substr($0, 3) }' "$pr/usr/lib/apk/db/installed")"
+					fi ;;
+				*/usr/bin)
+					if [ "${7-}" = ls ]; then
+						# by the release's own busybox once the tree's is gone
+						lb=$4/busybox
+						[ -x "$lb" ] || lb=$BB
+						runit "$lb --list"
+						[ "$RC" = 0 ] || { showout "$RO"; set +f; say "[-] busybox could not list its applets: nothing was taken back"; exit 1; }
+						known="$known$(put "$RO" | "$BB" awk -v d="$4/" 'NF { printf "%s%s ", d, $1 }')"
 					fi ;;
 				esac
 			fi ;;
@@ -485,27 +680,30 @@ knownset() {
 	done
 	set +f
 }
-# CF: each config file of a package's that was changed by hand, as pacman
-# marks it, a line each; empty without pacman
+# CF: each config file of a package's that was changed by hand, as apk's
+# audit marks it, U, a line each; empty without apk
 cflist() {
 	CF=
-	[ -x "$R/usr/bin/pacman" ] || return 0
-	runit "$R/usr/bin/pacman -Qii"
-	[ "$RC" = 0 ] || { showout "$RO"; say "[-] pacman could not list the packages' config files: nothing was taken"; exit 1; }
-	CF=$(put "$RO" | /system/bin/awk -v r="$R/" '/ \[modified\]$/ { q = $(NF - 1); if (index(q, r) == 1) print q }')
+	[ -x "$R/usr/bin/apk" ] || return 0
+	runit "$R/usr/bin/apk --repositories-file /dev/null audit"
+	[ "$RC" = 0 ] || { showout "$RO"; say "[-] apk could not list the packages' config files: nothing was taken"; exit 1; }
+	CF=$(put "$RO" | "$BB" awk -v r="$R" '$1 == "U" { print r "/" $2 }')
 	[ -z "$CF" ] || CF=$CF$NL
 }
 # SETS: what the known paths and a find's paths make, by one pass of
-# Android's own awk, since a search through the list for each path, in sh,
+# busybox's awk, since a search through the list for each path, in sh,
 # takes minutes once packages are installed. Its input is every known path, a
 # line each, a line of a tab and --, then $2's lines. $1: tops, the known
 # paths whose folder is not known; unknown, the count of $2's paths and of
 # those not known, then the first 12 of them; keep, $2's paths not known
-# whose folder is known or is the tree.
+# whose folder is known or is the tree. $own is taken for not known. Nothing
+# here cuts $known by a pattern in sh: with sixty packages one such cut took
+# Android's sh minutes.
+own=
 sets() {
-	SETS=$( { set -f; for q in $known; do put "$q"; done; set +f; put "	--"; putn "${2-}"; } | /system/bin/awk -v m="$1" -v r="$R" '
+	SETS=$( { put "$known" | "$BB" tr -s ' ' '\n'; put "	--"; putn "${2-}"; } | "$BB" awk -v m="$1" -v r="$R" -v x="$own" '
 		$0 == "\t--" { part = 1; next }
-		part != 1 { if (!($0 in k)) ks[++nk] = $0; k[$0] = 1; next }
+		part != 1 { if ($0 == "" || $0 == x) next; if (!($0 in k)) ks[++nk] = $0; k[$0] = 1; next }
 		{ f[++nf] = $0 }
 		END {
 			if (m == "tops") {
@@ -554,10 +752,12 @@ undoall() {
 	if [ "$nu" != 0 ]; then
 		say "[-] $nu of the $np paths there are none this installer makes, so the tree is in use, or not its own:"
 		showout "$unk" '      '
-		say "[*] nothing was taken back"
+		say "[*] nothing was taken back. With --keep they are set aside first, in $KEEP, and the rest goes:"
+		say "    sh $again --undo --keep"
 		exit 1
 	fi
 	say "[*] $np paths there, each one this installer makes"
+	ramout
 	backread || { say "[-] its way back is not this list's while its read shows anything else: nothing was taken back"; exit 1; }
 	if [ "$mode" = run ] && [ -z "$renew" ]; then
 		ask "    Take them away now, the last made first? y runs it, anything else leaves the phone as it is: "
@@ -584,53 +784,77 @@ undoall() {
 
 # --undo --keep and --restore: the users' data, what no install brought,
 # moved aside by rename into a mirror of the tree, and moved back.
-# whether anything runs from the tree, by a program, a folder or a root in it
+# whether anything runs from the tree, by a program, a folder or a root in
+# it: one ls over every process's three links, since a readlink for each
+# took over a minute on a phone's thousand processes
 busy() {
-	bz=
-	for pd in /proc/[0-9]*; do
-		for lk in exe cwd root; do
-			lt=$(/system/bin/readlink "$pd/$lk" 2>/dev/null) || continue
-			case $lt in "$R"|"$R"/*) bz="$bz ${pd#/proc/}"; break ;; esac
-		done
-	done
+	bz=$(/system/bin/ls -ld /proc/[0-9]*/exe /proc/[0-9]*/cwd /proc/[0-9]*/root 2>/dev/null | "$BB" awk -v r="$R" '
+		{
+			i = index($0, " -> ")
+			if (!i) next
+			t = substr($0, i + 4); n = split(substr($0, 1, i - 1), w, "/"); p = w[n - 1]
+			if ((t == r || index(t, r "/") == 1) && !(p in s)) { s[p] = 1; printf " %s", p }
+		}')
 	[ -n "$bz" ]
+}
+# run, and tmp when etc/fstab puts it in RAM, the RAM folders initrc mounts
+# at boot, unmounted before the tree is read for its way back, once nothing
+# runs from it: what they hold goes, as at a restart. With --guide, the lines shown alone.
+ramout() {
+	rm_m=
+	for rm_p in "$R/run" "$R/tmp"; do
+		while read -r rm_a rm_b rm_c rm_d rm_q rm_rest; do
+			[ "$rm_q" != "$rm_p" ] || { rm_m="$rm_m $rm_p"; break; }
+		done < /proc/self/mountinfo
+	done
+	[ -n "$rm_m" ] || return 0
+	busy && { say "[-] programs run from $R, pids$bz: end them first, as by $R/usr/bin/dinitctl shutdown, and leave every session of the door; nothing was taken"; exit 1; }
+	for rm_p in $rm_m; do
+		say "[*] $rm_p is a RAM folder initrc mounted at boot: unmounted first, what it holds gone, as at a restart"
+		say "    /system/bin/umount $rm_p"
+		[ "$mode" != guide ] || continue
+		/system/bin/umount "$rm_p" || { say "[-] $rm_p could not be unmounted: nothing was taken"; exit 1; }
+	done
 }
 # a move by rename alone: mv, then the same inode at the target and nothing
 # at the source, else it stops
 rmove() {
 	mi=$(/system/bin/stat -c %i "$1") || return 1
-	/system/bin/mv -n -T "$1" "$2" || return 1
+	"$BB" mv -n -T "$1" "$2" || return 1
 	[ ! -e "$1" ] && [ ! -L "$1" ] && [ "$(/system/bin/stat -c %i "$2" 2>/dev/null)" = "$mi" ]
 }
 keepout() {
+	busy && { say "[-] programs run from $R, pids$bz: end them first, as by $R/usr/bin/dinitctl shutdown, and leave every session of the door; nothing was moved"; exit 1; }
+	ramout
 	knownset
-	busy && { say "[-] programs run from $R, pids$bz: end them first, as dinitctl shutdown and every session of the door; nothing was moved"; exit 1; }
+	# the system's own id, which initrc wrote once, stays this system's: moved
+	# aside and back with the users' data
+	own=$R/etc/machine-id
 	backread || { say "[-] nothing was moved"; exit 1; }
 	runit "/system/bin/find $R -xdev"
 	[ "$RC" = 0 ] || { showout "$RO"; say "[-] find ended with $RC: nothing was moved"; exit 1; }
 	sets keep "$RO"
+	own=
 	tops=
 	nt=0
 	[ -z "$SETS" ] || { tops=$SETS$NL; nt=$(put "$SETS" | /system/bin/wc -l); nt=${nt##* }; }
 	pk=
 	cf=
-	if [ -x "$R/usr/bin/pacman" ]; then
-		runit "$R/usr/bin/pacman -Qqe"
-		[ "$RC" = 0 ] || { showout "$RO"; say "[-] pacman could not list the packages installed by name: nothing was moved"; exit 1; }
-		for q in $RO; do case " $BASE " in *" $q "*) ;; *) pk="$pk $q" ;; esac; done
-		# a package's config file the user changed, as pacman marks it: a
-		# copy kept, since the clean install brings the file again
+	if [ -x "$R/usr/bin/apk" ]; then
+		# installed by name: apk's world, less the base
+		for q in $(cat "$R/etc/apk/world"); do case " $BASE " in *" $q "*) ;; *) pk="$pk $q" ;; esac; done
+		# a package's config file the user changed, as apk's audit marks it
 		cflist
 		cf=$CF
 	fi
-	say "[*] $nt paths of the users' data, none of them brought by this installer, pacman or a package; each moved by rename, its owner, mode and label with it:"
+	say "[*] $nt paths of the users' data, none of them brought by this installer or a package; each moved by rename, its owner, mode and label with it:"
 	showout "$tops" '      '
-	say "[*] carried over as copies: etc/passwd, etc/group and the ssh host keys"
+	say "[*] carried over as copies: etc/passwd, etc/group and etc/shadow"
 	if [ -n "$cf" ]; then
-		say "[!] packages' config files changed by hand, kept as copies in $KEEP, since the clean install brings each again; compare them afterwards:"
+		say "[!] packages' config files changed by hand, moved with them and left in $KEEP, since the clean install brings each again; compare them afterwards:"
 		showout "$cf" '      '
 	fi
-	[ -z "$pk" ] || say "[!] installed by name beyond the base, not put back by the clean install:$pk; pacman's cache and lists stay with the users' data, and the line that installs them again is shown at the end"
+	[ -z "$pk" ] || say "[!] installed by name beyond the base, not put back by the clean install:$pk; the line that installs them again is shown at the end"
 	if [ "$mode" = guide ]; then say "[*] guide: nothing was moved"; exit 0; fi
 	[ ! -e "$KEEP" ] && [ ! -L "$KEEP" ] || { say "[-] $KEEP is there already: restore or remove what is in it first, or name another place; nothing was moved"; exit 1; }
 	ask "    Move them aside into $KEEP and take the rest away? y runs it, anything else leaves the phone as it is: "
@@ -641,35 +865,30 @@ keepout() {
 	kn=/data/local/tmp/${KEEP##*/}.new
 	undoline "mkdir $kn" || exit 1
 	undoline "chmod 700 $kn" || exit 1
-	undoline "mv -n -T $kn $KEEP" || exit 1
+	undoline "$BB mv -n -T $kn $KEEP" || exit 1
 	undoline "mkdir $KEEP/tree $KEEP/identity" || exit 1
-	for q in /etc/passwd /etc/group; do undoline "cp -p $R$q $KEEP/identity/" || exit 1; done
-	for q in "$R"/etc/ssh/ssh_host_*; do [ -e "$q" ] || continue; undoline "cp -p $q $KEEP/identity/" || exit 1; done
+	for q in /etc/passwd /etc/group /etc/shadow; do undoline "cp -p $R$q $KEEP/identity/" || exit 1; done
 	[ -z "$pk" ] || { put "${pk# }" > "$KEEP/identity/packages" || exit 1; }
-	ml=$tops
+	# the changed config files with them: apk, taking a package out, leaves
+	# one its user changed where it stands
+	ml=$tops$cf
 	while [ -n "$ml" ]; do
 		q=${ml%%"$NL"*}
 		ml=${ml#*"$NL"}
 		rel=${q#"$R"/}
 		case $rel in */*) [ -d "$KEEP/tree/${rel%/*}" ] || undoline "mkdir -p $KEEP/tree/${rel%/*}" || exit 1 ;; esac
-		say "[*] mv -n -T $q $KEEP/tree/$rel"
-		rmove "$q" "$KEEP/tree/$rel" || { say "[-] it was not moved by rename: nothing more runs; what moved waits in $KEEP/tree, and sh $self --restore $KEEP moves it back"; exit 1; }
+		say "[*] $BB mv -n -T $q $KEEP/tree/$rel"
+		rmove "$q" "$KEEP/tree/$rel" || { say "[-] it was not moved by rename: nothing more runs; what moved waits in $KEEP/tree, and sh $again --restore $KEEP moves it back"; exit 1; }
 	done
-	ml=$cf
-	while [ -n "$ml" ]; do
-		q=${ml%%"$NL"*}
-		ml=${ml#*"$NL"}
-		rel=${q#"$R"/}
-		[ -d "$KEEP/tree/${rel%/*}" ] || undoline "mkdir -p $KEEP/tree/${rel%/*}" || exit 1
-		undoline "cp -p $q $KEEP/tree/$rel" || exit 1
-	done
-	say "[+] the users' data is aside in $KEEP, restored by: sh $self --restore $KEEP"
+	say "[+] the users' data is aside in $KEEP, restored by: sh $again --restore $KEEP"
 	say "[*] now the rest of the tree taken away"
 	undoall
 }
+# a path's own label, by ls: Android 7 to 9's stat answers ? to %C
+labelof() { set -- $(/system/bin/ls -1Zd "$1"); put "$1"; }
 restore() {
 	[ -d "$KEEP/tree" ] && [ ! -L "$KEEP" ] || refuse "no $KEEP/tree, a --keep's, to move back"
-	[ -d "$R" ] && [ -x "$R/usr/sbin/enter" ] || { say "[-] no installed andrux at $R to move the users' data back into: nothing was moved back"; exit 1; }
+	[ -d "$R" ] && [ -x "$R/usr/bin/enter" ] || { say "[-] no installed andrux at $R to move the users' data back into: nothing was moved back"; exit 1; }
 	# a folder at a time, from the mirror's top: a path the tree lacks is
 	# moved back whole; into a folder both hold, the walk goes on; anything
 	# else stays, said. So a moved folder's thousands of files are never read.
@@ -687,7 +906,7 @@ restore() {
 				continue
 			fi
 			if [ ! -d "${t%/*}" ]; then sk=$sk$q$NL; continue; fi
-			say "[*] mv -n -T $q $t"
+			say "[*] $BB mv -n -T $q $t"
 			[ "$mode" != guide ] || continue
 			rmove "$q" "$t" || { say "[-] it was not moved back by rename: nothing more runs; the rest waits in $KEEP/tree"; exit 1; }
 			nb=$((nb + 1))
@@ -695,35 +914,22 @@ restore() {
 	done
 	if [ "$mode" = guide ]; then say "[*] guide: nothing was moved back"; exit 0; fi
 	I=$KEEP/identity
-	for q in "$I"/ssh_host_*; do
-		[ -e "$q" ] || continue
-		undoline "cp -p $q $R/etc/ssh/${q##*/}" || exit 1
-		undoline "rm $q" || exit 1
-	done
-	undoline "for k in $R/etc/ssh/ssh_host_*_key.pub; do read -r ty key rest < \$k && echo \"127.0.0.1 \$ty \$key\"; done > $R/etc/ssh/ssh_known_hosts" || exit 1
-	for f in passwd group; do
+	for f in passwd group shadow; do
 		[ -f "$I/$f" ] || continue
-		add=
-		while IFS= read -r ln || [ -n "$ln" ]; do
-			nm=${ln%%:*}
-			[ -n "$nm" ] || continue
-			grep -q "^$nm:" "$R/etc/$f" || add=$add$ln$NL
-		done < "$I/$f"
-		if [ -n "$add" ]; then
-			say "[*] the users' lines of etc/$f put back:"
-			showout "$add" '      '
-			{ cat "$R/etc/$f" && putn "$add"; } > "$R/etc/$f.new" || exit 1
-			undoline "chmod $(stat -c %a $R/etc/$f) $R/etc/$f.new" || exit 1
-			undoline "chown $(stat -c %u:%g $R/etc/$f) $R/etc/$f.new" || exit 1
-			undoline "chcon $(stat -c %C $R/etc/$f) $R/etc/$f.new" || exit 1
-			undoline "mv -T $R/etc/$f.new $R/etc/$f" || exit 1
-		fi
+		# the kept lines, then each of the new install's whose name they
+		# lack, so a user's shell, password and groups come back whole
+		say "[*] the kept lines of etc/$f back, the new install's own beside them"
+		(umask 077; "$BB" awk -F: 'NR == FNR { if ($1 != "") { k[$1] = 1; print } next } !($1 in k)' "$I/$f" "$R/etc/$f" > "$R/etc/$f.new") || exit 1
+		undoline "chmod $(stat -c %a $R/etc/$f) $R/etc/$f.new" || exit 1
+		undoline "chown $(stat -c %u:%g $R/etc/$f) $R/etc/$f.new" || exit 1
+		undoline "chcon $(labelof "$R/etc/$f") $R/etc/$f.new" || exit 1
+		undoline "$BB mv -f -T $R/etc/$f.new $R/etc/$f" || exit 1
 		undoline "rm $I/$f" || exit 1
 	done
 	if [ -f "$I/packages" ]; then
 		read -r pk < "$I/packages"
-		say "[!] installed by name before the --keep, beyond the base; from pacman's cache and lists, kept, as root:"
-		say "      $R/usr/bin/pacman -S --needed $pk"
+		say "[!] installed by name before the --keep, beyond the base; from a repository the system names, as root:"
+		say "      $R/usr/bin/apk add $pk"
 		undoline "rm $I/packages" || exit 1
 	fi
 	runit "/system/bin/find $KEEP -depth -type d"
@@ -744,18 +950,24 @@ restore() {
 	exit 0
 }
 
+# finish: the way back's lines first, so that what to type next is the last thing on the screen
 finish() {
 	say ""
-	say "[+] andrux is on this phone, at /data/andrux: every step that ran showed what it must${over:+; passed over, as not this phone's, steps$over}."
-	say "[*] Come in from any root shell, as its default user, bin:"
-	say "      /data/andrux/usr/sbin/enter"
-	say "    or as root:"
-	say "      /data/andrux/usr/sbin/enter root"
-	say "[*] OpenSSH is in, its sshd not started: services start under dinit, pacman -S dinit, then initrc and dinitctl enable sshd."
+	if [ "$renew" != restore ]; then
+		say "[*] The way back, whenever you want it: sh $again --undo"
+		say "    or these lines as root, in this order:"
+		showlines "$done_u"
+		say ""
+	fi
+	say "[+] andrux is on this phone, at /data/sysroot: every step that ran showed what it must${over:+; passed over, steps$over}."
+	say "[*] Start it, as root, now and after each restart of the phone; su and every service wait for it:"
+	say "      /data/sysroot/usr/bin/initrc"
+	say "[*] Come in from any root shell, as root:"
+	say "      /data/sysroot/usr/bin/enter root"
+	case ${c_USER-no} in no) ;; *) say "    or as the user taken:"; say "      /data/sysroot/usr/bin/enter $c_USER" ;; esac
+	say "[*] Inside, a package's service is started, now and at each start: dinitctl enable <service>"
+	case ${c_USER-no} in no) ;; *) say "[*] $c_USER's shell is sh; another, as dash, inside as root: apk add dash, then"; say "      sed -i '/^$c_USER:/s|[^:]*\$|/data/sysroot/usr/bin/dash|' /data/sysroot/etc/passwd" ;; esac
 	if [ "$renew" = restore ]; then say ""; say "[*] now the users' data moved back from $KEEP"; restore; fi
-	say "[*] The way back, whenever you want it: sh $self --undo"
-	say "    or these lines as root, in this order:"
-	showlines "$done_u"
 	exit 0
 }
 end() {
@@ -770,157 +982,58 @@ end() {
 	finish
 }
 
-k '! grep -q '\'' /data/andrux[ /]'\'' /proc/self/mountinfo && echo nothing mounted in it' s 'nothing mounted in it'
+k '! {BB} awk '\''($5 == "/data/sysroot" || index($5, "/data/sysroot/") == 1) && $5 != "/data/sysroot/run" && $5 != "/data/sysroot/tmp" { f = 1 } END { exit !f }'\'' /proc/self/mountinfo && echo nothing mounted in it but run and tmp' s 'nothing mounted in it but run and tmp'
 p '1. Who, and the names free'
 e 'id -u' s '0' f 'this shell is not root'
 e '[ "$(readlink /proc/self/ns/mnt)" = "$(readlink /proc/1/ns/mnt)" ] && echo init' s 'init' f 'this shell does not stand in init'\''s own view of the mounts'
-e '[ ! -e /data/andrux ] && [ ! -L /data/andrux ] && [ ! -e /data/local/tmp/andrux.new ] && [ ! -L /data/local/tmp/andrux.new ] && echo free' s 'free' f '/data/andrux or /data/local/tmp/andrux.new is there already: andrux is on this phone, or an earlier run stopped; this installer'\''s --undo takes back what a run of it left'
-e 'ls -1 /system/bin/awk /system/bin/cat /system/bin/chcon /system/bin/chmod /system/bin/chown /system/bin/cmp /system/bin/cp /system/bin/find /system/bin/getenforce /system/bin/grep /system/bin/id /system/bin/ln /system/bin/ls /system/bin/mkdir /system/bin/mv /system/bin/nsenter /system/bin/printf /system/bin/readlink /system/bin/rm /system/bin/rmdir /system/bin/sed /system/bin/sh /system/bin/sha256sum /system/bin/sleep /system/bin/stat /system/bin/toybox /system/bin/tr /system/bin/uname /system/bin/wc' s '/system/bin/awk' s '/system/bin/cat' s '/system/bin/chcon' s '/system/bin/chmod' s '/system/bin/chown' s '/system/bin/cmp' s '/system/bin/cp' s '/system/bin/find' s '/system/bin/getenforce' s '/system/bin/grep' s '/system/bin/id' s '/system/bin/ln' s '/system/bin/ls' s '/system/bin/mkdir' s '/system/bin/mv' s '/system/bin/nsenter' s '/system/bin/printf' s '/system/bin/readlink' s '/system/bin/rm' s '/system/bin/rmdir' s '/system/bin/sed' s '/system/bin/sh' s '/system/bin/sha256sum' s '/system/bin/sleep' s '/system/bin/stat' s '/system/bin/toybox' s '/system/bin/tr' s '/system/bin/uname' s '/system/bin/wc' f 'a tool the steps call is not in /system/bin: the one missing from what it showed; the door and the boot entry need none, they run on the base'\''s busybox'
+e '[ ! -e /data/sysroot ] && [ ! -L /data/sysroot ] && [ ! -e /data/local/tmp/sysroot.new ] && [ ! -L /data/local/tmp/sysroot.new ] && echo free' s 'free' f '/data/sysroot or /data/local/tmp/sysroot.new is there already: andrux is on this phone, or an earlier run stopped; this installer'\''s --undo takes back what a run of it left'
+e 'ls -1 /system/bin/cat /system/bin/chcon /system/bin/chmod /system/bin/chown /system/bin/cp /system/bin/find /system/bin/getenforce /system/bin/grep /system/bin/id /system/bin/ls /system/bin/mkdir /system/bin/printf /system/bin/readlink /system/bin/rm /system/bin/rmdir /system/bin/sed /system/bin/sh /system/bin/stat /system/bin/toybox /system/bin/tr /system/bin/umount /system/bin/uname /system/bin/wc' s '/system/bin/cat' s '/system/bin/chcon' s '/system/bin/chmod' s '/system/bin/chown' s '/system/bin/cp' s '/system/bin/find' s '/system/bin/getenforce' s '/system/bin/grep' s '/system/bin/id' s '/system/bin/ls' s '/system/bin/mkdir' s '/system/bin/printf' s '/system/bin/readlink' s '/system/bin/rm' s '/system/bin/rmdir' s '/system/bin/sed' s '/system/bin/sh' s '/system/bin/stat' s '/system/bin/toybox' s '/system/bin/tr' s '/system/bin/umount' s '/system/bin/uname' s '/system/bin/wc' f 'a tool the steps call is not in /system/bin: the one missing from what it showed; each is in Android 7'\''s own, and the door and the boot entry need none, they run on the base'\''s busybox'
 e 'toybox --version' c TOYBOX
 e 'getenforce' c SELINUX
-e 'case $(uname -m) in aarch64) echo aarch64 ;; armv7l|armv8l) echo armv7h ;; x86_64) echo x86_64 ;; *) uname -m ;; esac' c ARCH
-e '[ -f {SRC}/{ARCH}/pacman ] && echo there' s 'there' f 'this release holds no programs for this phone'\''s processor, {ARCH}: its base programs are built for one processor each'
-e 'sha256sum {SRC}/aarch64/pacman {SRC}/aarch64/bootstrap.conf {SRC}/aarch64/filesystem-2026.12.13-3-aarch64.pkg.tar.zst {SRC}/aarch64/andrux-2026.12.13-11-aarch64.pkg.tar.zst {SRC}/aarch64/openssh-10.6p2-3-aarch64.pkg.tar.zst {SRC}/aarch64/pacman-7.1.0.r9.g54d9411-2-aarch64.pkg.tar.zst {SRC}/aarch64/busybox-1.38.0-3-aarch64.pkg.tar.zst' s 'b9e7219c1e2ee5b522e551e92bebfdb41f4e1ff9a4c787da2f9ce14557f900c3  {SRC}/aarch64/pacman' s '0a641c7b541f9b3c8b4340ec94859835cfb9018340e93e85f12fd42826b61dbb  {SRC}/aarch64/bootstrap.conf' s 'f24f37166f0035e73f66399c7f82c2a29d2d128ce763ba9c582f7daed6ecec0a  {SRC}/aarch64/filesystem-2026.12.13-3-aarch64.pkg.tar.zst' s '93bd1d423085b837b077a10262657cc09c098f0437db2c11d5e03340285ee88e  {SRC}/aarch64/andrux-2026.12.13-11-aarch64.pkg.tar.zst' s '466ff8526c90cf9f94a7b89b2f042ed2d7f83f27b59c570eff5e0073780507a3  {SRC}/aarch64/openssh-10.6p2-3-aarch64.pkg.tar.zst' s 'c33760c74f675d7b288f26396ce7d94efa628a3e182f87632811ca7e9e15f583  {SRC}/aarch64/pacman-7.1.0.r9.g54d9411-2-aarch64.pkg.tar.zst' s '8fd36a32c4c9531f39f17ccd82b71142475863a37437b595c0b87e1b35d72ce5  {SRC}/aarch64/busybox-1.38.0-3-aarch64.pkg.tar.zst' f 'a file of the release is not the one this list was made from: push the release again, whole' w ARCH 'aarch64'
-e 'sha256sum {SRC}/armv7h/pacman {SRC}/armv7h/bootstrap.conf {SRC}/armv7h/filesystem-2026.12.13-3-armv7h.pkg.tar.zst {SRC}/armv7h/andrux-2026.12.13-11-armv7h.pkg.tar.zst {SRC}/armv7h/openssh-10.6p2-3-armv7h.pkg.tar.zst {SRC}/armv7h/pacman-7.1.0.r9.g54d9411-2-armv7h.pkg.tar.zst {SRC}/armv7h/busybox-1.38.0-3-armv7h.pkg.tar.zst' s '91e1b1500436149d9dcb939c91b6bbd96ae56babf86738b96fe0d4be0c3f130a  {SRC}/armv7h/pacman' s '5b2677c0e62b157e3f7de755b28f2e0c0845c6ff33670350d56657244b89c6a8  {SRC}/armv7h/bootstrap.conf' s '08ade456a66388ca939872d47912257e8705f15cb6137882df111d2a056b2a31  {SRC}/armv7h/filesystem-2026.12.13-3-armv7h.pkg.tar.zst' s '7423a4c9b1c69a4cb54b599730f2a24b28c9fbd3141bb6825e437067740efff5  {SRC}/armv7h/andrux-2026.12.13-11-armv7h.pkg.tar.zst' s '711a47982ffb74d5076694a8ab03c25f56cdf4f9b0f834d0197343f442f17ee1  {SRC}/armv7h/openssh-10.6p2-3-armv7h.pkg.tar.zst' s 'e25f402a501b6db25d30bdeb3fca99486fad208d5f3144ce2d68933fe6a8ef7d  {SRC}/armv7h/pacman-7.1.0.r9.g54d9411-2-armv7h.pkg.tar.zst' s 'afe5c2de52731c708e295cab7e23bd9da61aa52ce0625839bf0f8b8bb47978af  {SRC}/armv7h/busybox-1.38.0-3-armv7h.pkg.tar.zst' f 'a file of the release is not the one this list was made from: push the release again, whole' w ARCH 'armv7h'
-e 'sha256sum {SRC}/x86_64/pacman {SRC}/x86_64/bootstrap.conf {SRC}/x86_64/filesystem-2026.12.13-3-x86_64.pkg.tar.zst {SRC}/x86_64/andrux-2026.12.13-11-x86_64.pkg.tar.zst {SRC}/x86_64/openssh-10.6p2-3-x86_64.pkg.tar.zst {SRC}/x86_64/pacman-7.1.0.r9.g54d9411-2-x86_64.pkg.tar.zst {SRC}/x86_64/busybox-1.38.0-3-x86_64.pkg.tar.zst' s 'f053238cac06d403bb0e67bb2e0e9051144ec22c8a685b0cfa3cd8f8d95aafaf  {SRC}/x86_64/pacman' s '0a641c7b541f9b3c8b4340ec94859835cfb9018340e93e85f12fd42826b61dbb  {SRC}/x86_64/bootstrap.conf' s '809937905f6dfdbf9a542c517bd152048bba9b9471aa698aadf2aff3830263ee  {SRC}/x86_64/filesystem-2026.12.13-3-x86_64.pkg.tar.zst' s 'f5c638c3046a8a9b6af62321fcd4cd79596b96eaba47589f2af1a0dfe6023637  {SRC}/x86_64/andrux-2026.12.13-11-x86_64.pkg.tar.zst' s 'f1237ade0a0865430b5cae21166545618a1f73fca43b21714548b3d8de047f76  {SRC}/x86_64/openssh-10.6p2-3-x86_64.pkg.tar.zst' s '0c5f8d3ac44fd9c8608f39daeef8fd3a73fb52bf1e51bc7a141e2eaf27fedbfe  {SRC}/x86_64/pacman-7.1.0.r9.g54d9411-2-x86_64.pkg.tar.zst' s 'f276a626a2677aa136c1a6d233496470d6661f29faa93da6e914743862ba502c  {SRC}/x86_64/busybox-1.38.0-3-x86_64.pkg.tar.zst' f 'a file of the release is not the one this list was made from: push the release again, whole' w ARCH 'x86_64'
-p '2. The base, by pacman'
-e 'mkdir /data/local/tmp/andrux.new' u 'rmdir /data/local/tmp/andrux.new'
-e 'chown 0:0 /data/local/tmp/andrux.new'
-e 'chmod 755 /data/local/tmp/andrux.new'
-e 'chcon u:object_r:media_rw_data_file:s0 /data/local/tmp/andrux.new'
-e 'stat -c '\''%d %i'\'' /data/local/tmp/andrux.new' c STAGE_INODE
-e 'mv -n -T /data/local/tmp/andrux.new /data/andrux' u 'mv -n -T /data/andrux /data/local/tmp/andrux.new'
-e 'stat -c '\''%d %i'\'' /data/andrux' s '{STAGE_INODE}'
-e 'mkdir /data/andrux/var' u '[ ! -d /data/andrux/var ] || rmdir /data/andrux/var'
-e 'mkdir /data/andrux/var/lib' u '[ ! -d /data/andrux/var/lib ] || rmdir /data/andrux/var/lib'
-e 'mkdir /data/andrux/var/lib/pacman' u '[ ! -d /data/andrux/var/lib/pacman ] || rmdir /data/andrux/var/lib/pacman'
-e 'mkdir /data/andrux/var/cache' u '[ ! -d /data/andrux/var/cache ] || rmdir /data/andrux/var/cache'
-e 'mkdir /data/andrux/var/cache/pacman' u '[ ! -d /data/andrux/var/cache/pacman ] || rmdir /data/andrux/var/cache/pacman'
-e 'mkdir /data/andrux/var/cache/pacman/pkg' u '[ ! -d /data/andrux/var/cache/pacman/pkg ] || rmdir /data/andrux/var/cache/pacman/pkg'
-e 'mkdir /data/andrux/var/log' u '[ ! -d /data/andrux/var/log ] || rmdir /data/andrux/var/log'
-e 'cp {SRC}/{ARCH}/bootstrap.conf /data/andrux/var/lib/pacman/bootstrap.conf' u 'rm -f /data/andrux/etc/passwd' u 'rm -f /data/andrux/etc/group' u '[ ! -d /data/andrux/etc ] || rmdir /data/andrux/etc' u 'rm -f /data/andrux/var/lib/pacman/local/ALPM_DB_VERSION' u '[ ! -d /data/andrux/var/lib/pacman/local ] || rmdir /data/andrux/var/lib/pacman/local' u 'rm -f /data/andrux/var/log/pacman.log' u 'rm -f /data/andrux/var/lib/pacman/bootstrap.conf'
-e '{SRC}/{ARCH}/pacman --config /data/andrux/var/lib/pacman/bootstrap.conf -U --noconfirm {SRC}/{ARCH}/filesystem-2026.12.13-3-{ARCH}.pkg.tar.zst {SRC}/{ARCH}/andrux-2026.12.13-11-{ARCH}.pkg.tar.zst {SRC}/{ARCH}/openssh-10.6p2-3-{ARCH}.pkg.tar.zst {SRC}/{ARCH}/pacman-7.1.0.r9.g54d9411-2-{ARCH}.pkg.tar.zst {SRC}/{ARCH}/busybox-1.38.0-3-{ARCH}.pkg.tar.zst > /dev/null' u '[ ! -x /data/andrux/usr/bin/pacman ] || /data/andrux/usr/bin/pacman --config /data/andrux/var/lib/pacman/bootstrap.conf -Rn --noconfirm $(/data/andrux/usr/bin/pacman --config /data/andrux/var/lib/pacman/bootstrap.conf -Qq) > /dev/null' f 'pacman did not put the base in: what it showed above says why' x
-e '{SRC}/{ARCH}/pacman --config /data/andrux/var/lib/pacman/bootstrap.conf -Qq' s 'andrux' s 'busybox' s 'filesystem' s 'openssh' s 'pacman' f 'the base'\''s five packages are not all in pacman'\''s database'
-e '{SRC}/{ARCH}/pacman --config /data/andrux/var/lib/pacman/bootstrap.conf -Qkq' f 'a file of the base'\''s packages is missing: the one it named'
-e 'chown 0:0 /data/andrux/usr'
-e 'chmod 755 /data/andrux/usr'
-e 'chcon u:object_r:media_rw_data_file:s0 /data/andrux/usr'
-e 'chown 0:0 /data/andrux/usr/bin'
-e 'chmod 755 /data/andrux/usr/bin'
-e 'chcon u:object_r:system_file:s0 /data/andrux/usr/bin'
-e 'chown 0:0 /data/andrux/usr/sbin'
-e 'chmod 755 /data/andrux/usr/sbin'
-e 'chcon u:object_r:system_file:s0 /data/andrux/usr/sbin'
-e 'chown 0:0 /data/andrux/usr/lib'
-e 'chmod 755 /data/andrux/usr/lib'
-e 'chcon u:object_r:system_file:s0 /data/andrux/usr/lib'
-e 'chown 0:0 /data/andrux/usr/lib/andrux'
-e 'chmod 755 /data/andrux/usr/lib/andrux'
-e 'chcon u:object_r:system_file:s0 /data/andrux/usr/lib/andrux'
-e 'chown 0:0 /data/andrux/usr/lib/andrux/view.d'
-e 'chmod 755 /data/andrux/usr/lib/andrux/view.d'
-e 'chcon u:object_r:system_file:s0 /data/andrux/usr/lib/andrux/view.d'
-e 'chown 0:0 /data/andrux/usr/local'
-e 'chmod 755 /data/andrux/usr/local'
-e 'chcon u:object_r:media_rw_data_file:s0 /data/andrux/usr/local'
-e 'chown -h 0:0 /data/andrux/bin'
-e 'chcon -h u:object_r:media_rw_data_file:s0 /data/andrux/bin'
-e 'chown -h 0:0 /data/andrux/sbin'
-e 'chcon -h u:object_r:media_rw_data_file:s0 /data/andrux/sbin'
-e 'chown -h 0:0 /data/andrux/lib'
-e 'chcon -h u:object_r:media_rw_data_file:s0 /data/andrux/lib'
-e 'chown 0:0 /data/andrux/etc'
-e 'chmod 755 /data/andrux/etc'
-e 'chcon u:object_r:media_rw_data_file:s0 /data/andrux/etc'
-e 'chown 0:0 /data/andrux/etc/andrux'
-e 'chmod 755 /data/andrux/etc/andrux'
-e 'chcon u:object_r:media_rw_data_file:s0 /data/andrux/etc/andrux'
-e 'chown 0:0 /data/andrux/etc/andrux/conf'
-e 'chmod 755 /data/andrux/etc/andrux/conf'
-e 'chcon u:object_r:media_rw_data_file:s0 /data/andrux/etc/andrux/conf'
-e 'chown 0:0 /data/andrux/etc/andrux/env'
-e 'chmod 755 /data/andrux/etc/andrux/env'
-e 'chcon u:object_r:media_rw_data_file:s0 /data/andrux/etc/andrux/env'
-e 'chown 0:0 /data/andrux/etc/andrux/conf/limits'
-e 'chmod 755 /data/andrux/etc/andrux/conf/limits'
-e 'chcon u:object_r:media_rw_data_file:s0 /data/andrux/etc/andrux/conf/limits'
-e 'chown 0:0 /data/andrux/etc/skel'
-e 'chmod 755 /data/andrux/etc/skel'
-e 'chcon u:object_r:media_rw_data_file:s0 /data/andrux/etc/skel'
-e 'chown 0:0 /data/andrux/var'
-e 'chmod 755 /data/andrux/var'
-e 'chcon u:object_r:media_rw_data_file:s0 /data/andrux/var'
-e 'chown 0:0 /data/andrux/var/lib'
-e 'chmod 755 /data/andrux/var/lib'
-e 'chcon u:object_r:media_rw_data_file:s0 /data/andrux/var/lib'
-e 'chown 0:0 /data/andrux/var/log'
-e 'chmod 755 /data/andrux/var/log'
-e 'chcon u:object_r:media_rw_data_file:s0 /data/andrux/var/log'
-e 'chown 0:0 /data/andrux/run'
-e 'chmod 755 /data/andrux/run'
-e 'chcon u:object_r:media_rw_data_file:s0 /data/andrux/run'
-e 'chown 0:0 /data/andrux/tmp'
-e 'chmod 1777 /data/andrux/tmp'
-e 'chcon u:object_r:media_rw_data_file:s0 /data/andrux/tmp'
-e 'chown 0:0 /data/andrux/home'
-e 'chmod 755 /data/andrux/home'
-e 'chcon u:object_r:media_rw_data_file:s0 /data/andrux/home'
-e 'chown 0:0 /data/andrux/root'
-e 'chmod 700 /data/andrux/root'
-e 'chcon u:object_r:media_rw_data_file:s0 /data/andrux/root'
-e 'chown 0:0 /data/andrux/usr/sbin/enter'
-e 'chmod 755 /data/andrux/usr/sbin/enter'
-e 'chcon u:object_r:system_file:s0 /data/andrux/usr/sbin/enter'
-e 'chown 0:0 /data/andrux/usr/sbin/initrc'
-e 'chmod 755 /data/andrux/usr/sbin/initrc'
-e 'chcon u:object_r:system_file:s0 /data/andrux/usr/sbin/initrc'
-e 'chown 0:0 /data/andrux/usr/sbin/andrux-layout'
-e 'chmod 755 /data/andrux/usr/sbin/andrux-layout'
-e 'chcon u:object_r:system_file:s0 /data/andrux/usr/sbin/andrux-layout'
-e 'chown 0:0 /data/andrux/usr/sbin/andrux-put'
-e 'chmod 755 /data/andrux/usr/sbin/andrux-put'
-e 'chcon u:object_r:system_file:s0 /data/andrux/usr/sbin/andrux-put'
-e 'chown 0:0 /data/andrux/usr/bin/su'
-e 'chmod 755 /data/andrux/usr/bin/su'
-e 'chcon u:object_r:system_file:s0 /data/andrux/usr/bin/su'
-e 'chown 0:0 /data/andrux/usr/lib/andrux/layout'
-e 'chmod 644 /data/andrux/usr/lib/andrux/layout'
-e 'chcon u:object_r:system_file:s0 /data/andrux/usr/lib/andrux/layout'
-e 'chown 0:0 /data/andrux/usr/lib/andrux/oneway.sh'
-e 'chmod 644 /data/andrux/usr/lib/andrux/oneway.sh'
-e 'chcon u:object_r:system_file:s0 /data/andrux/usr/lib/andrux/oneway.sh'
-e 'chown 0:0 /data/andrux/usr/lib/andrux/environ.sh'
-e 'chmod 644 /data/andrux/usr/lib/andrux/environ.sh'
-e 'chcon u:object_r:system_file:s0 /data/andrux/usr/lib/andrux/environ.sh'
-e 'chown 0:0 /data/andrux/usr/lib/andrux/users.sh'
-e 'chmod 644 /data/andrux/usr/lib/andrux/users.sh'
-e 'chcon u:object_r:system_file:s0 /data/andrux/usr/lib/andrux/users.sh'
-e 'chown 0:0 /data/andrux/usr/lib/andrux/sshd-start'
-e 'chmod 755 /data/andrux/usr/lib/andrux/sshd-start'
-e 'chcon u:object_r:system_file:s0 /data/andrux/usr/lib/andrux/sshd-start'
-e 'chown 0:0 /data/andrux/usr/lib/andrux/tmpfiles-boot'
-e 'chmod 755 /data/andrux/usr/lib/andrux/tmpfiles-boot'
-e 'chcon u:object_r:system_file:s0 /data/andrux/usr/lib/andrux/tmpfiles-boot'
-e 'chown 0:0 /data/andrux/etc/passwd'
-e 'chmod 644 /data/andrux/etc/passwd'
-e 'chcon u:object_r:media_rw_data_file:s0 /data/andrux/etc/passwd'
-e 'chown 0:0 /data/andrux/etc/group'
-e 'chmod 644 /data/andrux/etc/group'
-e 'chcon u:object_r:media_rw_data_file:s0 /data/andrux/etc/group'
-e 'cat /data/andrux/etc/passwd' s 'root:x:0:0::/data/andrux/root:' s 'bin:x:2:2::/data/andrux/home/bin:' s 'system:x:1000:1000::/data/andrux/home/system:' s 'shell:x:2000:2000::/data/andrux/home/shell:' s 'alpm:x:9990:3003::/:' f 'Android'\''s own names and numbers for root, bin, system and shell are not AOSP'\''s on this phone, or pacman'\''s user alpm is not as its package adds it'
-e 'cat /data/andrux/etc/group' s 'root:x:0:' s 'bin:x:2:' s 'system:x:1000:' s 'shell:x:2000:' s 'inet:x:3003:bin,system,shell' f 'Android'\''s own groups for root, bin, system, shell and inet are not AOSP'\''s on this phone'
-e '/data/andrux/usr/bin/ssh-keygen -A > /dev/null' u 'rm -f /data/andrux/etc/ssh/sshd_config.d/50-android-environ.conf' u 'rm -f /data/andrux/etc/ssh/ssh_host_rsa_key' u 'rm -f /data/andrux/etc/ssh/ssh_host_rsa_key.pub' u 'rm -f /data/andrux/etc/ssh/ssh_host_ecdsa_key' u 'rm -f /data/andrux/etc/ssh/ssh_host_ecdsa_key.pub' u 'rm -f /data/andrux/etc/ssh/ssh_host_ed25519_key' u 'rm -f /data/andrux/etc/ssh/ssh_host_ed25519_key.pub' u 'rm -f /data/andrux/etc/ssh/ssh_host_mldsa44_ed25519_key' u 'rm -f /data/andrux/etc/ssh/ssh_host_mldsa44_ed25519_key.pub' f 'sshd'\''s host keys could not be made'
-e 'for k in /data/andrux/etc/ssh/ssh_host_*_key.pub; do read -r ty key rest < $k && echo "127.0.0.1 $ty $key"; done > /data/andrux/etc/ssh/ssh_known_hosts' u 'rm -f /data/andrux/etc/ssh/ssh_known_hosts'
-e 'chmod 644 /data/andrux/etc/ssh/ssh_known_hosts'
-e 'wc -l < /data/andrux/etc/ssh/ssh_known_hosts' s '4' f 'this phone'\''s own host keys are not all in etc/ssh/ssh_known_hosts, so su would ask about them'
+e 'case $(uname -m) in aarch64) echo aarch64 ;; armv7l|armv8l) echo armv7 ;; x86_64) echo x86_64 ;; *) uname -m ;; esac' c ARCH
+e '[ -f {SRC}/{ARCH}/apk ] && [ -f {SRC}/{ARCH}/busybox ] && echo there' s 'there' f 'the folder of packages holds no apk and busybox for this phone'\''s processor, {ARCH}'
+e 'chmod 755 {SRC}/{ARCH}/apk {SRC}/{ARCH}/busybox' f 'apk and busybox could not be made programs: put the packages in a folder on /data, as /data/local/tmp/andrux-packages'
+e 'grep -c '\''  {ARCH}/APKINDEX.tar.gz$'\'' {SRC}/SHA256SUMS' s '1' f 'the folder of packages has no SHA256SUMS that names this processor'\''s index: installer/release.sh makes it'
+e 'cd {SRC} && ! grep -E '\''  (keys|{ARCH})/'\'' {SRC}/SHA256SUMS | {BB} sha256sum -c 2>&1 | grep -v '\'': OK$'\''' f 'a file of the folder of packages is not what its SHA256SUMS says: copy the folder again, whole'
+p '2. The base, by apk'
+e 'mkdir /data/local/tmp/sysroot.new' u 'rmdir /data/local/tmp/sysroot.new'
+e 'chown 0:0 /data/local/tmp/sysroot.new'
+e 'chmod 755 /data/local/tmp/sysroot.new'
+e 'chcon u:object_r:media_rw_data_file:s0 /data/local/tmp/sysroot.new'
+e 'stat -c '\''%d %i'\'' /data/local/tmp/sysroot.new' c STAGE_INODE
+e '{BB} mv -n -T /data/local/tmp/sysroot.new /data/sysroot' u '{BB} mv -n -T /data/sysroot /data/local/tmp/sysroot.new'
+e 'stat -c '\''%d %i'\'' /data/sysroot' s '{STAGE_INODE}'
+e 'mkdir /data/sysroot/etc' u '[ ! -d /data/sysroot/etc ] || rmdir /data/sysroot/etc'
+e 'mkdir /data/sysroot/etc/apk' u '[ ! -d /data/sysroot/etc/apk ] || rmdir /data/sysroot/etc/apk'
+e 'mkdir /data/sysroot/etc/apk/keys' u '[ ! -d /data/sysroot/etc/apk/keys ] || rmdir /data/sysroot/etc/apk/keys'
+e 'cp {SRC}/keys/{KEY} /data/sysroot/etc/apk/keys/{KEY}' u 'rm -f /data/sysroot/etc/dinit.d/boot.d/sud' u '[ ! -d /data/sysroot/etc/dinit.d/boot.d ] || rmdir /data/sysroot/etc/dinit.d/boot.d' u '[ ! -d /data/sysroot/etc/dinit.d ] || rmdir /data/sysroot/etc/dinit.d' u 'rm -f /data/sysroot/etc/passwd' u 'rm -f /data/sysroot/etc/passwd-' u 'rm -f /data/sysroot/etc/group' u 'rm -f /data/sysroot/etc/group-' u 'rm -f /data/sysroot/etc/shadow' u 'rm -f /data/sysroot/etc/shadow-' u 'rm -f /data/sysroot/etc/machine-id' u 'rm -rf /data/sysroot/run' u 'rm -f /data/sysroot/etc/apk/world' u 'rm -f /data/sysroot/etc/apk/arch' u '[ ! -d /data/sysroot/etc/apk/protected_paths.d ] || rmdir /data/sysroot/etc/apk/protected_paths.d' u 'rm -f /data/sysroot/etc/apk/keys/{KEY}' u 'rm -f /data/sysroot/usr/lib/apk/db/installed' u 'rm -f /data/sysroot/usr/lib/apk/db/lock' u 'rm -f /data/sysroot/usr/lib/apk/db/scripts.tar.gz' u 'rm -f /data/sysroot/usr/lib/apk/db/triggers' u '[ ! -d /data/sysroot/usr/lib/apk/db ] || rmdir /data/sysroot/usr/lib/apk/db' u '[ ! -d /data/sysroot/usr/lib/apk/exec ] || rmdir /data/sysroot/usr/lib/apk/exec' u '[ ! -d /data/sysroot/usr/lib/apk ] || rmdir /data/sysroot/usr/lib/apk' u '[ ! -d /data/sysroot/usr/lib ] || rmdir /data/sysroot/usr/lib' u '[ ! -d /data/sysroot/usr ] || rmdir /data/sysroot/usr' u 'rm -f /data/sysroot/var/log/apk.log' u 'rm -f /data/sysroot/var/log/dinit.log' u '[ ! -d /data/sysroot/var/log ] || rmdir /data/sysroot/var/log' u 'rm -rf /data/sysroot/var/cache' u '[ ! -d /data/sysroot/var ] || rmdir /data/sysroot/var'
+e '{SRC}/{ARCH}/apk --repositories-file /dev/null --initdb --arch {ARCH} --keys-dir /data/sysroot/etc/apk/keys -X {SRC} --quiet add base' u '[ ! -x /data/sysroot/usr/bin/apk ] || /data/sysroot/usr/bin/apk --repositories-file /dev/null --quiet del $(cat /data/sysroot/etc/apk/world)' u 'rm -f /data/sysroot/etc/shells' u '[ ! -d /data/sysroot/usr/bin ] || ls -l /data/sysroot/usr/bin | {BB} awk '\''$(NF - 1) == "->" && $NF == "/data/sysroot/usr/bin/busybox" { print "/data/sysroot/usr/bin/" $(NF - 2) }'\'' | {BB} xargs -r rm' u '[ ! -d /data/sysroot/usr/bin ] || rmdir /data/sysroot/usr/bin' f 'apk did not put the base in: what it showed above says why' x
+e '/data/sysroot/usr/bin/apk --repositories-file /dev/null info -e base' s 'base' f 'the base is not all in apk'\''s database: the one missing from what it showed'
+e 'printf '\''%s\n'\'' '\''{SRC}'\'' > /data/sysroot/etc/apk/repositories' u 'rm -f /data/sysroot/etc/apk/repositories' n PACKAGES 'none'
+e '/data/sysroot/usr/bin/setfiles -q /data/sysroot/etc/selinux/targeted/contexts/files/file_contexts /data/sysroot' f 'setfiles could not label the tree: without system_file on them, only root could run its programs'
+e '/data/sysroot/usr/bin/setfiles -q -n -o - /data/sysroot/etc/selinux/targeted/contexts/files/file_contexts /data/sysroot' f 'a path kept another label than file_contexts gives it: each named above'
+e 'cat /data/sysroot/etc/passwd' s 'root:x:0:0::/data/sysroot/root:' s 'system:x:1000:1000::/data/sysroot/home/system:/data/sysroot/usr/bin/nologin' s 'shell:x:2000:2000::/data/sysroot/home/shell:/data/sysroot/usr/bin/nologin' s 'sshd:x:22:22:sshd:/dev/null:/data/sysroot/usr/bin/nologin' f 'Android'\''s own names and numbers for root, system and shell are not AOSP'\''s on this phone, or Alpine'\''s sshd is not there'
+e 'cat /data/sysroot/etc/group' s 'root:x:0:' s 'system:x:1000:' s 'shell:x:2000:' s 'inet:x:3003:system,shell' s 'sshd:x:22:' s 'nogroup:x:65533:' f 'Android'\''s own groups for root, system, shell and inet are not AOSP'\''s on this phone, or Alpine'\''s sshd and nogroup are not there'
+e 'cat /data/sysroot/etc/shadow' s 'root:*::0:::::' s 'system:!::0:::::' s 'shell:!::0:::::' s 'sshd:!::0:::::' f 'a user of etc/passwd is not locked, as each is until its password is set'
 p '3. The door, from this root shell'
-e '/data/andrux/usr/sbin/enter --guide -c '\''id -u'\''' c GUIDE
-e '/data/andrux/usr/sbin/enter root -c '\''id -u'\''' s '0' f 'the door could not enter root'\''s own session'
-e '/data/andrux/usr/sbin/enter -c '\''id -u'\''' u '[ ! -d /data/andrux/home/bin ] || rmdir /data/andrux/home/bin' s '2' f 'the door could not enter a session of the default user, bin' x
-e 'stat -c '\''%a %u %g %C %F %n'\'' /data/andrux/home/bin' s '700 2 2 u:object_r:media_rw_data_file:s0 directory /data/andrux/home/bin' f 'the default user'\''s home, made by the door at its first entry, is not as the table'\''s line home/* has it'
-p '4. The base read back'
-e 'stat -c '\''%a %u %g %C %F %n'\'' /data/andrux /data/andrux/usr /data/andrux/usr/bin /data/andrux/usr/sbin /data/andrux/usr/lib /data/andrux/usr/lib/andrux /data/andrux/usr/lib/andrux/view.d /data/andrux/usr/local /data/andrux/etc /data/andrux/etc/andrux /data/andrux/etc/andrux/conf /data/andrux/etc/andrux/env /data/andrux/etc/andrux/conf/limits /data/andrux/etc/skel /data/andrux/var /data/andrux/var/lib /data/andrux/var/log /data/andrux/run /data/andrux/tmp /data/andrux/home /data/andrux/root /data/andrux/usr/sbin/enter /data/andrux/usr/sbin/initrc /data/andrux/usr/sbin/andrux-layout /data/andrux/usr/sbin/andrux-put /data/andrux/usr/bin/su /data/andrux/usr/lib/andrux/layout /data/andrux/usr/lib/andrux/oneway.sh /data/andrux/usr/lib/andrux/environ.sh /data/andrux/usr/lib/andrux/users.sh /data/andrux/usr/lib/andrux/sshd-start /data/andrux/usr/lib/andrux/tmpfiles-boot /data/andrux/etc/passwd /data/andrux/etc/group' s '755 0 0 u:object_r:media_rw_data_file:s0 directory /data/andrux' s '755 0 0 u:object_r:media_rw_data_file:s0 directory /data/andrux/usr' s '755 0 0 u:object_r:system_file:s0 directory /data/andrux/usr/bin' s '755 0 0 u:object_r:system_file:s0 directory /data/andrux/usr/sbin' s '755 0 0 u:object_r:system_file:s0 directory /data/andrux/usr/lib' s '755 0 0 u:object_r:system_file:s0 directory /data/andrux/usr/lib/andrux' s '755 0 0 u:object_r:system_file:s0 directory /data/andrux/usr/lib/andrux/view.d' s '755 0 0 u:object_r:media_rw_data_file:s0 directory /data/andrux/usr/local' s '755 0 0 u:object_r:media_rw_data_file:s0 directory /data/andrux/etc' s '755 0 0 u:object_r:media_rw_data_file:s0 directory /data/andrux/etc/andrux' s '755 0 0 u:object_r:media_rw_data_file:s0 directory /data/andrux/etc/andrux/conf' s '755 0 0 u:object_r:media_rw_data_file:s0 directory /data/andrux/etc/andrux/env' s '755 0 0 u:object_r:media_rw_data_file:s0 directory /data/andrux/etc/andrux/conf/limits' s '755 0 0 u:object_r:media_rw_data_file:s0 directory /data/andrux/etc/skel' s '755 0 0 u:object_r:media_rw_data_file:s0 directory /data/andrux/var' s '755 0 0 u:object_r:media_rw_data_file:s0 directory /data/andrux/var/lib' s '755 0 0 u:object_r:media_rw_data_file:s0 directory /data/andrux/var/log' s '755 0 0 u:object_r:media_rw_data_file:s0 directory /data/andrux/run' s '1777 0 0 u:object_r:media_rw_data_file:s0 directory /data/andrux/tmp' s '755 0 0 u:object_r:media_rw_data_file:s0 directory /data/andrux/home' s '700 0 0 u:object_r:media_rw_data_file:s0 directory /data/andrux/root' s '755 0 0 u:object_r:system_file:s0 regular file /data/andrux/usr/sbin/enter' s '755 0 0 u:object_r:system_file:s0 regular file /data/andrux/usr/sbin/initrc' s '755 0 0 u:object_r:system_file:s0 regular file /data/andrux/usr/sbin/andrux-layout' s '755 0 0 u:object_r:system_file:s0 regular file /data/andrux/usr/sbin/andrux-put' s '755 0 0 u:object_r:system_file:s0 regular file /data/andrux/usr/bin/su' s '644 0 0 u:object_r:system_file:s0 regular file /data/andrux/usr/lib/andrux/layout' s '644 0 0 u:object_r:system_file:s0 regular file /data/andrux/usr/lib/andrux/oneway.sh' s '644 0 0 u:object_r:system_file:s0 regular file /data/andrux/usr/lib/andrux/environ.sh' s '644 0 0 u:object_r:system_file:s0 regular file /data/andrux/usr/lib/andrux/users.sh' s '755 0 0 u:object_r:system_file:s0 regular file /data/andrux/usr/lib/andrux/sshd-start' s '755 0 0 u:object_r:system_file:s0 regular file /data/andrux/usr/lib/andrux/tmpfiles-boot' s '644 0 0 u:object_r:media_rw_data_file:s0 regular file /data/andrux/etc/passwd' s '644 0 0 u:object_r:media_rw_data_file:s0 regular file /data/andrux/etc/group'
-e 'stat -c '\''%a %u %g %F %n'\'' /data/andrux/bin /data/andrux/sbin /data/andrux/lib' s '777 0 0 symbolic link /data/andrux/bin' s '777 0 0 symbolic link /data/andrux/sbin' s '777 0 0 symbolic link /data/andrux/lib'
-e 'for p in /data/andrux/bin /data/andrux/sbin /data/andrux/lib; do ls -1Zd $p; done' s 'u:object_r:media_rw_data_file:s0 /data/andrux/bin' s 'u:object_r:media_rw_data_file:s0 /data/andrux/sbin' s 'u:object_r:media_rw_data_file:s0 /data/andrux/lib'
-e 'readlink /data/andrux/bin /data/andrux/sbin /data/andrux/lib' s 'usr/bin' s 'usr/sbin' s 'usr/lib'
+e '/data/sysroot/usr/bin/enter --guide root -c '\''id -u'\''' c GUIDE
+e '/data/sysroot/usr/bin/enter root -c '\''id -u'\''' s '0' f 'the door could not enter root'\''s own session'
+p '4. Root'\''s password, asked by passwd itself, as setup-alpine does; su asks it'
+t '/data/sysroot/usr/bin/enter root -c passwd'
+p '5. A user, if you want one; the install ends with root alone without'
+q USER user 'no' 'Take a user? Its name, sys, Android'\''s uid 3 that nothing runs as, the one suggested, a new name, or no' o --user
+q GROUPS groups 'none' 'Groups it joins beside inet, as media_rw for the phone'\''s shared storage at /data/media/0: names with a comma between them, or none' o --group n USER 'no'
+e 'id -u {USER} 2>/dev/null || { [ {USER} = sys ] && echo 3; } || echo new' c UID n USER 'no'
+e '/data/sysroot/usr/bin/enter root -c '\''adduser -D -H -s /data/sysroot/usr/bin/sh {USER}'\''' f 'busybox'\''s adduser did not make {USER}' w UID 'new'
+e 'sed -i '\''/^{USER}:/d'\'' /data/sysroot/etc/passwd /data/sysroot/etc/shadow' n UID 'new'
+e 'printf '\''%s\n'\'' '\''{USER}:x:{UID}:{UID}::/data/sysroot/home/{USER}:/data/sysroot/usr/bin/sh'\'' >> /data/sysroot/etc/passwd' f '{USER} could not be taken: its line of etc/passwd' n UID 'new'
+e 'printf '\''%s\n'\'' '\''{USER}:*::0:::::'\'' >> /data/sysroot/etc/shadow' f '{USER} could not be taken: its line of etc/shadow, * until its password is set, so a key lets it in' n UID 'new'
+e '/data/sysroot/usr/bin/enter root -c '\''addgroup {USER} inet'\''' f '{USER} is not in inet, without which Android opens it no network' n USER 'no'
+e 'for g in $(echo {GROUPS} | tr , '\'' '\''); do grep -q "^$g:" /data/sysroot/etc/group || printf '\''%s:x:%s:\n'\'' "$g" "$(id -g "$g")" >> /data/sysroot/etc/group; /data/sysroot/usr/bin/enter root -c "addgroup {USER} $g" || exit 1; done' f 'a group is none Android or etc/group knows: the one named above' n GROUPS 'none'
+e '/data/sysroot/usr/bin/enter root -c '\''id {USER}'\''' c IDS n USER 'no'
+t '/data/sysroot/usr/bin/enter root -c '\''passwd {USER}'\''' n USER 'no'
+p '6. The base read back'
+e 'stat -c '\''%a %u %g %F %n'\'' /data/sysroot /data/sysroot/usr /data/sysroot/usr/bin /data/sysroot/usr/lib /data/sysroot/usr/lib/base /data/sysroot/usr/local /data/sysroot/usr/local/bin /data/sysroot/usr/local/lib /data/sysroot/usr/local/share /data/sysroot/usr/share /data/sysroot/usr/share/man /data/sysroot/usr/share/misc /data/sysroot/usr/sbin /data/sysroot/bin /data/sysroot/sbin /data/sysroot/lib /data/sysroot/etc /data/sysroot/etc/skel /data/sysroot/etc/opt /data/sysroot/etc/crontabs /data/sysroot/etc/crontabs/root /data/sysroot/etc/periodic /data/sysroot/etc/periodic/15min /data/sysroot/etc/periodic/hourly /data/sysroot/etc/periodic/daily /data/sysroot/etc/periodic/weekly /data/sysroot/etc/periodic/monthly /data/sysroot/etc/enter.conf /data/sysroot/etc/solo.conf /data/sysroot/etc/hostname /data/sysroot/etc/hosts /data/sysroot/etc/profile /data/sysroot/etc/profile.d /data/sysroot/etc/profile.d/20locale.sh /data/sysroot/etc/profile.d/README /data/sysroot/etc/shells /data/sysroot/etc/os-release /data/sysroot/var /data/sysroot/var/lib /data/sysroot/var/lib/misc /data/sysroot/var/log /data/sysroot/var/cache /data/sysroot/var/cache/misc /data/sysroot/var/local /data/sysroot/var/mail /data/sysroot/var/opt /data/sysroot/var/spool /data/sysroot/var/spool/cron /data/sysroot/var/spool/cron/crontabs /data/sysroot/var/spool/mail /data/sysroot/var/run /data/sysroot/var/lock /data/sysroot/var/tmp /data/sysroot/var/empty /data/sysroot/run /data/sysroot/tmp /data/sysroot/home /data/sysroot/opt /data/sysroot/srv /data/sysroot/root /data/sysroot/usr/bin/base-layout /data/sysroot/usr/lib/base/layout /data/sysroot/usr/lib/base/users /data/sysroot/usr/lib/os-release /data/sysroot/etc/passwd /data/sysroot/etc/group /data/sysroot/etc/shadow' s '755 0 0 directory /data/sysroot' s '755 0 0 directory /data/sysroot/usr' s '755 0 0 directory /data/sysroot/usr/bin' s '755 0 0 directory /data/sysroot/usr/lib' s '755 0 0 directory /data/sysroot/usr/lib/base' s '755 0 0 directory /data/sysroot/usr/local' s '755 0 0 directory /data/sysroot/usr/local/bin' s '755 0 0 directory /data/sysroot/usr/local/lib' s '755 0 0 directory /data/sysroot/usr/local/share' s '755 0 0 directory /data/sysroot/usr/share' s '755 0 0 directory /data/sysroot/usr/share/man' s '755 0 0 directory /data/sysroot/usr/share/misc' s '777 0 0 symbolic link /data/sysroot/usr/sbin' s '777 0 0 symbolic link /data/sysroot/bin' s '777 0 0 symbolic link /data/sysroot/sbin' s '777 0 0 symbolic link /data/sysroot/lib' s '755 0 0 directory /data/sysroot/etc' s '755 0 0 directory /data/sysroot/etc/skel' s '755 0 0 directory /data/sysroot/etc/opt' s '755 0 0 directory /data/sysroot/etc/crontabs' s '600 0 0 regular file /data/sysroot/etc/crontabs/root' s '755 0 0 directory /data/sysroot/etc/periodic' s '755 0 0 directory /data/sysroot/etc/periodic/15min' s '755 0 0 directory /data/sysroot/etc/periodic/hourly' s '755 0 0 directory /data/sysroot/etc/periodic/daily' s '755 0 0 directory /data/sysroot/etc/periodic/weekly' s '755 0 0 directory /data/sysroot/etc/periodic/monthly' s '644 0 0 regular file /data/sysroot/etc/enter.conf' s '644 0 0 regular file /data/sysroot/etc/solo.conf' s '644 0 0 regular file /data/sysroot/etc/hostname' s '644 0 0 regular file /data/sysroot/etc/hosts' s '644 0 0 regular file /data/sysroot/etc/profile' s '755 0 0 directory /data/sysroot/etc/profile.d' s '644 0 0 regular file /data/sysroot/etc/profile.d/20locale.sh' s '644 0 0 regular file /data/sysroot/etc/profile.d/README' s '644 0 0 regular file /data/sysroot/etc/shells' s '777 0 0 symbolic link /data/sysroot/etc/os-release' s '755 0 0 directory /data/sysroot/var' s '755 0 0 directory /data/sysroot/var/lib' s '755 0 0 directory /data/sysroot/var/lib/misc' s '755 0 0 directory /data/sysroot/var/log' s '755 0 0 directory /data/sysroot/var/cache' s '755 0 0 directory /data/sysroot/var/cache/misc' s '755 0 0 directory /data/sysroot/var/local' s '755 0 0 directory /data/sysroot/var/mail' s '755 0 0 directory /data/sysroot/var/opt' s '755 0 0 directory /data/sysroot/var/spool' s '755 0 0 directory /data/sysroot/var/spool/cron' s '777 0 0 symbolic link /data/sysroot/var/spool/cron/crontabs' s '777 0 0 symbolic link /data/sysroot/var/spool/mail' s '777 0 0 symbolic link /data/sysroot/var/run' s '777 0 0 symbolic link /data/sysroot/var/lock' s '1777 0 0 directory /data/sysroot/var/tmp' s '555 0 0 directory /data/sysroot/var/empty' s '755 0 0 directory /data/sysroot/run' s '1777 0 0 directory /data/sysroot/tmp' s '755 0 0 directory /data/sysroot/home' s '755 0 0 directory /data/sysroot/opt' s '755 0 0 directory /data/sysroot/srv' s '700 0 0 directory /data/sysroot/root' s '755 0 0 regular file /data/sysroot/usr/bin/base-layout' s '644 0 0 regular file /data/sysroot/usr/lib/base/layout' s '644 0 0 regular file /data/sysroot/usr/lib/base/users' s '644 0 0 regular file /data/sysroot/usr/lib/os-release' s '644 0 0 regular file /data/sysroot/etc/passwd' s '644 0 0 regular file /data/sysroot/etc/group' s '600 0 0 regular file /data/sysroot/etc/shadow'
+e 'for p in /data/sysroot /data/sysroot/usr /data/sysroot/usr/bin /data/sysroot/usr/lib /data/sysroot/usr/lib/base /data/sysroot/usr/local /data/sysroot/usr/local/bin /data/sysroot/usr/local/lib /data/sysroot/usr/local/share /data/sysroot/usr/share /data/sysroot/usr/share/man /data/sysroot/usr/share/misc /data/sysroot/usr/sbin /data/sysroot/bin /data/sysroot/sbin /data/sysroot/lib /data/sysroot/etc /data/sysroot/etc/skel /data/sysroot/etc/opt /data/sysroot/etc/crontabs /data/sysroot/etc/crontabs/root /data/sysroot/etc/periodic /data/sysroot/etc/periodic/15min /data/sysroot/etc/periodic/hourly /data/sysroot/etc/periodic/daily /data/sysroot/etc/periodic/weekly /data/sysroot/etc/periodic/monthly /data/sysroot/etc/enter.conf /data/sysroot/etc/solo.conf /data/sysroot/etc/hostname /data/sysroot/etc/hosts /data/sysroot/etc/profile /data/sysroot/etc/profile.d /data/sysroot/etc/profile.d/20locale.sh /data/sysroot/etc/profile.d/README /data/sysroot/etc/shells /data/sysroot/etc/os-release /data/sysroot/var /data/sysroot/var/lib /data/sysroot/var/lib/misc /data/sysroot/var/log /data/sysroot/var/cache /data/sysroot/var/cache/misc /data/sysroot/var/local /data/sysroot/var/mail /data/sysroot/var/opt /data/sysroot/var/spool /data/sysroot/var/spool/cron /data/sysroot/var/spool/cron/crontabs /data/sysroot/var/spool/mail /data/sysroot/var/run /data/sysroot/var/lock /data/sysroot/var/tmp /data/sysroot/var/empty /data/sysroot/run /data/sysroot/tmp /data/sysroot/home /data/sysroot/opt /data/sysroot/srv /data/sysroot/root /data/sysroot/usr/bin/base-layout /data/sysroot/usr/lib/base/layout /data/sysroot/usr/lib/base/users /data/sysroot/usr/lib/os-release /data/sysroot/etc/passwd /data/sysroot/etc/group /data/sysroot/etc/shadow; do ls -1Zd $p; done' s 'u:object_r:media_rw_data_file:s0 /data/sysroot' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/usr' s 'u:object_r:system_file:s0 /data/sysroot/usr/bin' s 'u:object_r:system_file:s0 /data/sysroot/usr/lib' s 'u:object_r:system_file:s0 /data/sysroot/usr/lib/base' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/usr/local' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/usr/local/bin' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/usr/local/lib' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/usr/local/share' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/usr/share' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/usr/share/man' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/usr/share/misc' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/usr/sbin' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/bin' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/sbin' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/lib' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/skel' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/opt' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/crontabs' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/crontabs/root' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/periodic' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/periodic/15min' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/periodic/hourly' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/periodic/daily' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/periodic/weekly' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/periodic/monthly' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/enter.conf' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/solo.conf' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/hostname' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/hosts' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/profile' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/profile.d' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/profile.d/20locale.sh' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/profile.d/README' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/shells' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/os-release' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/lib' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/lib/misc' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/log' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/cache' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/cache/misc' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/local' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/mail' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/opt' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/spool' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/spool/cron' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/spool/cron/crontabs' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/spool/mail' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/run' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/lock' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/tmp' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/empty' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/run' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/tmp' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/home' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/opt' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/srv' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/root' s 'u:object_r:system_file:s0 /data/sysroot/usr/bin/base-layout' s 'u:object_r:system_file:s0 /data/sysroot/usr/lib/base/layout' s 'u:object_r:system_file:s0 /data/sysroot/usr/lib/base/users' s 'u:object_r:system_file:s0 /data/sysroot/usr/lib/os-release' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/passwd' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/group' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/shadow'
+e 'for p in /data/sysroot/usr/sbin /data/sysroot/bin /data/sysroot/sbin /data/sysroot/lib /data/sysroot/etc/os-release /data/sysroot/var/spool/cron/crontabs /data/sysroot/var/spool/mail /data/sysroot/var/run /data/sysroot/var/lock; do readlink $p; done' s 'bin' s 'usr/bin' s 'usr/bin' s 'usr/lib' s '../usr/lib/os-release' s '../../../etc/crontabs' s '../mail' s '../run' s '../run/lock'
 end

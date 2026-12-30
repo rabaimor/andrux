@@ -33,7 +33,7 @@ tree() {
 }
 {
 	printf '%s\n' "NL='" "'" 'put() { print -r -- "$1"; }' 'putn() { print -rn -- "$1"; }' 'say() { put "$*"; }' \
-		"self=install BASE=base R=$R KEEP=$R.data BB=$RIG_BUSYBOX n=0 over= caps= eof=0 done_u= back_cmd= back_want= mode=run undo=1 renew=\${RENEW-}"
+		"self=install again=install BASE=base R=$R KEEP=$R.data BB=$RIG_BUSYBOX n=0 over= caps= eof=0 done_u= back_cmd= back_want= mode=run undo=1 renew=\${RENEW-}"
 	part install-steps.sh.in; part install-undo.sh.in
 	# the undo lines in the installer's own forms, the last step's first
 	printf '%s\n' "all_u=\$(cat $RIG/undo)\$NL" 'if [ "$renew" = keep ]; then keepout; else undoall; fi'

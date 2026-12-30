@@ -41,7 +41,7 @@
 #                  must print what base-layout expect prints
 #   @srcsums       the sums of the files @layout copies, read at their source
 #                  before anything is written
-#   @relsums       the release's files summed the same way
+#   @relsums       the folder of packages held against its own SHA256SUMS
 #   @root          the empty root alone, made in {STAGE} and renamed up
 #   @bootstrap     the base put in by name by the release's own apk
 #   @labels        every path's SELinux label, by setfiles, from the base's
@@ -61,7 +61,7 @@ title The installer: andrux put on a phone at {ROOT}, from scratch
 note Every step of the installer, as it runs, with what it must show and its undo; the installer is made from this list by `rig/phase-lines.py script`.
 open adb -s <its serial> shell
 open su
-open sh /data/local/tmp/andrux-release/install --walk
+open sh install --packages /data/local/tmp/andrux-packages --walk
 
 == 1. Who, and the names free
 do    id -u
@@ -106,9 +106,9 @@ do    case $(uname -m) in aarch64) echo aarch64 ;; armv7l|armv8l) echo armv7 ;; 
 capture ARCH
 do    [ -f {SRC}/{ARCH}/apk ] && [ -f {SRC}/{ARCH}/busybox ] && echo there
 show  there
-fails this release holds no programs for this phone's processor, {ARCH}: its base programs are built for one processor each
+fails the folder of packages holds no apk and busybox for this phone's processor, {ARCH}
 do    chmod 755 {SRC}/{ARCH}/apk {SRC}/{ARCH}/busybox
-fails the release's apk and busybox could not be made programs: push the release to a folder on /data, as /data/local/tmp/andrux-release
+fails apk and busybox could not be made programs: put the packages in a folder on /data, as /data/local/tmp/andrux-packages
 @relsums
 
 == 2. The base, by apk

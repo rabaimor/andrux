@@ -99,7 +99,7 @@ Every decision so far, and what is still open; started 2026-11-26, brought to 20
 - Every library carries its version in its name, as on Linux, meson's and cmake's among them, which name an Android library without one (12-20 00:04).
 - Static libraries are dropped from packages, as Arch's `!staticlibs`; a package opts in to ship its own.
 - The package manager runs as root, and the whole tree has Linux's permissions: no unprivileged app may install anything.
-- Every package is built from source; a local update rebuilds what is compiled in.
+- **Source first, on the phone** (2026-11-26, said again up to 2026-12-30): the installer and every update build the packages on the phone itself, in a temporary build environment that goes away after, from the public recipes, with the user's own choices compiled in. No default assumes a PC. A folder of packages built before, on any machine, can be given to the installer in place of building; a repository of built packages is an option for later. Until the phone's own build is there, the folder is the one way.
 
 ### Releases
 

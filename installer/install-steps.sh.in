@@ -123,6 +123,8 @@ e() {
 	done
 	n=$((n + 1))
 	if [ "$undo" = 1 ]; then
+		# what only --packages writes is this installer's with it alone
+		if [ "$ew" = PACKAGES ] && ! held "$ek" "$ew" "$et"; then return 0; fi
 		if [ -n "$eu" ]; then fill "$eu"; all_u=$F-$NL$all_u; fi
 		return 0
 	fi
@@ -202,7 +204,7 @@ stop() {
 	later
 }
 later() {
-	say "[*] left as it is: sh $self --undo takes back what this run left, whenever you want, or the lines above as root, in their order"
+	say "[*] left as it is: sh $again --undo takes back what this run left, whenever you want, or the lines above as root, in their order"
 	exit 1
 }
 # one line of a way back, shown and run: it must end with 0 and show nothing
@@ -212,7 +214,7 @@ undoline() {
 	if [ "$mode" = walk ]; then
 		ask "    Enter runs it, q stops the way back here: "
 		if [ "$eof" = 1 ] || [ -n "$ans" ]; then
-			say "[-] the way back stopped before this line: sh $self --undo takes back what is left"
+			say "[-] the way back stopped before this line: sh $again --undo takes back what is left"
 			return 1
 		fi
 	fi

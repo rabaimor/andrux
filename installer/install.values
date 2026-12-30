@@ -4,11 +4,16 @@
 
 # ROOT and STAGE come from the layout file, by lines.py, never from here.
 
-# the release folder, the installer's own, found from its own place: a folder
-# a processor in it, each the static apk and busybox, the signed index and
-# the base's packages
-SRC       run       the installer's own folder
+# the folder of packages, --packages's or the installer's own: a folder a
+# processor in it, each the static apk and busybox, the signed index and the
+# packages; keys; and SHA256SUMS
+SRC       run       --packages's folder, else the installer's own
 
 # the release's own busybox for the phone's processor, for what Android 7 to 9
 # lack in /system/bin or take otherwise; installer/README.md has the list
 BB        run       busybox in SRC's folder of the phone's processor
+
+# the one public key in SRC's keys, its file's name; and the folder --packages
+# names, or none
+KEY       run       the key's file name
+PACKAGES  run       --packages's folder, or none

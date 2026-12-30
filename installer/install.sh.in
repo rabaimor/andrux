@@ -4,11 +4,12 @@
 # solution's own shell. Android's own sh and /system/bin, and the release's
 # own busybox for what an older Android lacks there; nothing of any app's.
 #
-# The release is this file with its folders beside it, keys and one for each
-# processor, pushed to the phone whole, as by adb from a computer:
-#   adb -s <serial> push <release>/. /data/local/tmp/andrux-release/
-# then, in a root shell on the phone:
-#   sh /data/local/tmp/andrux-release/install --walk
+# It puts andrux in from a folder of packages, built on this phone or
+# anywhere else: a folder for each processor, as abuild makes it, with the
+# static apk and busybox in it, keys with the key they are signed with, and
+# SHA256SUMS. It is the folder this file lies in, or the one --packages names:
+#   sh install --packages /data/local/tmp/andrux-packages
+# This file knows no version of any package, so it fits every such folder.
 #
 # Its steps are one list, each step one command with what it must show and
 # the undo that takes it back; each step shows its full command as it runs.
@@ -16,13 +17,16 @@
 # own view of the mounts, which it enters itself, so every way in gives the
 # same result; a shell that can't is refused whole, before any step.
 #
-# usage: sh install [--walk | --guide] [--user NAME [--group NAME]...]
-#        sh install [--walk | --guide] --undo [--keep [PATH]] | --restore [PATH]
+# usage: sh install [--packages DIR] [--walk | --guide] [--user NAME [--group NAME]...]
+#        sh install [--packages DIR] [--walk | --guide] --undo [--keep [PATH]] | --restore [PATH]
 #   (nothing)  each step shown, then run; it stops only at a step that shows
 #              anything else than it must, or ends with another code, and
 #              then offers its way back; on a terminal it asks root's
 #              password and whether to take a user, as setup-alpine does,
 #              and with none it ends with root alone
+#   --packages the folder of packages, its full path, in place of this
+#              file's own; it becomes apk's repository, so apk add takes the
+#              rest from it, and stays where it is for that
 #   --user     the user to take, answered beforehand: a name of Android's
 #              own, sys the one suggested, or a new one; no for none
 #   --group    a group it joins beside inet, once a group
@@ -90,11 +94,13 @@ refuse() { put "[-] andrux-install: $*; nothing was done" >&2; exit 2; }
 usage() {
 	say "install: andrux put on this phone at @ROOT@, from scratch, as root."
 	say ""
-	say "usage: sh $0 [--walk | --guide] [--user NAME [--group NAME]...]"
-	say "       sh $0 [--walk | --guide] --undo [--keep [PATH]] | --restore [PATH]"
+	say "usage: sh $0 [--packages DIR] [--walk | --guide] [--user NAME [--group NAME]...]"
+	say "       sh $0 [--packages DIR] [--walk | --guide] --undo [--keep [PATH]] | --restore [PATH]"
 	say "  (nothing)  each step shown, then run; it stops only at a step that"
 	say "             shows anything else than it must, and offers its way back;"
 	say "             on a terminal it asks root's password and for a user"
+	say "  --packages the folder of packages, its full path; without it, the one this"
+	say "             file lies in. Named, it becomes the repository apk add uses"
 	say "  --user     the user to take: Android's own, sys the one suggested, or a"
 	say "             new name; no for none, as with no terminal to ask on"
 	say "  --group    a group it joins beside inet, once a group"
@@ -120,6 +126,7 @@ ininit=0
 # the answers given beforehand, by the word that keeps each
 a_USER=
 a_GROUPS=
+a_PACKAGES=
 while [ $# -gt 0 ]; do
 	case $1 in
 	--walk|--guide) [ "$mode" = run ] || refuse "one of --walk and --guide at a time"; mode=${1#--} ;;
@@ -136,9 +143,11 @@ while [ $# -gt 0 ]; do
 		--group) a_GROUPS=${a_GROUPS:+$a_GROUPS,}$2 ;;
 		esac
 		shift ;;
+	--packages)
+		case ${2-} in /*) a_PACKAGES=${2%/}; shift ;; *) refuse "--packages needs the folder's full path after it" ;; esac ;;
 	--in-init) ininit=1 ;;
 	-h|--help) usage; exit 0 ;;
-	*) refuse "no word '$1' here: --walk, --guide, --user, --group, --undo, --keep and --restore are, and -h shows them" ;;
+	*) refuse "no word '$1' here: --packages, --walk, --guide, --user, --group, --undo, --keep and --restore are, and -h shows them" ;;
 	esac
 	shift
 done
@@ -166,11 +175,23 @@ esac
 case $self in
 *[!A-Za-z0-9._/-]*) refuse "its path, $self, holds a character a line would have to quote: push the release to a plain folder, as /data/local/tmp/andrux-release" ;;
 esac
-# the release: this file's own folder, a folder a processor in it, each the
-# base's packages, their index, apk and busybox, and keys, the key the
-# index is signed with
-SRC=${self%/*}
-[ -f "$SRC/aarch64/apk" ] || [ -f "$SRC/armv7/apk" ] || [ -f "$SRC/x86_64/apk" ] || refuse "no folder of packages beside it in $SRC: push the release whole, this file and its folders"
+# the folder of packages, --packages's or this file's own: a folder a
+# processor in it, each the packages, their index, apk and busybox, and keys,
+# the one key the index is signed with. again: how this file is called anew
+SRC=${a_PACKAGES:-${self%/*}}
+again=$self${a_PACKAGES:+ --packages $a_PACKAGES}
+case $SRC in
+*[!A-Za-z0-9._/-]*) refuse "the folder of packages, $SRC, has a character a line would have to quote: give it a plain path, as /data/local/tmp/andrux-packages" ;;
+esac
+[ -f "$SRC/aarch64/apk" ] || [ -f "$SRC/armv7/apk" ] || [ -f "$SRC/x86_64/apk" ] || refuse "no packages in $SRC, a folder a processor with apk and busybox in it: name their folder with --packages"
+c_KEY=
+for q in "$SRC"/keys/*.pub; do
+	[ -f "$q" ] || continue
+	[ -z "$c_KEY" ] || refuse "more than one key in $SRC/keys: the packages are signed with one"
+	c_KEY=${q##*/}
+done
+[ -n "$c_KEY" ] || refuse "no key in $SRC/keys, NAME.pub, which the packages are signed with"
+c_PACKAGES=${a_PACKAGES:-none}
 # BB: the release's own busybox for this phone's processor. What Android 7
 # to 9 lack in /system/bin, or take otherwise, is asked of it on every
 # Android, so each gives the same result: nsenter, awk, sha256sum, mv -T,
@@ -200,11 +221,13 @@ if [ "$mode" != guide ]; then
 		say "[*] this shell: uid 0, SELinux context $ctx, in init's own view of the mounts: $inview"
 		[ -n "$vinit" ] || refuse "this root shell can't read init's view of the mounts, /proc/1/ns/mnt, standing in $ctx, as an app's own domain would; andrux's door enters that view at every entry: run it from your root solution's su"
 		[ "/proc/1/root$self" -ef "$self" ] || refuse "init's own view of the mounts holds no such file at $self, where this one is: push the release to a folder every view shares, as /data/local/tmp"
+		[ "/proc/1/root$SRC" -ef "$SRC" ] || refuse "init's own view of the mounts holds no such folder at $SRC: put the packages in one every view shares, as /data/local/tmp/andrux-packages"
 		pe=$("$BB" nsenter --mount=/proc/1/ns/mnt -- /system/bin/sh -c : 2>&1) || refuse "this root shell can't enter init's view of the mounts, standing in $ctx: nsenter said '$pe'; andrux's door enters that view at every entry: run it from your root solution's su"
 		words=--in-init
 		[ "$mode" = run ] || words="$words --$mode"
 		[ "$undo" = 0 ] || words="$words --undo"
 		[ -z "$renew" ] || words="$words --$renew $KEEP"
+		[ -z "$a_PACKAGES" ] || words="$words --packages $a_PACKAGES"
 		[ -z "$a_USER" ] || words="$words --user $a_USER"
 		[ -z "$a_GROUPS" ] || words="$words --group $a_GROUPS"
 		say "[*] on in init's own view, so every way in gives the same result:"
@@ -221,7 +244,8 @@ restoreonly=0
 if [ "$renew" = restore ] && [ -d "$R/usr/bin" ]; then restoreonly=1; undo=1; fi
 n=0
 over=
-caps=
+# the words kept from the start: the key's name, and --packages's folder or none
+caps='KEY PACKAGES'
 ans=
 eof=0
 back_cmd=

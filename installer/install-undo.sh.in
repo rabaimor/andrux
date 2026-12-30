@@ -129,7 +129,7 @@ undoall() {
 		say "[-] $nu of the $np paths there are none this installer makes, so the tree is in use, or not its own:"
 		showout "$unk" '      '
 		say "[*] nothing was taken back. With --keep they are set aside first, in $KEEP, and the rest goes:"
-		say "    sh $self --undo --keep"
+		say "    sh $again --undo --keep"
 		exit 1
 	fi
 	say "[*] $np paths there, each one this installer makes"
@@ -254,9 +254,9 @@ keepout() {
 		rel=${q#"$R"/}
 		case $rel in */*) [ -d "$KEEP/tree/${rel%/*}" ] || undoline "mkdir -p $KEEP/tree/${rel%/*}" || exit 1 ;; esac
 		say "[*] $BB mv -n -T $q $KEEP/tree/$rel"
-		rmove "$q" "$KEEP/tree/$rel" || { say "[-] it was not moved by rename: nothing more runs; what moved waits in $KEEP/tree, and sh $self --restore $KEEP moves it back"; exit 1; }
+		rmove "$q" "$KEEP/tree/$rel" || { say "[-] it was not moved by rename: nothing more runs; what moved waits in $KEEP/tree, and sh $again --restore $KEEP moves it back"; exit 1; }
 	done
-	say "[+] the users' data is aside in $KEEP, restored by: sh $self --restore $KEEP"
+	say "[+] the users' data is aside in $KEEP, restored by: sh $again --restore $KEEP"
 	say "[*] now the rest of the tree taken away"
 	undoall
 }

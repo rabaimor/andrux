@@ -6,6 +6,8 @@ Read before touching anything of andrux's. The current direction, short; its rec
 
 - Complete Android toward a full Linux system: no chroot, no container, no virtual machine; Android's own tools stay first-class.
 - Universal Android packages, built from source against bionic, are the focus; musl only for a program that exists for nothing else.
+- **Source first, on the phone itself:** installing and updating build the packages on the phone, in a temporary build environment that goes away after, from the public recipes, with the user's own choices compiled in. Nothing assumes a PC, or one faster than the phone. Built packages come second: a folder of them given to the installer, or a repository, as an option.
+- **What is public is what there is:** nothing is built from a recipe or a source that is not online already, so the public repositories never have anything to catch up with.
 
 ## The stance
 
@@ -29,7 +31,7 @@ Read before touching anything of andrux's. The current direction, short; its rec
 - **Built and tested with Android's userspace stopped:** the base leans on nothing Android's Java side provides; with Android running, andrux uses what Android owns, as Android has it.
 - **Small files, in code as in docs:** one module per command, each opening with its own summary; a source file past 300 lines splits by topic, and a check fails the build that keeps one.
 - **A change updates its piece's `status.md` and the README's tracker in the same go,** by `private/tracker/build.py <piece>`; the map is `private/README.md`, and what is left before 1.0 is `private/release/to-1.0.md`.
-- **Committed and pushed as it lands:** every bit of progress, the day it is made, in every repository of the project; no pile waits before 1.0.
+- **Committed and pushed as it lands:** every bit of progress, the moment it is made, in every repository of the project, each of them public; no pile waits before 1.0.
 - **A commit keeps its `Co-Authored-By` line and never a session link:** a link that opens for one person has no place in a public project; the hook `private/commit-msg.sh` takes it out.
 - **The README says where the project stands:** until 1.0 it says the first real release is still ahead, and it is kept current on decisions, directions and how much is done.
 - **No license until its owner picks one:** none is added, proposed or asked about, and having none holds nothing back.

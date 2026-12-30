@@ -6,12 +6,13 @@
 # Android's own tools lack; OUT/keys the public key it is signed
 # with, which the installer puts in the root before the first package.
 #
-# usage: release.sh REPO KEY OUT ARCH[,ARCH...] PACKAGE...
+# usage: release.sh REPO KEY OUT ARCH[,ARCH...] PACKAGE... | all
 #   REPO     the repository, a folder a processor, as abuild makes it
 #   KEY      the private key that signs the index, its .pub beside it
 #   OUT      the release folder, made anew; never REPO
 #   ARCH     aarch64, armv7 or x86_64, apk's names
-#   PACKAGE  the base by name, as the installer puts it in
+#   PACKAGE  the base by name, as the installer puts it in; all, alone, takes
+#            every package of REPO with its index as it is, signed with KEY
 # From PATH: apk, and abuild-sign, with CBUILD set for it. Holds no path of
 # its own.
 set -u
@@ -35,13 +36,20 @@ rm -rf "$OUT" && mkdir -p "$OUT/keys" && cp "$kd/${KEY##*/}.pub" "$OUT/keys/" ||
 for a in $(echo "$ARCHES" | tr , ' '); do
 	o=$OUT/$a
 	mkdir "$o" || exit 1
+	if [ "$*" = all ]; then
+		cp --reflink=auto "$REPO/$a"/*.apk "$REPO/$a/APKINDEX.tar.gz" "$o"/ || die "$a: the repository could not be copied"
+		tar -tzf "$o/APKINDEX.tar.gz" 2> /dev/null | grep -qx ".SIGN.RSA.${KEY##*/}.pub" || die "$a: the repository's index is not signed with ${KEY##*/}"
+	else
 	# the base and every dependency, by apk's own resolver, each package's
 	# signature checked against the key
 	apk fetch --arch "$a" --repositories-file /dev/null --no-cache -X "$REPO" --keys-dir "$kd" -R -o "$o" "$@" > /dev/null || die "$a: apk could not fetch the base"
+	# apk 3 ends with 0 even when it knows no such package
+	ls "$o"/*.apk > /dev/null 2>&1 || die "$a: apk fetched nothing, its words above"
 	# the index as abuild makes it, noarch packages filed under the
 	# processor, then signed
 	(cd "$o" && apk index --keys-dir "$kd" --rewrite-arch "$a" -o APKINDEX.tar.gz $(ls *.apk) > /dev/null) || die "$a: no index"
 	(cd "$o" && abuild-sign -k "$KEY" -p "${KEY##*/}.pub" APKINDEX.tar.gz > /dev/null) || die "$a: the index not signed"
+	fi
 	# the static apk that puts the base in and the installer's busybox, each
 	# from its own package
 	for p in apk-tools/apk busybox/busybox; do
