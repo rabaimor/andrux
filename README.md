@@ -127,7 +127,7 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 Not for everyone yet: `install` is the newest, but nothing makes its packages on your phone so far. What it does:
 
 - One script, run as root, at your own responsibility: `sh install --packages <folder>`, packages built from [the recipes](../../../andrux-aports). Building them on the phone comes next, as the default.
-- A step that prints anything else than it must stops it; it then offers to take back every step done. `--walk` waits for your Enter at each step, `--guide` only shows them.
+- A step that prints anything else than it must stops it; it offers to take back all it did. `--walk` waits for your Enter at each step, `--guide` only shows them.
 - It asks for root's password, and whether you want a user besides root, no unless you say so, as Alpine's `setup-alpine` does.
 - It makes `/data/sysroot` and nothing else on storage; `--undo` takes it away again.
 - Its sources: [installer](installer/README.md).
