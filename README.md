@@ -35,7 +35,7 @@ Every decision, with what is still open: [direction](docs/direction.md).
 
 ### The way to 1.0: stages 0 to 5, now in stage 0
 
-As of 2026-12-30, of 49 steps: 27 done, 3 under way, 5 built and not yet run, 9 decided, 1 being looked into, 4 open.
+As of 2026-12-30, of 49 steps: 27 done, 4 under way, 5 built and not yet run, 8 decided, 1 being looked into, 4 open.
 A check means it runs on a real phone; what is still missing is a step of its own.
 
 #### Stage 0: the base and its tools, 25 of 30 done
@@ -80,7 +80,7 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [x] Sleep stays Android's own; a packet wakes the phone. Runs on a phone since 2026-12-30.
 - [ ] Sound and shared storage for a plain user. Being looked into since 2026-12-22.
 - [ ] Logs and timed jobs. Built 2026-12-24, not yet run on a phone.
-- [ ] **The phone builds its own packages**, at install and update. Decided 2026-12-30, still to do.
+- [ ] **The phone builds its own packages**, by `abuild rootbld`. Runs on a phone since 2026-12-30; left: install and update by it.
 
 #### Stage 2: the first packages, 0 of 3 done
 
