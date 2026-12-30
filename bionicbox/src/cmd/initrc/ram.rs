@@ -33,13 +33,15 @@ pub(super) fn ram_folders(lay: &str) -> bool {
             say(&format!("[+] {path} is a RAM folder already: left as it is"));
             continue;
         }
-        let row = table::row(lay, p).filter(|x| {
+        // the table has each folder by its place under the root, as the layout names it
+        let at = path.strip_prefix(&format!("{}/", os::root())).unwrap_or(path);
+        let row = table::row(lay, at).filter(|x| {
             !x.owner.is_empty() && x.owner.chars().all(|c| c.is_ascii_digit())
                 && !x.group.is_empty() && x.group.chars().all(|c| c.is_ascii_digit())
                 && !x.mode.is_empty() && x.mode.chars().all(|c| ('0'..='7').contains(&c))
                 && x.label.contains(':')
         });
-        let Some(row) = row else { die(&format!("the table, {lay}, gives {p} no owner, mode or label: nothing mounted; nothing ran")) };
+        let Some(row) = row else { die(&format!("the table, {lay}, gives {at} no owner, mode or label: nothing mounted; nothing ran")) };
         let pp = std::path::Path::new(path);
         if !pp.is_dir() || pp.symlink_metadata().map(|m| m.file_type().is_symlink()).unwrap_or(true) {
             die(&format!("{path} is not a folder: nothing mounted; nothing ran"));
