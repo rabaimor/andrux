@@ -78,10 +78,12 @@ os.waitpid(pid, 0)
 sys.stdout.buffer.write(out.replace(b'\r', b''))
 PY
 tty() { rm -f "$RIG/log" "$RIG/ok"; : > "$RIG/log"; timeout 20 python3 -I "$RIG/pty.py" "$RIG" "$@" > "$RIG/o" 2>&1; }
-P='passes it over: '
-tty "$P=>" "$P=>" 'A user? [no]: =>sys' 'Groups? [none]: =>' "$P=>"
-want "a terminal: a step ended by 1 offered again, then gone on; the user's password last" eval 'ran "terminal|terminal|take sys 3|passwd sys|" && has "it ended with 1" && has "passed over: 5;"'
+P='leaves it for later: '
+tty "$P=>" 'A user? [no]: =>sys' 'Groups? [none]: =>'
+want "a terminal: a step runs with no question before it; ended by 1, Enter runs it again; the user's password last" eval 'ran "terminal|terminal|take sys 3|passwd sys|" && has "it ended with 1" && has "passed over: 5;"'
+tty "$P=>my password" "$P=>" 'A user? [no]: =>'
+want "a terminal: a word that is no answer, as a password typed there, passes nothing over" eval 'ran "terminal|terminal|" && hasnt "[*] passed over"'
 tty "$P=>s" 'A user? [no]: =>'
-want "a terminal: s passes the password over, Enter takes no user" eval 'ran "" && has "passed over; run it when you want" && has "{USER} is no"'
+want "a terminal: s leaves the password for later, Enter takes no user" eval 'ran "terminal|" && has "passed over; run it when you want" && has "{USER} is no"'
 echo "installer-asks: $pass passed, $fail failed, $(date '+%F %T')"
 [ "$fail" = 0 ]

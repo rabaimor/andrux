@@ -85,9 +85,10 @@ q() {
 }
 
 # t: a step on the terminal itself, its command $1, its input and output the
-# terminal's; then w or n, a word and a text. Offered again while it ends with
-# anything but 0, as setup-alpine offers passwd; s passes it over. With no
-# terminal, or with --restore, passed over, said with its line.
+# terminal's; then w or n, a word and a text. It runs at once, as setup-alpine
+# runs passwd: a question of ours before it would take the password typed at
+# it for an answer, and show it. Once it ends with anything but 0, Enter runs
+# it again and s alone passes it over. With no terminal, or with --restore, passed over, said with its line.
 t() {
 	n=$((n + 1))
 	td=$1
@@ -102,7 +103,7 @@ t() {
 	if [ "$mode" = guide ]; then
 		say "[*] step $n of $TOTAL, on the terminal itself: $cmd"
 		[ $# = 0 ] || say "    it runs only when $(heldwords "$1" "$2" "$3")"
-		say "    offered again while it ends with anything but 0; s passes it over"
+		say "    run again while it ends with anything but 0, unless you leave it for later"
 		if [ -t 0 ] && [ "$eof" = 0 ]; then ask "    Enter shows the next: "; fi
 		return 0
 	fi
@@ -113,15 +114,18 @@ t() {
 		return 0
 	fi
 	say "[*] step $n of $TOTAL, on the terminal itself: $cmd"
+	say "    it asks by itself, and shows nothing of a password as you type; empty leaves it for later"
 	while :; do
-		ask "    Enter runs it, s passes it over: "
-		case $ans$eof in
-		0) ;;
-		*) say "[*] passed over; run it when you want"; over="$over $n"; return 0 ;;
-		esac
 		/system/bin/sh -c "$cmd"
 		tr=$?
 		[ "$tr" != 0 ] || return 0
-		say "[-] it ended with $tr"
+		say "[-] it ended with $tr, so it is not done"
+		while :; do
+			ask "    Enter runs it again, s leaves it for later: "
+			case $eof$ans in
+			0) break ;;
+			1*|0s) say "[*] passed over; run it when you want: $cmd"; over="$over $n"; return 0 ;;
+			esac
+		done
 	done
 }
