@@ -62,7 +62,7 @@
 #
 # The list below is made from installer/install.tmpl by installer/lines.py
 # script, in andrux's own repository, and is never edited here by hand:
-# made by installer/lines.py script from install.tmpl, sha256 2e80b152bd4285ef, and its runner install.sh.in, sha256 e8b6921c516eba74
+# made by installer/lines.py script from install.tmpl, sha256 64e48463dc7a11cf, and its runner install.sh.in, sha256 6612ef6694fe0f85
 unset LD_PRELOAD LD_LIBRARY_PATH
 # A shell's own IFS, whatever its caller set, so every unquoted word below
 # splits as written: unset, it is space, tab and line break.
@@ -344,15 +344,33 @@ q() {
 	caps="$caps $qn"
 }
 
-# t: a step on the terminal itself, its command $1, its input and output the
-# terminal's; then w or n, a word and a text. It runs at once, as setup-alpine
-# runs passwd: a question of ours before it would take the password typed at
-# it for an answer, and show it. Once it ends with anything but 0, Enter runs
-# it again and s alone passes it over. With no terminal, or with --restore, passed over, said with its line.
+# secret PROMPT: a line typed with nothing shown, in SECRET; 1 at the input's
+# end. The terminal shows again what is typed whatever ends the installer.
+secret() {
+	SECRET=
+	trap '"$BB" stty echo; put ""; exit 130' HUP INT TERM
+	# before the prompt, so not even the first key shows
+	"$BB" stty -echo
+	putn "$1"
+	IFS= read -r SECRET
+	sr=$?
+	"$BB" stty echo
+	trap - HUP INT TERM
+	put ""
+	return $sr
+}
+
+# t: a user's password, $1 the user, asked here as setup-alpine's passwd asks
+# it, hidden and twice; Enter alone skips it. $2 is the command that takes it,
+# USER:PASSWORD on its input, never among its words, which any program could
+# read; then w or n, a word and a text. Asked again while the two differ or
+# the command fails. With no terminal, or with --restore, skipped, said.
 t() {
 	n=$((n + 1))
-	td=$1
-	shift
+	fill "$1"
+	tn=$F
+	td=$2
+	shift 2
 	[ "$undo" = 0 ] || return 0
 	fill "$td"
 	cmd=$F
@@ -361,32 +379,34 @@ t() {
 		if [ "$mode" != guide ] && ! held "$1" "$2" "$3"; then return 0; fi
 	fi
 	if [ "$mode" = guide ]; then
-		say "[*] step $n of $TOTAL, on the terminal itself: $cmd"
-		[ $# = 0 ] || say "    it runs only when $(heldwords "$1" "$2" "$3")"
-		say "    run again while it ends with anything but 0, unless you leave it for later"
+		say "[*] step $n of $TOTAL, a password: $tn's, asked hidden and twice, given to: $cmd"
+		[ $# = 0 ] || say "    it is asked only when $(heldwords "$1" "$2" "$3")"
+		say "    Enter alone skips it"
 		if [ -t 0 ] && [ "$eof" = 0 ]; then ask "    Enter shows the next: "; fi
 		return 0
 	fi
 	if [ "$renew" = restore ] || [ ! -t 0 ] || [ "$eof" = 1 ]; then
-		[ "$renew" = restore ] && tw="the users' own come back with their data" || tw="no terminal to ask on; run it when you want"
-		say "[*] step $n of $TOTAL, passed over, $tw: $cmd"
+		[ "$renew" = restore ] && tw="the users' own come back with their data" || tw="no terminal to ask on; as root in andrux, passwd $tn sets it"
+		say "[*] step $n of $TOTAL, skipped, $tn's password: $tw"
 		over="$over $n"
 		return 0
 	fi
-	say "[*] step $n of $TOTAL, on the terminal itself: $cmd"
-	say "    it asks by itself, and shows nothing of a password as you type; empty leaves it for later"
+	say "[*] step $n of $TOTAL, $tn's password, given to: $cmd"
 	while :; do
-		/system/bin/sh -c "$cmd"
+		if ! secret "[?] $tn's password, hidden as you type; Enter alone skips it: " || [ -z "$SECRET" ]; then
+			say "[*] skipped; as root in andrux, passwd $tn sets it"
+			over="$over $n"
+			return 0
+		fi
+		tp=$SECRET
+		secret "[?] the same again: "
+		if [ "$SECRET" != "$tp" ]; then say "[-] the two differ; nothing is set yet"; continue; fi
+		RO=$(putn "$tn:$tp$NL" | /system/bin/sh -c "$cmd" 2>&1)
 		tr=$?
-		[ "$tr" != 0 ] || return 0
-		say "[-] it ended with $tr, so it is not done"
-		while :; do
-			ask "    Enter runs it again, s leaves it for later: "
-			case $eof$ans in
-			0) break ;;
-			1*|0s) say "[*] passed over; run it when you want: $cmd"; over="$over $n"; return 0 ;;
-			esac
-		done
+		SECRET= tp=
+		[ "$tr" != 0 ] || { say "[+] $tn's password is set"; return 0; }
+		showout "$RO"
+		say "[-] it ended with $tr, so nothing is set"
 	done
 }
 broken() { put "[-] andrux-install: its own list is broken at step $((n + 1)), at '$1'; nothing more runs" >&2; exit 2; }
@@ -519,7 +539,6 @@ e() {
 	if [ -n "$ew" ] && [ "$mode" != guide ] && ! held "$ek" "$ew" "$et"; then
 		[ "$ek" = w ] && [ -n "$wv" ] || return 0
 		say "[*] step $n of $TOTAL, passed over, since {$ew} is '$wv', not '$et': $cmd"
-		over="$over $n"
 		return 0
 	fi
 	say "[*] step $n of $TOTAL: $cmd"
@@ -1030,8 +1049,8 @@ e 'cat /data/sysroot/etc/shadow' s 'root:*::0:::::' s 'system:!::0:::::' s 'shel
 p '3. The door, from this root shell'
 e '/data/sysroot/usr/bin/enter --guide root -c '\''id -u'\''' c GUIDE
 e '/data/sysroot/usr/bin/enter root -c '\''id -u'\''' s '0' f 'the door could not enter root'\''s own session'
-p '4. Root'\''s password, asked by passwd itself, as setup-alpine does; su asks it'
-t '/data/sysroot/usr/bin/enter root -c passwd'
+p '4. Root'\''s password, as setup-alpine asks it; su asks for it'
+t 'root' '/data/sysroot/usr/bin/enter root -c chpasswd'
 p '5. A user, if you want one; the install ends with root alone without'
 q USER user 'no' 'Take a user? Its name, sys, Android'\''s uid 3 that nothing runs as, the one suggested, a new name, or no' o --user
 q GROUPS groups 'none' 'Groups it joins beside inet, as media_rw for the phone'\''s shared storage at /data/media/0: names with a comma between them, or none' o --group n USER 'no'
@@ -1043,7 +1062,7 @@ e 'printf '\''%s\n'\'' '\''{USER}:*::0:::::'\'' >> /data/sysroot/etc/shadow' f '
 e '/data/sysroot/usr/bin/enter root -c '\''addgroup {USER} inet'\''' f '{USER} is not in inet, without which Android opens it no network' n USER 'no'
 e 'for g in $(echo {GROUPS} | tr , '\'' '\''); do grep -q "^$g:" /data/sysroot/etc/group || printf '\''%s:x:%s:\n'\'' "$g" "$(id -g "$g")" >> /data/sysroot/etc/group; /data/sysroot/usr/bin/enter root -c "addgroup {USER} $g" || exit 1; done' f 'a group is none Android or etc/group knows: the one named above' n GROUPS 'none'
 e '/data/sysroot/usr/bin/enter root -c '\''id {USER}'\''' c IDS n USER 'no'
-t '/data/sysroot/usr/bin/enter root -c '\''passwd {USER}'\''' n USER 'no'
+t '{USER}' '/data/sysroot/usr/bin/enter root -c chpasswd' n USER 'no'
 p '6. The base read back'
 e 'stat -c '\''%a %u %g %F %n'\'' /data/sysroot /data/sysroot/usr /data/sysroot/usr/bin /data/sysroot/usr/lib /data/sysroot/usr/lib/base /data/sysroot/usr/local /data/sysroot/usr/local/bin /data/sysroot/usr/local/lib /data/sysroot/usr/local/share /data/sysroot/usr/share /data/sysroot/usr/share/man /data/sysroot/usr/share/misc /data/sysroot/usr/sbin /data/sysroot/bin /data/sysroot/sbin /data/sysroot/lib /data/sysroot/etc /data/sysroot/etc/skel /data/sysroot/etc/opt /data/sysroot/etc/crontabs /data/sysroot/etc/crontabs/root /data/sysroot/etc/periodic /data/sysroot/etc/periodic/15min /data/sysroot/etc/periodic/hourly /data/sysroot/etc/periodic/daily /data/sysroot/etc/periodic/weekly /data/sysroot/etc/periodic/monthly /data/sysroot/etc/enter.conf /data/sysroot/etc/solo.conf /data/sysroot/etc/hostname /data/sysroot/etc/hosts /data/sysroot/etc/profile /data/sysroot/etc/profile.d /data/sysroot/etc/profile.d/20locale.sh /data/sysroot/etc/profile.d/README /data/sysroot/etc/shells /data/sysroot/etc/os-release /data/sysroot/var /data/sysroot/var/lib /data/sysroot/var/lib/misc /data/sysroot/var/log /data/sysroot/var/cache /data/sysroot/var/cache/misc /data/sysroot/var/local /data/sysroot/var/mail /data/sysroot/var/opt /data/sysroot/var/spool /data/sysroot/var/spool/cron /data/sysroot/var/spool/cron/crontabs /data/sysroot/var/spool/mail /data/sysroot/var/run /data/sysroot/var/lock /data/sysroot/var/tmp /data/sysroot/var/empty /data/sysroot/run /data/sysroot/tmp /data/sysroot/home /data/sysroot/opt /data/sysroot/srv /data/sysroot/root /data/sysroot/usr/bin/base-layout /data/sysroot/usr/lib/base/layout /data/sysroot/usr/lib/base/users /data/sysroot/usr/lib/os-release /data/sysroot/etc/passwd /data/sysroot/etc/group /data/sysroot/etc/shadow' s '755 0 0 directory /data/sysroot' s '755 0 0 directory /data/sysroot/usr' s '755 0 0 directory /data/sysroot/usr/bin' s '755 0 0 directory /data/sysroot/usr/lib' s '755 0 0 directory /data/sysroot/usr/lib/base' s '755 0 0 directory /data/sysroot/usr/local' s '755 0 0 directory /data/sysroot/usr/local/bin' s '755 0 0 directory /data/sysroot/usr/local/lib' s '755 0 0 directory /data/sysroot/usr/local/share' s '755 0 0 directory /data/sysroot/usr/share' s '755 0 0 directory /data/sysroot/usr/share/man' s '755 0 0 directory /data/sysroot/usr/share/misc' s '777 0 0 symbolic link /data/sysroot/usr/sbin' s '777 0 0 symbolic link /data/sysroot/bin' s '777 0 0 symbolic link /data/sysroot/sbin' s '777 0 0 symbolic link /data/sysroot/lib' s '755 0 0 directory /data/sysroot/etc' s '755 0 0 directory /data/sysroot/etc/skel' s '755 0 0 directory /data/sysroot/etc/opt' s '755 0 0 directory /data/sysroot/etc/crontabs' s '600 0 0 regular file /data/sysroot/etc/crontabs/root' s '755 0 0 directory /data/sysroot/etc/periodic' s '755 0 0 directory /data/sysroot/etc/periodic/15min' s '755 0 0 directory /data/sysroot/etc/periodic/hourly' s '755 0 0 directory /data/sysroot/etc/periodic/daily' s '755 0 0 directory /data/sysroot/etc/periodic/weekly' s '755 0 0 directory /data/sysroot/etc/periodic/monthly' s '644 0 0 regular file /data/sysroot/etc/enter.conf' s '644 0 0 regular file /data/sysroot/etc/solo.conf' s '644 0 0 regular file /data/sysroot/etc/hostname' s '644 0 0 regular file /data/sysroot/etc/hosts' s '644 0 0 regular file /data/sysroot/etc/profile' s '755 0 0 directory /data/sysroot/etc/profile.d' s '644 0 0 regular file /data/sysroot/etc/profile.d/20locale.sh' s '644 0 0 regular file /data/sysroot/etc/profile.d/README' s '644 0 0 regular file /data/sysroot/etc/shells' s '777 0 0 symbolic link /data/sysroot/etc/os-release' s '755 0 0 directory /data/sysroot/var' s '755 0 0 directory /data/sysroot/var/lib' s '755 0 0 directory /data/sysroot/var/lib/misc' s '755 0 0 directory /data/sysroot/var/log' s '755 0 0 directory /data/sysroot/var/cache' s '755 0 0 directory /data/sysroot/var/cache/misc' s '755 0 0 directory /data/sysroot/var/local' s '755 0 0 directory /data/sysroot/var/mail' s '755 0 0 directory /data/sysroot/var/opt' s '755 0 0 directory /data/sysroot/var/spool' s '755 0 0 directory /data/sysroot/var/spool/cron' s '777 0 0 symbolic link /data/sysroot/var/spool/cron/crontabs' s '777 0 0 symbolic link /data/sysroot/var/spool/mail' s '777 0 0 symbolic link /data/sysroot/var/run' s '777 0 0 symbolic link /data/sysroot/var/lock' s '1777 0 0 directory /data/sysroot/var/tmp' s '555 0 0 directory /data/sysroot/var/empty' s '755 0 0 directory /data/sysroot/run' s '1777 0 0 directory /data/sysroot/tmp' s '755 0 0 directory /data/sysroot/home' s '755 0 0 directory /data/sysroot/opt' s '755 0 0 directory /data/sysroot/srv' s '700 0 0 directory /data/sysroot/root' s '755 0 0 regular file /data/sysroot/usr/bin/base-layout' s '644 0 0 regular file /data/sysroot/usr/lib/base/layout' s '644 0 0 regular file /data/sysroot/usr/lib/base/users' s '644 0 0 regular file /data/sysroot/usr/lib/os-release' s '644 0 0 regular file /data/sysroot/etc/passwd' s '644 0 0 regular file /data/sysroot/etc/group' s '600 0 0 regular file /data/sysroot/etc/shadow'
 e 'for p in /data/sysroot /data/sysroot/usr /data/sysroot/usr/bin /data/sysroot/usr/lib /data/sysroot/usr/lib/base /data/sysroot/usr/local /data/sysroot/usr/local/bin /data/sysroot/usr/local/lib /data/sysroot/usr/local/share /data/sysroot/usr/share /data/sysroot/usr/share/man /data/sysroot/usr/share/misc /data/sysroot/usr/sbin /data/sysroot/bin /data/sysroot/sbin /data/sysroot/lib /data/sysroot/etc /data/sysroot/etc/skel /data/sysroot/etc/opt /data/sysroot/etc/crontabs /data/sysroot/etc/crontabs/root /data/sysroot/etc/periodic /data/sysroot/etc/periodic/15min /data/sysroot/etc/periodic/hourly /data/sysroot/etc/periodic/daily /data/sysroot/etc/periodic/weekly /data/sysroot/etc/periodic/monthly /data/sysroot/etc/enter.conf /data/sysroot/etc/solo.conf /data/sysroot/etc/hostname /data/sysroot/etc/hosts /data/sysroot/etc/profile /data/sysroot/etc/profile.d /data/sysroot/etc/profile.d/20locale.sh /data/sysroot/etc/profile.d/README /data/sysroot/etc/shells /data/sysroot/etc/os-release /data/sysroot/var /data/sysroot/var/lib /data/sysroot/var/lib/misc /data/sysroot/var/log /data/sysroot/var/cache /data/sysroot/var/cache/misc /data/sysroot/var/local /data/sysroot/var/mail /data/sysroot/var/opt /data/sysroot/var/spool /data/sysroot/var/spool/cron /data/sysroot/var/spool/cron/crontabs /data/sysroot/var/spool/mail /data/sysroot/var/run /data/sysroot/var/lock /data/sysroot/var/tmp /data/sysroot/var/empty /data/sysroot/run /data/sysroot/tmp /data/sysroot/home /data/sysroot/opt /data/sysroot/srv /data/sysroot/root /data/sysroot/usr/bin/base-layout /data/sysroot/usr/lib/base/layout /data/sysroot/usr/lib/base/users /data/sysroot/usr/lib/os-release /data/sysroot/etc/passwd /data/sysroot/etc/group /data/sysroot/etc/shadow; do ls -1Zd $p; done' s 'u:object_r:media_rw_data_file:s0 /data/sysroot' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/usr' s 'u:object_r:system_file:s0 /data/sysroot/usr/bin' s 'u:object_r:system_file:s0 /data/sysroot/usr/lib' s 'u:object_r:system_file:s0 /data/sysroot/usr/lib/base' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/usr/local' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/usr/local/bin' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/usr/local/lib' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/usr/local/share' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/usr/share' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/usr/share/man' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/usr/share/misc' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/usr/sbin' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/bin' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/sbin' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/lib' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/skel' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/opt' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/crontabs' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/crontabs/root' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/periodic' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/periodic/15min' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/periodic/hourly' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/periodic/daily' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/periodic/weekly' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/periodic/monthly' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/enter.conf' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/solo.conf' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/hostname' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/hosts' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/profile' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/profile.d' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/profile.d/20locale.sh' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/profile.d/README' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/shells' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/os-release' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/lib' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/lib/misc' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/log' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/cache' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/cache/misc' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/local' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/mail' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/opt' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/spool' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/spool/cron' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/spool/cron/crontabs' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/spool/mail' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/run' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/lock' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/tmp' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/var/empty' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/run' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/tmp' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/home' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/opt' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/srv' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/root' s 'u:object_r:system_file:s0 /data/sysroot/usr/bin/base-layout' s 'u:object_r:system_file:s0 /data/sysroot/usr/lib/base/layout' s 'u:object_r:system_file:s0 /data/sysroot/usr/lib/base/users' s 'u:object_r:system_file:s0 /data/sysroot/usr/lib/os-release' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/passwd' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/group' s 'u:object_r:media_rw_data_file:s0 /data/sysroot/etc/shadow'

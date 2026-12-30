@@ -25,8 +25,8 @@
 #                  no terminal to ask on.
 #   option --WORD  after an ask: the installer's option that answers it
 #                  beforehand
-#   tty CMD        an entry on the terminal itself, offered again until it
-#                  ends with 0, as passwd; with no terminal, passed over, said
+#   password USER CMD  a user's password, asked hidden and twice, Enter alone
+#                  skipping it; CMD takes USER:PASSWORD on its input
 #   partial        after an entry: it can fail after writing, so on the way
 #                  back its own undoing runs too
 #   back CMD       a read run before the first undoing of this list, with its
@@ -143,8 +143,8 @@ do    {ROOT}/usr/bin/enter root -c 'id -u'
 show  0
 fails the door could not enter root's own session
 
-== 4. Root's password, asked by passwd itself, as setup-alpine does; su asks it
-tty   {ROOT}/usr/bin/enter root -c passwd
+== 4. Root's password, as setup-alpine asks it; su asks for it
+password root {ROOT}/usr/bin/enter root -c chpasswd
 
 == 5. A user, if you want one; the install ends with root alone without
 ask   USER user no Take a user? Its name, sys, Android's uid 3 that nothing runs as, the one suggested, a new name, or no
@@ -175,7 +175,7 @@ fails a group is none Android or etc/group knows: the one named above
 do    {ROOT}/usr/bin/enter root -c 'id {USER}'
 unless USER no
 capture IDS
-tty   {ROOT}/usr/bin/enter root -c 'passwd {USER}'
+password {USER} {ROOT}/usr/bin/enter root -c chpasswd
 unless USER no
 
 == 6. The base read back

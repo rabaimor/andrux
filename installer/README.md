@@ -6,7 +6,7 @@ How `install`, at the top of this repository, is made, and what each file here i
 
 - `install.tmpl`: the list, every step one command with what it must show and its undo; its head says the format.
 - `install.sh.in`: the runner around the list: its modes and what it reads before any step; each line `#@part NAME` in it is put in as the file NAME beside it, that file's head left out, so the installer is one file:
-    - `install-asks.sh.in`: the questions, root's password and a user, as `setup-alpine` asks them, and the steps on the terminal itself;
+    - `install-asks.sh.in`: the questions, root's password and a user, as `setup-alpine` asks them, and the passwords, asked hidden and twice, Enter alone skipping one;
     - `install-steps.sh.in`: each step run, with what it fills, shows and asks, and the way back a failed step takes;
     - `install-undo.sh.in`: `--undo` and `--keep`;
     - `install-restore.sh.in`: `--restore` and the end.

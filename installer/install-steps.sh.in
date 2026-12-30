@@ -133,7 +133,6 @@ e() {
 	if [ -n "$ew" ] && [ "$mode" != guide ] && ! held "$ek" "$ew" "$et"; then
 		[ "$ek" = w ] && [ -n "$wv" ] || return 0
 		say "[*] step $n of $TOTAL, passed over, since {$ew} is '$wv', not '$et': $cmd"
-		over="$over $n"
 		return 0
 	fi
 	say "[*] step $n of $TOTAL: $cmd"

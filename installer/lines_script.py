@@ -1,6 +1,6 @@
 # lines_script.py: lines.py's script mode: the installer, its runner with
-# the list put in, one call a line: e an entry, q a question, t a step on
-# the terminal, p a part, k the way back's read.
+# the list put in, one call a line: e an entry, q a question, t a
+# password, p a part, k the way back's read.
 from lines_common import *
 from lines_steps import PKGS
 from lines_tools import check
@@ -101,10 +101,10 @@ def script(out, tmpl, values_path, runner):
             lines.append(' '.join(['q', a['name'], a['kind'], sq(a['default']), sq(a['text'])] + (['o', a['option']] if a['option'] else []) + cond))
             total += 1
             continue
-        if e.get('tty'):
+        if e.get('password'):
             if e['undo'] or e['show'] or e['capture']:
-                die('a step on the terminal shows nothing to check and has no undo of its own: %r' % e['do'])
-            lines.append(' '.join(['t', sq(e['do'])] + cond))
+                die('a password\'s step shows nothing to check and has no undo of its own: %r' % e['do'])
+            lines.append(' '.join(['t', sq(e['password']), sq(e['do'])] + cond))
             total += 1
             continue
         w = ['e', sq(e['do'])]

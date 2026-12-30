@@ -95,8 +95,8 @@ def main(argv):
             if cond:
                 print('        ' + cond)
             continue
-        if e.get('tty'):
-            print('        on the terminal itself, again until it ends with 0:')
+        if e.get('password'):
+            print('        the password of %s, asked hidden and twice, on the input of:' % e['password'])
         if caps:
             e = dict(e, do=fill_caps(e['do'], caps, True), undo=[fill_caps(u, caps, True) for u in e['undo']],
                      show=[fill_caps(x, caps, False) for x in e['show']])

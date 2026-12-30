@@ -46,10 +46,11 @@ def template(path):
             if cur is None or not cur.get('ask') or cur['ask']['option'] or not re.fullmatch(r'--[a-z]+', rest):
                 die('%s, line %d: option --WORD, once, after an ask' % (path, n))
             cur['ask']['option'] = rest
-        elif key == 'tty':
-            if not rest:
-                die('%s, line %d: tty without a command' % (path, n))
-            cur = dict(entry(part, rest), tty=True)
+        elif key == 'password':
+            w = rest.split(None, 1)
+            if len(w) != 2 or not re.fullmatch(r'[a-z]+|\{[A-Z]+\}', w[0]):
+                die('%s, line %d: password USER CMD, a name or a word that holds one' % (path, n))
+            cur = dict(entry(part, w[1]), password=w[0])
             out.append(cur)
         elif key == 'fails':
             if cur is None or not rest or cur.get('fails'):

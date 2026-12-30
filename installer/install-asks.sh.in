@@ -1,7 +1,6 @@
 # install-asks.sh.in: install.sh.in's part of what the list asks: q, a
-# question whose answer later steps use, and t, a step on the terminal
-# itself, as passwd. lines.py puts it in at its line #@part, this head left
-# out.
+# question whose answer later steps use, and t, a user's password. lines.py
+# puts it in at its line #@part, this head left out.
 
 # held KIND NAME TEXT: whether a step's condition holds: w, the word holds
 # that text; n, the word was kept and holds anything else
@@ -84,15 +83,33 @@ q() {
 	caps="$caps $qn"
 }
 
-# t: a step on the terminal itself, its command $1, its input and output the
-# terminal's; then w or n, a word and a text. It runs at once, as setup-alpine
-# runs passwd: a question of ours before it would take the password typed at
-# it for an answer, and show it. Once it ends with anything but 0, Enter runs
-# it again and s alone passes it over. With no terminal, or with --restore, passed over, said with its line.
+# secret PROMPT: a line typed with nothing shown, in SECRET; 1 at the input's
+# end. The terminal shows again what is typed whatever ends the installer.
+secret() {
+	SECRET=
+	trap '"$BB" stty echo; put ""; exit 130' HUP INT TERM
+	# before the prompt, so not even the first key shows
+	"$BB" stty -echo
+	putn "$1"
+	IFS= read -r SECRET
+	sr=$?
+	"$BB" stty echo
+	trap - HUP INT TERM
+	put ""
+	return $sr
+}
+
+# t: a user's password, $1 the user, asked here as setup-alpine's passwd asks
+# it, hidden and twice; Enter alone skips it. $2 is the command that takes it,
+# USER:PASSWORD on its input, never among its words, which any program could
+# read; then w or n, a word and a text. Asked again while the two differ or
+# the command fails. With no terminal, or with --restore, skipped, said.
 t() {
 	n=$((n + 1))
-	td=$1
-	shift
+	fill "$1"
+	tn=$F
+	td=$2
+	shift 2
 	[ "$undo" = 0 ] || return 0
 	fill "$td"
 	cmd=$F
@@ -101,31 +118,33 @@ t() {
 		if [ "$mode" != guide ] && ! held "$1" "$2" "$3"; then return 0; fi
 	fi
 	if [ "$mode" = guide ]; then
-		say "[*] step $n of $TOTAL, on the terminal itself: $cmd"
-		[ $# = 0 ] || say "    it runs only when $(heldwords "$1" "$2" "$3")"
-		say "    run again while it ends with anything but 0, unless you leave it for later"
+		say "[*] step $n of $TOTAL, a password: $tn's, asked hidden and twice, given to: $cmd"
+		[ $# = 0 ] || say "    it is asked only when $(heldwords "$1" "$2" "$3")"
+		say "    Enter alone skips it"
 		if [ -t 0 ] && [ "$eof" = 0 ]; then ask "    Enter shows the next: "; fi
 		return 0
 	fi
 	if [ "$renew" = restore ] || [ ! -t 0 ] || [ "$eof" = 1 ]; then
-		[ "$renew" = restore ] && tw="the users' own come back with their data" || tw="no terminal to ask on; run it when you want"
-		say "[*] step $n of $TOTAL, passed over, $tw: $cmd"
+		[ "$renew" = restore ] && tw="the users' own come back with their data" || tw="no terminal to ask on; as root in andrux, passwd $tn sets it"
+		say "[*] step $n of $TOTAL, skipped, $tn's password: $tw"
 		over="$over $n"
 		return 0
 	fi
-	say "[*] step $n of $TOTAL, on the terminal itself: $cmd"
-	say "    it asks by itself, and shows nothing of a password as you type; empty leaves it for later"
+	say "[*] step $n of $TOTAL, $tn's password, given to: $cmd"
 	while :; do
-		/system/bin/sh -c "$cmd"
+		if ! secret "[?] $tn's password, hidden as you type; Enter alone skips it: " || [ -z "$SECRET" ]; then
+			say "[*] skipped; as root in andrux, passwd $tn sets it"
+			over="$over $n"
+			return 0
+		fi
+		tp=$SECRET
+		secret "[?] the same again: "
+		if [ "$SECRET" != "$tp" ]; then say "[-] the two differ; nothing is set yet"; continue; fi
+		RO=$(putn "$tn:$tp$NL" | /system/bin/sh -c "$cmd" 2>&1)
 		tr=$?
-		[ "$tr" != 0 ] || return 0
-		say "[-] it ended with $tr, so it is not done"
-		while :; do
-			ask "    Enter runs it again, s leaves it for later: "
-			case $eof$ans in
-			0) break ;;
-			1*|0s) say "[*] passed over; run it when you want: $cmd"; over="$over $n"; return 0 ;;
-			esac
-		done
+		SECRET= tp=
+		[ "$tr" != 0 ] || { say "[+] $tn's password is set"; return 0; }
+		showout "$RO"
+		say "[-] it ended with $tr, so nothing is set"
 	done
 }
