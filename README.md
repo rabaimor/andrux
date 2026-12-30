@@ -80,7 +80,7 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [x] Sleep stays Android's own; a packet wakes the phone. Runs on a phone since 2026-12-30.
 - [ ] Sound and shared storage for a plain user. Being looked into since 2026-12-22.
 - [ ] Logs and timed jobs. Built 2026-12-24, not yet run on a phone.
-- [ ] **The phone builds its own packages**, by `abuild rootbld`. Runs on a phone since 2026-12-30; left: install and update by it.
+- [ ] **The phone builds its own packages**, for its owner's root. Runs on a phone since 2026-12-30; left: install by it.
 
 #### Stage 2: the first packages, 0 of 3 done
 
