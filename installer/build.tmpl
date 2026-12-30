@@ -23,7 +23,7 @@ note Every step of the build, as it runs, with what it must show; the build is m
 do    id -u
 show  0
 fails this shell is not root
-do    ls -1 /system/bin/chmod /system/bin/cp /system/bin/df /system/bin/grep /system/bin/id /system/bin/ls /system/bin/mkdir /system/bin/mv /system/bin/printf /system/bin/rm /system/bin/rmdir /system/bin/sed /system/bin/sh /system/bin/uname /system/bin/wc
+do    ls -1 /system/bin/chmod /system/bin/cp /system/bin/df /system/bin/grep /system/bin/id /system/bin/ls /system/bin/mkdir /system/bin/printf /system/bin/rm /system/bin/rmdir /system/bin/sed /system/bin/sh /system/bin/uname /system/bin/wc
 show  /system/bin/chmod
 show  /system/bin/cp
 show  /system/bin/df
@@ -31,7 +31,6 @@ show  /system/bin/grep
 show  /system/bin/id
 show  /system/bin/ls
 show  /system/bin/mkdir
-show  /system/bin/mv
 show  /system/bin/printf
 show  /system/bin/rm
 show  /system/bin/rmdir
@@ -60,7 +59,7 @@ do    sh {WORK}/view {SRC}/{ARCH}/apk --repositories-file /dev/null --initdb --a
 fails apk did not put the tools in: what it showed above says why
 
 == 3. The owner's folders, a key, and the recipes
-do    sh {WORK}/view cat {LAYOUT} > {WORK}/layout.new && mv {WORK}/layout.new {WORK}/layout
+do    sh {WORK}/view cat {LAYOUT} > {WORK}/layout.new && {BB} mv -f {WORK}/layout.new {WORK}/layout
 fails the layout file could not be read
 do    grep -E '^[A-Z]+=' {WORK}/layout
 capture FOLDERS
