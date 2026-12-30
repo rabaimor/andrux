@@ -28,6 +28,7 @@ for t in "$N" "$H"; do
 	want "each folder ahead of what is in it" awk '$1=="mkdir"{made[$2]=1} {p=$NF; sub(/\/[^\/]*$/,"",p); if (p!="/data/other" && !(p in made)) {print "not yet made: " p; bad=1}} END{exit bad}' "$T/lines"
 	want "each folder once" test -z "$(grep ^mkdir "$T/lines" | sort | uniq -d)"
 done
+want "nologin beside root's other tools" grep -q 'us=.*/programs/root/nologin;' "$N/libs/base/users"
 want "a link inside usr" grep -qE '^usr/bin +l .* \.\./programs$' "$H/usr/lib/base/layout"
 rm -r "$T"
 [ "$fail" = 0 ] && echo "tree-for-layout: all as wanted"

@@ -32,6 +32,8 @@ class Move:
         self.old, self.new = old, new
         pairs = {old[k]: new[k] for k in ("PREFIX", "BINDIR", "LIBDIR", "DATADIR", "LOCALDIR", "SYSCONFDIR",
                                           "LOCALSTATEDIR", "RUNSTATEDIR", "TEMPDIR")}
+        # the one tool of root's the tree names, by the folder of the others
+        pairs[old["BINDIR"] + "/nologin"] = new["SBINDIR"] + "/nologin"
         self.pairs = sorted(pairs.items(), key=lambda p: -len(p[0]))
         # a name that begins another path of its own, or one of Android's, is left
         names = "|".join(re.escape(a) + ("(?![A-Za-z0-9_-])" if "/" in a else "(?=/)") for a, _ in self.pairs)

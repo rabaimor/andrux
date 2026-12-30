@@ -15,7 +15,7 @@ use std::process::{Command, Stdio};
 
 /// setfiles with these words: what it wrote, or its first complaint.
 fn setfiles(words: &[&str]) -> Result<String, String> {
-    let p = os::bin("setfiles");
+    let p = os::sbin("setfiles");
     match Command::new(&p).args(words).env_clear().stdin(Stdio::null()).output() {
         Ok(o) if o.status.success() => Ok(String::from_utf8_lossy(&o.stdout).into_owned()),
         Ok(o) => Err(String::from_utf8_lossy(&o.stderr).lines().next().map_or_else(|| format!("{p} failed"), String::from)),
@@ -36,7 +36,7 @@ pub(super) fn labels() {
         let _ = std::fs::write(&asks, "");
     }
     say(&format!("[*] the tree's SELinux labels, {why}:"));
-    say(&format!("    {} -q {spec} {root}", os::bin("setfiles")));
+    say(&format!("    {} -q {spec} {root}", os::sbin("setfiles")));
     match setfiles(&["-q", &spec, &root]) {
         Ok(_) => { let _ = std::fs::remove_file(&asks); }
         Err(e) => say(&format!("[!] not every label could be set; {asks} stays, so the next start sets them again: {e}")),

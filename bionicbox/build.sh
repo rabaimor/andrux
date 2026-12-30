@@ -37,7 +37,7 @@ OUT=${OUT:-/tmp/bionicbox-out}
 API=24
 LAYOUT=${LAYOUT:-$here/../default.layout}
 # the layout's values, each checked: ROOT a full path, the rest folders under it
-for k in ROOT BINDIR LIBDIR SYSCONFDIR LOCALSTATEDIR RUNSTATEDIR TEMPDIR LOCALDIR; do
+for k in ROOT BINDIR SBINDIR LIBDIR SYSCONFDIR LOCALSTATEDIR RUNSTATEDIR TEMPDIR LOCALDIR; do
 	v=$(sed -n "s/^$k=//p" "$LAYOUT" | tail -n 1)
 	[ -n "$v" ] || { echo "build.sh: $LAYOUT sets no $k" >&2; exit 2; }
 	case $v in *..*|*//*|*/|*[!A-Za-z0-9._/-]*) echo "build.sh: $k=$v holds a form a path can't" >&2; exit 2 ;; esac

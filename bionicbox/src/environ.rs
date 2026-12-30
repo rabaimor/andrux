@@ -68,9 +68,11 @@ fn init_path() -> Option<String> {
     };
     of("1").or_else(|| os::children_of_init().iter().find_map(|p| of(p)))
 }
-/// PATH as every entry has it: the tree's own two folders, then Android's.
+/// PATH as every entry has it: the tree's own folders, then Android's; the
+/// one of root's tools ahead, as Alpine's, where the layout has it apart.
 pub fn path() -> String {
-    format!("{}:{}:{}", os::local_bin(), os::bin("").trim_end_matches('/'), init_path().unwrap_or_else(|| DEFAULT_PATH.to_string()))
+    let sbin = if os::SBINDIR == os::BINDIR { String::new() } else { os::sbin("").trim_end_matches('/').to_string() + ":" };
+    format!("{}:{sbin}{}:{}", os::local_bin(), os::bin("").trim_end_matches('/'), init_path().unwrap_or_else(|| DEFAULT_PATH.to_string()))
 }
 
 /// u: the entering user's number, None for what holds for every user alike.

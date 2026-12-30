@@ -26,6 +26,7 @@ pub use network::*;
 // every recipe reads them: nothing finds a path at run time.
 pub const ROOT: &str = env!("BBX_ROOT");
 pub const BINDIR: &str = env!("BBX_BINDIR");
+pub const SBINDIR: &str = env!("BBX_SBINDIR");
 pub const LIBDIR: &str = env!("BBX_LIBDIR");
 pub const SYSCONFDIR: &str = env!("BBX_SYSCONFDIR");
 pub const LOCALSTATEDIR: &str = env!("BBX_LOCALSTATEDIR");
@@ -56,6 +57,9 @@ pub fn root() -> String {
     ROOT.to_string()
 }
 pub fn bin(name: &str) -> String { format!("{}/{}/{}", root(), BINDIR, name) }
+/// Where the tools root runs lie, setfiles and nologin among them: beside the
+/// others in the default layout, in a folder of their own in one that has it.
+pub fn sbin(name: &str) -> String { format!("{}/{}/{}", root(), SBINDIR, name) }
 pub fn etc(name: &str) -> String { format!("{}/{}/{}", root(), SYSCONFDIR, name) }
 pub fn lib(rel: &str) -> String { format!("{}/{}/{}", root(), LIBDIR, rel) }
 pub fn run(rel: &str) -> String { if rel.is_empty() { format!("{}/{}", root(), RUNSTATEDIR) } else { format!("{}/{}/{}", root(), RUNSTATEDIR, rel) } }
