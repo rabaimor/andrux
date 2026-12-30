@@ -6,6 +6,7 @@ Read before touching anything of andrux's. The current direction, short; its rec
 
 - Complete Android toward a full Linux system: no chroot, no container, no virtual machine; Android's own tools stay first-class.
 - Universal Android packages, built from source against bionic, are the focus; musl only for a program that exists for nothing else.
+- **Android packages, never andrux packages:** whoever installs has every program built for their own root and folders, by the installer at first and by a plain `apk add` or an upgrade ever after. This is the main practical reason everything is built from source; a package built already serves only who keeps the default folders.
 - **Source first, on the phone itself:** installing and updating build the packages on the phone, in a temporary build environment that goes away after, from the public recipes, with the user's own choices compiled in. Nothing assumes a PC, or one faster than the phone. Built packages come second: a folder of them given to the installer, or a repository, as an option.
 - **What is public is what there is:** nothing is built from a recipe or a source that is not online already, so the public repositories never have anything to catch up with.
 
