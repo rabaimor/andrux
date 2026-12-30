@@ -1,7 +1,7 @@
 # lines_template.py: lines.py's reading of a template into its entries,
 # the words filled from a values file, and a capture's text filled in.
 from lines_common import *
-from lines_steps import base, root, relsums, bootstrap, labels, read, srcsums, fix
+from lines_steps import base, root, relsums, builds, bootstrap, labels, read, srcsums, fix
 
 
 def template(path):
@@ -93,6 +93,9 @@ def template(path):
             cur = None
         elif key == '@relsums':
             out += relsums(part)
+            cur = None
+        elif key == '@builds':
+            out += builds(part)
             cur = None
         elif key == '@bootstrap':
             out += bootstrap(part)

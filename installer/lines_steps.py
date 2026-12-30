@@ -130,6 +130,18 @@ def labels(part):
 # the meta package, every dependency apk resolves for it beside it
 PKGS = ('base',)
 
+# the base's recipes, each needing the ones before it: what the static programs
+# hold inside, openssl above all, is built for the owner's folders too
+BUILDS = 'android-system libbionic-compat pkgconf zlib openssl ca-certificates busybox baselayout dinit opentmpfiles apk-tools bionicbox base'.split()
+
+
+def builds(part):
+    # one step a recipe, by Alpine's own command, its words in a log of its
+    # own; one built already is passed over by abuild itself
+    return [dict(entry(part, 'cd {WORK}/recipes/main/%s && sh {WORK}/view abuild -F rootbld > {WORK}/log/%s.txt 2>&1 && echo built' % (r, r), show=['built']),
+                 fails='%s was not built: the end of {WORK}/log/%s.txt says why; begun again, the build goes on here' % (r, r)) for r in BUILDS]
+
+
 def relsums(part):
     # the folder of packages held against its own SHA256SUMS before anything
     # is written, the key and the phone's processor's alone: what a copy cut

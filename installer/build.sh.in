@@ -1,0 +1,156 @@
+#!/system/bin/sh
+# build: the base built on this phone, for its owner's own root and folders,
+# as root, from any root shell; then its installer. Android's own sh and
+# /system/bin, and the tools' own busybox for what an older Android lacks.
+#
+# It takes a folder of tools, made by installer/tools.sh: a compiler, abuild
+# and what they need, built already, since no phone has them, and the recipes.
+# It is the folder this file lies in, or the one --tools names. The tools go
+# away again at the end; everything the system will run is built here. The
+# sources come from their own sites, each checked by the sum in its recipe.
+#
+# The owner's root and folders are a layout file, the form of default.layout
+# in this project; without one they are that file's.
+#
+# usage: sh build [--tools DIR] [--layout FILE] [--work DIR] [--walk | --guide]
+#        sh build [--work DIR] --undo
+#   (nothing)  each step shown, then run; it stops only at a step that shows
+#              anything else than it must. Begun again, by the same line, it
+#              goes on after the last package built
+#   --tools    the folder of tools, its full path, in place of this file's own
+#   --layout   the layout file, its full path
+#   --work     where all of it happens, on /data: /data/local/build without it
+#   --walk     each step shown; Enter runs it, q stops there
+#   --guide    each step shown, Enter shows the next, and nothing runs
+#   --undo     everything of a build taken away, its packages too
+#   -h, --help this
+# It ends with 0 once the folder of packages is there with its installer, 1
+# when it stopped, said, 2 when it refused before any step.
+#
+# The list below is made from installer/build.tmpl by installer/lines.py
+# script, in andrux's own repository, and is never edited here by hand:
+#@made
+unset LD_PRELOAD LD_LIBRARY_PATH
+unset IFS
+case ${KSH_VERSION-} in
+*MIRBSD*) unset ANDRUX_SH ;;
+*)
+	if [ -z "${ANDRUX_SH-}" ]; then
+		ANDRUX_SH=1
+		export ANDRUX_SH
+		exec /system/bin/sh "$0" "$@"
+	fi
+	unset ANDRUX_SH ;;
+esac
+set -u
+PATH=/system/bin
+export PATH
+umask 022
+NL='
+'
+#@total
+put() { if [ -n "${KSH_VERSION:-}" ]; then print -r -- "$1"; else printf '%s\n' "$1"; fi; }
+putn() { if [ -n "${KSH_VERSION:-}" ]; then print -rn -- "$1"; else printf '%s' "$1"; fi; }
+say() { put "$*"; }
+refuse() { put "[-] build: $*; nothing was done" >&2; exit 2; }
+usage() {
+	say "build: the base built on this phone, for its owner's own root and folders, as root."
+	say ""
+	say "usage: sh $0 [--tools DIR] [--layout FILE] [--work DIR] [--walk | --guide]"
+	say "       sh $0 [--work DIR] --undo"
+	say "  (nothing)  each step shown, then run; begun again, it goes on after"
+	say "             the last package built"
+	say "  --tools    the folder of tools; without it, the one this file lies in"
+	say "  --layout   the layout file, the owner's root and folders; without it the"
+	say "             default ones, @ROOT@"
+	say "  --work     where all of it happens, on /data; /data/local/build without it"
+	say "  --walk     each step shown; Enter runs it, q stops there"
+	say "  --guide    each step shown, Enter shows the next, and nothing runs"
+	say "  --undo     everything of a build taken away, its packages too"
+	say "  -h, --help this"
+}
+# a full path a line needs no quotes for, or it refuses: WORD PATH
+plain() { case $2 in /*) ;; *) refuse "$1 needs a full path after it" ;; esac
+	case $2 in *[!A-Za-z0-9._/-]*|*//*|*..*) refuse "$2 holds a character or a form a line would take apart" ;; esac; }
+
+mode=run
+undo=0
+c_WORK=/data/local/build
+c_LAYOUT=@ROOT@/@DATADIR@/abuild/layout
+SRC=
+while [ $# -gt 0 ]; do
+	case $1 in
+	--walk|--guide) [ "$mode" = run ] || refuse "one of --walk and --guide at a time"; mode=${1#--} ;;
+	--undo) undo=1 ;;
+	--tools|--layout|--work)
+		plain "$1" "${2-}"
+		case $1 in --tools) SRC=${2%/} ;; --layout) c_LAYOUT=$2 ;; --work) c_WORK=${2%/} ;; esac
+		shift ;;
+	-h|--help) usage; exit 0 ;;
+	*) refuse "no word '$1' here: --tools, --layout, --work, --walk, --guide and --undo are, and -h shows them" ;;
+	esac
+	shift
+done
+case $c_WORK in /data/?*) ;; *) refuse "$c_WORK is not on /data, where programs can run" ;; esac
+me=$(/system/bin/id -u)
+if [ "$undo" = 1 ]; then
+	[ -d "$c_WORK/packages" ] && [ -d "$c_WORK/log" ] || refuse "$c_WORK is no build's folder"
+	say "[*] rm -r $c_WORK"
+	[ "$mode" != guide ] || exit 0
+	[ "$me" = 0 ] || refuse "as root only, and this shell is uid $me"
+	! /system/bin/grep -F " $c_WORK/" /proc/self/mountinfo || refuse "something is mounted in it, named above"
+	/system/bin/rm -r "$c_WORK" || exit 1
+	[ ! -d @ROOT@ ] || [ -n "$(/system/bin/ls -A @ROOT@)" ] || /system/bin/rmdir @ROOT@
+	say "[+] nothing of the build is left"
+	exit 0
+fi
+if [ -z "$SRC" ]; then
+	case $0 in */*) SRC=$(cd "${0%/*}" && pwd -P) ;; *) SRC=$(pwd -P) ;; esac
+	plain "this file's folder" "$SRC"
+fi
+# the phone's shared storage by its real place, since no program starts from
+# Android's own view of it
+case $SRC in /storage/emulated/[0-9]*) SRC=/data/media/${SRC#/storage/emulated/} ;; esac
+hw=$(/system/bin/uname -m)
+case $hw in aarch64) BB=$SRC/aarch64/busybox ;; armv7l|armv8l) BB=$SRC/armv7/busybox ;; *) BB=$SRC/$hw/busybox ;; esac
+[ -f "$BB" ] && [ -f "$SRC/recipes.tar.gz" ] || refuse "no tools for this phone's processor, $hw, and their recipes.tar.gz in $SRC: name their folder with --tools"
+c_KEY=
+for q in "$SRC"/keys/*.pub; do
+	[ -f "$q" ] || continue
+	[ -z "$c_KEY" ] || refuse "more than one key in $SRC/keys: the tools are signed with one"
+	c_KEY=${q##*/}
+done
+[ -n "$c_KEY" ] || refuse "no key in $SRC/keys, NAME.pub, which the tools are signed with"
+if [ "$mode" != guide ]; then
+	[ "$me" = 0 ] || refuse "as root only, and this shell is uid $me: run it from a root shell"
+	/system/bin/chmod 755 "$BB" "${BB%/*}/apk" 2>/dev/null
+	pe=$("$BB" true 2>&1) || refuse "the tools' busybox can't run, '$pe': put their folder on /data, as /data/local/tmp/andrux-tools"
+fi
+cd / || refuse "it could not enter /"
+again="${0} --work $c_WORK"
+R=$c_WORK
+BASE=
+n=0
+caps="KEY WORK LAYOUT"
+ans=
+eof=0
+back_cmd=
+back_want=
+done_u=
+all_u=
+
+#@part install-steps.sh.in
+
+# the list's end: where the packages are, and the line that puts them in
+end() {
+	[ "$mode" != guide ] || { say ""; say "[*] guide: nothing ran"; exit 0; }
+	say ""
+	say "[+] the base is built, for these folders:"
+	showout "$c_FOLDERS" '      '
+	say "[*] Put it on this phone, as root:"
+	say "      sh $c_WORK/release/install"
+	say "[*] That folder stays, as the repository apk add uses."
+	exit 0
+}
+
+#@list

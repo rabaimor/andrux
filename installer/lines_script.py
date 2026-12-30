@@ -5,12 +5,8 @@ from lines_common import *
 from lines_steps import PKGS
 from lines_tools import check
 
-
-# the words the installer fills itself, install.values's
-RUN = ('SRC', 'BB', 'KEY')
-
 UNDO_FORMS = (re.compile(r'rmdir (/\S+)'), re.compile(r'rm (/\S+)'), re.compile(r'rm -f (/\S+)'),
-              re.compile(r'rm -rf (/\S+)'),
+              re.compile(r'rm -rf (/\S+|\{WORK\})'),
               re.compile(r'\{BB\} mv -n -T (/\S+) (/\S+)'), re.compile(r'\[ ! -d (/\S+) \] \|\| rmdir \1'),
               re.compile(r'\[ ! -x (/\S+/apk) \] \|\| \1 --repositories-file /dev/null --quiet del \$\(cat /\S+/apk/world\)'),
               re.compile(r'\[ ! -d (/\S+) \] \|\| ls -l \1 \| \{BB\} awk \'\$\(NF - 1\) == "->" && \$NF == "/\S+/busybox" \{ print "\1/" \$\(NF - 2\) \}\' \| \{BB\} xargs -r rm'))
@@ -63,8 +59,10 @@ def script(out, tmpl, values_path, runner):
     # the root and its folders, the layout file's, wherever the runner names them
     text = raw.replace('@ROOT@', ROOT).replace('@BINS@', '|'.join('*' + d[len(ROOT):] for d in BINS))
     text = re.sub('@([A-Z]+DIR)@', lambda m: layout_value(m.group(1)), text)
+    # the words the runner fills itself, its values file's
+    own = {w for w, (grade, _) in read_values(values_path).items() if grade == 'run'}
     for mark in ('#@made', '#@list', '#@total', '#@base'):
-        if text.count(mark) != 1:
+        if text.count(mark) != 1 and not (mark == '#@base' and mark not in text):
             die('%s: the line %s once, and it has it %d times' % (runner, mark, text.count(mark)))
     lines, part, total, caps = [], None, 0, set()
     for e in out:
@@ -78,7 +76,7 @@ def script(out, tmpl, values_path, runner):
             for m in WORD.finditer(s if not e.get('ask') else e['ask']['default'] + e['ask']['text']):
                 if m.group(2):
                     die('{%s:q} has no place in the installer' % m.group(1))
-                if m.group(1) not in RUN and m.group(1) not in caps:
+                if m.group(1) not in own and m.group(1) not in caps:
                     die('{%s} in %r: neither a word the installer fills itself nor an earlier capture' % (m.group(1), s))
         for u in e['undo']:
             if not any(f.fullmatch(u) for f in UNDO_FORMS):

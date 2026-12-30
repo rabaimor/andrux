@@ -1,0 +1,19 @@
+# build.values: build's words, read by installer/lines.py script, in the form
+# install.values has: run means the runner fills it itself when it runs.
+
+# the folder of tools, --tools's or the one build lies in: made by tools.sh, a
+# folder a processor with apk, busybox and the packages that build; keys;
+# recipes.tar.gz; and SHA256SUMS
+SRC       run       --tools's folder, else build's own
+
+# the folder all of it happens in, --work's or /data/local/build
+WORK      run       --work's folder
+
+# the owner's layout file, --layout's or the default one the tools came with
+LAYOUT    run       --layout's file
+
+# the tools' own busybox for the phone's processor, as install.values says
+BB        run       busybox in SRC's folder of the phone's processor
+
+# the one public key in SRC's keys, its file's name
+KEY       run       the key's file name

@@ -11,6 +11,8 @@ How `install`, at the top of this repository, is made, and what each file here i
     - `install-undo.sh.in`: `--undo` and `--keep`;
     - `install-restore.sh.in`: `--restore` and the end.
 - `install.values`: the words the list uses that the installer fills itself: the folder of packages, its busybox for the phone's processor, and its key.
+- `build.tmpl`, `build.sh.in`, `build.values`: the same three for `build`, which builds the base on the phone and ends in a folder of packages with its own `install`, below;
+- `tools.sh`: makes the folder of tools `build` starts from;
 - `release.sh`: makes the folder of packages from an apk repository, below;
 - `lines.py`: makes the installer from those three, and prints the list for one phone, as plain lines, as JSON for a test rig, or as a page; its parts beside it, by topic:
     - `lines_common.py`: the layout's root, the values' words, base-layout run from this tree;
@@ -41,7 +43,18 @@ python3 -I -B installer/lines.py script installer/install.tmpl installer/install
 - The base is put in by the release's own apk, by name, from the release as its one repository; the installer makes the empty root, labels every path by busybox's `setfiles` from the base's own `file_contexts`, reads the users' files back, asks root's password and whether to take a user, on a terminal, and reads the base back.
 - `test/installer-asks.sh` proves the questions on a Linux machine, `test/installer-undo.sh` the way back on 8,000 files, its time too; everything else is proven on a phone, or in Google's emulator.
 
-## 3. Android 7 to 16
+## 3. Building on the phone
+
+```sh
+sh installer/tools.sh <repository> <private key> <folder> aarch64 <the recipes' repository>
+```
+
+- On the phone, as root, `sh <folder>/build --layout <file>`: the compiler and `abuild` put in a folder of their own, the base's recipes built in order for that file's root and folders, then the folder of packages and its installer made, `/data/local/build/release/install`, and the tools taken away.
+- Only what goes away again is fetched built. The sources come from their own sites, each checked by the sum in its recipe; the key that signs what is built is made on the phone.
+- Begun again by the same line, a build that stopped goes on after the last package built. `--undo` takes everything of it away.
+- The tools run from the default root alone, so each command sees them there in a view of the mounts of its own; whatever ends it, nothing stays mounted.
+
+## 4. Android 7 to 16
 
 The steps are typed with Android's own tools, as they are in Android 7. What the older ones lack, or take in silence and do otherwise, the release's own busybox does, on every Android, so each gives the same result. Measured on Google's images of 7.0, 8.0 and 9 on 2026-12-22:
 

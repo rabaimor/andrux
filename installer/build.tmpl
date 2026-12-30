@@ -1,0 +1,87 @@
+# build.tmpl: build's list: the base's packages built on a phone, for its
+# owner's own root and folders, from the recipes, and the installer for them.
+# installer/lines.py makes build from it and its runner, installer/build.sh.in;
+# the format is install.tmpl's, whose head says it. One word of its own:
+#   @builds        each recipe of the base built, in the order each needs the
+#                  ones before
+# Every step can be run a second time and then changes nothing it had done, so
+# a build that stopped, by a restart or a full disk, is begun again by the same
+# line and goes on after the last package built.
+#
+# What builds is fetched built, since no phone has a compiler, and goes away
+# again at the end; what the system will run or holds inside is built here.
+# The tools were made for the default root and run only from there, so {WORK}/view
+# shows them at that place, to the one command it is given: a mount in a view
+# of its own, gone when the command ends, whatever ends it.
+
+title The base built on a phone, for its owner's own root and folders
+note Every step of the build, as it runs, with what it must show; the build is made from this list by `installer/lines.py script`.
+
+== 1. Who, the room, and the tools
+do    id -u
+show  0
+fails this shell is not root
+do    ls -1 /system/bin/chmod /system/bin/cp /system/bin/df /system/bin/grep /system/bin/id /system/bin/ls /system/bin/mkdir /system/bin/printf /system/bin/rm /system/bin/rmdir /system/bin/sed /system/bin/sh /system/bin/uname /system/bin/wc
+show  /system/bin/chmod
+show  /system/bin/cp
+show  /system/bin/df
+show  /system/bin/grep
+show  /system/bin/id
+show  /system/bin/ls
+show  /system/bin/mkdir
+show  /system/bin/printf
+show  /system/bin/rm
+show  /system/bin/rmdir
+show  /system/bin/sed
+show  /system/bin/sh
+show  /system/bin/uname
+show  /system/bin/wc
+fails a tool the steps call is not in /system/bin: the one missing from what it showed; each is in Android 7's own
+do    case $(uname -m) in aarch64) echo aarch64 ;; armv7l|armv8l) echo armv7 ;; x86_64) echo x86_64 ;; *) uname -m ;; esac
+capture ARCH
+do    mkdir -p {WORK} && [ "$(df -k {WORK} | {BB} awk 'END { print ($(NF - 2) > 3000000) }')" = 1 ] && echo enough
+undo  rm -rf {WORK}
+show  enough
+partial
+fails less than 3 GB are free where it builds, {WORK}: the tools take one, and each package's own folder some more while it is built
+@relsums
+do    cd {SRC} && grep '  recipes.tar.gz$' SHA256SUMS | {BB} sha256sum -c 2>&1
+show  recipes.tar.gz: OK
+fails the recipes are not what SHA256SUMS says: copy the folder of tools again, whole
+
+== 2. The tools, in a folder of their own
+do    mkdir -p {ROOT} {WORK}/log {WORK}/packages {WORK}/tools/etc/apk/keys && chmod 755 {WORK} {WORK}/tools
+do    cp {SRC}/keys/{KEY} {WORK}/tools/etc/apk/keys/{KEY}
+do    printf '%s\n' '# view COMMAND...: the command run where {ROOT} shows the tools, in a view of the mounts of its own' '[ "${VIEW-}" = own ] || VIEW=own exec {BB} unshare -m --propagation private /system/bin/sh "$0" "$@"' '{BB} mount -o bind {WORK}/tools {ROOT} || exit 1' 'exec {BB} env -u VIEW PATH={BIN}:/system/bin HOME={ROOT}/root TMPDIR={TMP} "$@"' > {WORK}/view
+do    sh {WORK}/view {SRC}/{ARCH}/apk --repositories-file /dev/null --initdb --arch {ARCH} --keys-dir {ETC}/apk/keys -X {SRC} --quiet add baselayout busybox-binsh abuild abuild-rootbld
+fails apk did not put the tools in: what it showed above says why
+
+== 3. The owner's folders, a key, and the recipes
+do    sh {WORK}/view cp {LAYOUT} {WORK}/layout
+fails the layout file could not be read
+do    grep -E '^[A-Z]+=' {WORK}/layout
+capture FOLDERS
+do    sed -i '/^LAYOUT=/d; /^REPODEST=/d' {WORK}/tools/etc/abuild.conf && printf '%s\n' LAYOUT={WORK}/layout REPODEST={WORK}/packages >> {WORK}/tools/etc/abuild.conf
+do    ls {WORK}/tools/root/.config/abuild/*.rsa > /dev/null 2>&1 || sh {WORK}/view env SUDO= PACKAGER='this phone <phone@localhost>' abuild-keygen -a -i -n > {WORK}/log/key.txt 2>&1
+fails no key of this phone's own was made, which signs what it builds: {WORK}/log/key.txt says why
+do    mkdir -p {WORK}/key && cp {WORK}/tools/root/.config/abuild/* {WORK}/key/ && chmod 700 {WORK}/key
+do    mkdir -p {WORK}/recipes && {BB} tar xzf {SRC}/recipes.tar.gz -C {WORK}/recipes && printf '%s\n' {SRC} > {WORK}/recipes/main/.rootbld-repositories
+
+== 4. The base, package by package; the longest, openssl, takes a phone some 20 minutes
+@builds
+
+== 5. The folder of packages, and its installer
+do    sh {WORK}/view env CBUILD={ARCH}-linux-android sh {WORK}/recipes/andrux/installer/release.sh {WORK}/packages/main {WORK}/key/*.rsa {WORK}/release {ARCH} all > {WORK}/log/release.txt 2>&1 && echo made
+show  made
+fails the folder of packages was not made: {WORK}/log/release.txt says why
+do    cd {WORK}/recipes/andrux && sh {WORK}/view env LAYOUT={WORK}/layout python3 -I -B installer/lines.py script installer/install.tmpl installer/install.values installer/install.sh.in > {WORK}/release/install && echo made
+show  made
+fails the installer for these folders was not made
+
+== 6. The tools away again; kept are the packages, the key, the recipes and the layout
+do    rm -r {WORK}/tools {WORK}/view
+do    [ -n "$(ls -A {ROOT})" ] || rmdir {ROOT}
+
+== The way back
+back  ! grep -F ' {WORK}/' /proc/self/mountinfo && echo nothing mounted in it
+show  nothing mounted in it
