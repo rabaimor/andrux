@@ -23,6 +23,7 @@ Read before touching anything of andrux's. The current direction, short; its rec
 - **Every user is Linux's system account until taken:** nologin and a locked password; taking one is setting its shell and password with stock tools, its home made at first login.
 - **Our own core is written in a memory-safe language that compiles to a static binary,** Rust first; assembly is weighed only if no such language can do it.
 - **The project's name stays out of the core.** No `andrux` in non-optional system internals (the entries are `enter` and `initrc`); the name only on optional tools, never in a path: the default root is `/data/sysroot`.
+- **Room for the direct way:** each workaround is one part that can be left out, with the stock program unchanged beside it, so an install on a system with the privilege can do without it one day; never where that costs the default anything, and nothing is built for it before the universal way is finished.
 - **What Android forces is fixed once, below the packages,** never patched in each package. The only programs of andrux's own design are what Android forces: sud and its stand-ins, enter and initrc; su, doas and the users' tools are stock.
 - **No hardcoded paths in build scripts;** built binaries carry their system's paths compiled in, and nothing resolves paths at run time.
 - **No patch of our own design in upstream code** beyond what Android or the layout forces. No runit.
