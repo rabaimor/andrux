@@ -35,7 +35,7 @@ Every decision, with what is still open: [direction](docs/direction.md).
 
 ### The way to 1.0: stages 0 to 5, now in stage 0
 
-As of 2026-12-25, of 49 steps: 25 done, 3 under way, 6 built and not yet run, 8 decided, 1 being looked into, 6 open.
+As of 2026-12-30, of 49 steps: 26 done, 3 under way, 6 built and not yet run, 9 decided, 1 being looked into, 4 open.
 A check means it runs on a real phone; what is still missing is a step of its own.
 
 #### Stage 0: the base and its tools, 24 of 30 done
@@ -71,16 +71,16 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [ ] The key that signs the packages. Decided 2026-12-16, still to do.
 - [x] **The gate**: a dozen typical packages, as they will ship, run on the test phone with Android stopped. Runs on a phone since 2026-12-23.
 
-#### Stage 1: the base alone, on phones, 0 of 8 done
+#### Stage 1: the base alone, on phones, 1 of 8 done
 
 - [ ] The base put on the test phone by the release alone, and taken away again. Decided 2026-12-19, still to do.
 - [ ] The base on phones in daily use, beside what they run today. Decided 2026-12-20, still to do.
 - [ ] **The base for 32-bit phones**, armv7, tried whole on a phone. Runs on a phone since 2026-12-22; left: one whose kernel is 32-bit too.
 - [ ] **The base on older phones**, Android 7 to 9, Linux from 3.10, whole in an emulator. Built 2026-12-22, not yet run on a phone; left: one that old.
-- [ ] When the phone may sleep while andrux works. Not looked into yet.
+- [x] Sleep stays Android's own; a packet wakes the phone. Runs on a phone since 2026-12-30.
 - [ ] Sound and shared storage for a plain user. Being looked into since 2026-12-22.
 - [ ] Logs and timed jobs. Built 2026-12-24, not yet run on a phone.
-- [ ] The base upgrading itself while it runs. Not looked into yet.
+- [ ] **The phone builds its own packages**, at install and update. Decided 2026-12-30, still to do.
 
 #### Stage 2: the first packages, 0 of 3 done
 
@@ -127,7 +127,7 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 Not for everyone yet: `install` is the newest, but nothing makes its packages on your phone so far. What it does:
 
 - One script, run as root, at your own responsibility: `sh install --packages <folder>`, packages built from [the recipes](../../../andrux-aports). Building them on the phone comes next, as the default.
-- A step that prints anything else than it must stops it; it offers to take back all it did. `--walk` waits for your Enter at each step, `--guide` only shows them.
+- A step that prints anything else than it must stops it, and it offers the way back. `--walk` waits for your Enter at each step, `--guide` only shows them.
 - It asks for root's password, and whether you want a user besides root, no unless you say so, as Alpine's `setup-alpine` does.
 - It makes `/data/sysroot` and nothing else on storage; `--undo` takes it away again.
 - Its sources: [installer](installer/README.md).
