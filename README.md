@@ -35,10 +35,10 @@ Every decision, with what is still open: [direction](docs/direction.md).
 
 ### The way to 1.0: stages 0 to 5, now in stage 0
 
-As of 2026-12-30, of 49 steps: 26 done, 3 under way, 6 built and not yet run, 9 decided, 1 being looked into, 4 open.
+As of 2026-12-30, of 49 steps: 27 done, 3 under way, 5 built and not yet run, 9 decided, 1 being looked into, 4 open.
 A check means it runs on a real phone; what is still missing is a step of its own.
 
-#### Stage 0: the base and its tools, 24 of 30 done
+#### Stage 0: the base and its tools, 25 of 30 done
 
 - [x] **The tree**: one folder, `/data/sysroot`, laid out as Linux's own, every path compiled in. Runs on a phone since 2026-12-16.
 - [x] **`bionicbox`**: the base's own program, one static file in Rust; `enter`, `initrc`, `sud` and `af` are its commands. Runs on a phone since 2026-12-16.
@@ -47,7 +47,7 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [x] **The environment** of every session, built whole: Linux's variables by its standards, Android's own by the list in its source. Runs on a phone since 2026-12-16.
 - [ ] The time zone, set once at install. Decided 2026-12-15, still to do.
 - [x] **`initrc`**: what starts everything, by hand or at each boot. Runs on a phone since 2026-12-19.
-- [ ] **The boot**: the file by which each root solution calls `initrc`. Built 2026-12-22, not yet run on a phone; left: a phone's own boot.
+- [x] **The boot**: the file by which each root solution calls `initrc`. Runs on a phone since 2026-12-30.
 - [x] **`su` and `passwd`**, busybox's own, started by **`sud`**: Android's `/data` lets no program be setuid, so a small root service starts them as the kernel would. Runs on a phone since 2026-12-16.
 - [x] A shell from `su` with a terminal of its own, so Ctrl+Z, `fg` and ssh's password prompt work in it. Runs on a phone since 2026-12-22.
 - [x] **`login`**, busybox's own, for a terminal with no app behind it. Runs on a phone since 2026-12-22.

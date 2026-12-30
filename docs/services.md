@@ -11,11 +11,11 @@ The service manager; started 2026-11-26, brought in line with 2026-12-16, the bo
 
 ```sh
 mkdir -p /data/adb/post-fs-data.d
-printf '%s\n' '#!/system/bin/sh' '/data/sysroot/usr/bin/initrc > /data/sysroot/var/log/initrc.log 2>&1' > /data/adb/post-fs-data.d/initrc
+printf '%s\n' '#!/system/bin/sh' 'umask 022' '/data/sysroot/usr/bin/initrc > /data/sysroot/var/log/initrc.log 2>&1' > /data/adb/post-fs-data.d/initrc
 chmod 755 /data/adb/post-fs-data.d/initrc
 ```
 
-- Tried by real boots with Magisk 31.1, in an emulator's Android 14 (measured 2026-12-22): every enabled service ran 4 seconds before Android's first program of its own, with the variables Android gives its own, and 2 seconds before it on Android 17; the hook held the boot for 0.7 seconds, one that hangs for 35, and safe mode skipped it. KernelSU and APatch are read in their sources, not yet tried.
+- Tried by real boots with Magisk 31.1, in an emulator's Android 14 (measured 2026-12-22): every enabled service ran 4 seconds before Android's first program of its own, with the variables Android gives its own, and 2 seconds before it on Android 17; the hook held the boot for 0.7 seconds, one that hangs for 35, and safe mode skipped it. KernelSU 3.3.2 did the same in an emulator's Android 16 (measured 2026-12-22). On a phone with Android 18 and SukiSU, a fork of KernelSU, dinit and `sud` started 3.6 seconds after the kernel, a second before Android's first program of its own, and ssh was up with nothing typed (measured 2026-12-30). APatch is read in its source, not yet tried.
 - With no root solution, the same line runs from whatever root shell the phone has, by hand.
 - After a system update Android may give every file of the root its own SELinux label, and then only root could run a program there. `initrc` sees that before it starts dinit and puts the labels back: [layout](layout.md) section 3.
 
