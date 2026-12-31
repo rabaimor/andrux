@@ -66,7 +66,7 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [x] **apk and abuild**: Alpine's package manager and builder, against Android's C library. Runs on a phone since 2026-12-19.
 - [ ] **The recipes**, how each package is built, 450 now: after Alpine's, or converted from Termux's. Works since 2026-12-19; left: more programs.
 - [x] **The base as packages**, `base` naming them all, so `apk upgrade` brings it up to date. Runs on a phone since 2026-12-22.
-- [x] **The installer**: each step one command, shown with what it must print and how it is undone. Runs on a phone since 2026-12-22.
+- [x] **The installer**: it tries the phone, each step undoable. Runs on a phone since 2026-12-22.
 - [x] **The release**: one folder, made by one script from the package repository. Runs on a phone since 2026-12-22.
 - [ ] The key that signs the packages. Decided 2026-12-16, still to do.
 - [x] **The gate**: a dozen typical packages, as they will ship, run on the test phone with Android stopped. Runs on a phone since 2026-12-23.
