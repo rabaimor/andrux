@@ -7,8 +7,11 @@
 //! root starts a program that lies on /data, as dinit and every service do;
 //! and a program with the ids sud gives su, the caller's real uid and root's
 //! effective one, opens root's file, becomes the user whole and starts
-//! another program, as su does. What the kernel or a maker's guard in it does
-//! to them is the answer: let through, refused, or killed.
+//! another program, as su does. The same once more with the kernel giving the
+//! ids, by the setuid mark of a second copy: in a view of the mounts of its own,
+//! where the folder is mounted onto itself as initrc mounts the root. What the
+//! kernel or a maker's guard in it does to them is the answer: let through,
+//! refused, or killed.
 //!
 //! Contract: initrc --check, as root. It ends 0 when all of it holds, 3 when
 //! the system would start but a part of it can't work, 1 when it can't run
@@ -26,6 +29,7 @@ const SOMEONE: u32 = 2000;
 const HOLDS: i32 = 40;
 const REFUSED: i32 = 41;
 const NO_START: i32 = 42;
+const NO_MOUNT: i32 = 43;
 
 /// The started side, a word only this file gives: su's own way through.
 pub(super) fn tried(word: &str, file: &str) -> i32 {
@@ -55,11 +59,37 @@ fn start(dir: &str, as_su: bool) -> Result<i32, i32> {
             sys::exec(&prog, &words, &[]);
             sys::exit_now(NO_START)
         }
-        Ok(p) => match sys::wait(p, 0) {
-            Ok((_, st)) if st & 0x7f != 0 => Err(st & 0x7f),
-            Ok((_, st)) => Ok((st >> 8) & 0xff),
-            Err(_) => Ok(NO_START),
-        },
+        Ok(p) => ended(p),
+        Err(_) => Ok(NO_START),
+    }
+}
+
+/// A user's start of the marked copy, the kernel giving it root's effective
+/// uid; the mount is this child's own and ends with it.
+fn start_marked(dir: &str) -> Result<i32, i32> {
+    let (prog, file) = (format!("{dir}/marked"), format!("{dir}/root-only"));
+    let words: Vec<std::ffi::OsString> = ["bionicbox", "initrc", "--tried-su", &file].iter().map(|w| w.into()).collect();
+    match sys::do_fork() {
+        Ok(0) => {
+            let _ = sys::new_group();
+            if let Err(e) = sys::own_view().and_then(|_| os::self_mount(dir)) {
+                eprintln!("[!] {dir} could not be mounted onto itself: {e}, in SELinux context {}", ctx());
+                sys::exit_now(NO_MOUNT);
+            }
+            let user = sys::set_groups(&[]).is_ok() && sys::set_resgid(SOMEONE, SOMEONE, SOMEONE).is_ok() && sys::set_resuid(SOMEONE, SOMEONE, SOMEONE).is_ok();
+            if user { sys::exec(&prog, &words, &[]); }
+            sys::exit_now(NO_START)
+        }
+        Ok(p) => ended(p),
+        Err(_) => Ok(NO_START),
+    }
+}
+
+/// A child's end: its exit code, or the signal that ended it.
+fn ended(p: i32) -> Result<i32, i32> {
+    match sys::wait(p, 0) {
+        Ok((_, st)) if st & 0x7f != 0 => Err(st & 0x7f),
+        Ok((_, st)) => Ok((st >> 8) & 0xff),
         Err(_) => Ok(NO_START),
     }
 }
@@ -68,11 +98,13 @@ fn made(dir: &str) -> std::io::Result<()> {
     os::mkdir_mode(dir, 0o755)?;
     std::fs::copy("/proc/self/exe", format!("{dir}/bionicbox"))?;
     os::chmod(&format!("{dir}/bionicbox"), "0755")?;
+    std::fs::copy("/proc/self/exe", format!("{dir}/marked"))?;
+    os::chmod(&format!("{dir}/marked"), "4755")?;
     std::fs::write(format!("{dir}/root-only"), "")?;
     os::chmod(&format!("{dir}/root-only"), "0600")
 }
 fn gone(dir: &str) {
-    for f in ["bionicbox", "root-only"] { let _ = std::fs::remove_file(format!("{dir}/{f}")); }
+    for f in ["bionicbox", "marked", "root-only"] { let _ = std::fs::remove_file(format!("{dir}/{f}")); }
     let _ = std::fs::remove_dir(dir);
 }
 
@@ -102,7 +134,7 @@ pub(super) fn check() -> i32 {
         eprintln!("[-] {dir} could not be made and filled: {e}, in SELinux context {}: this root can't write where the system goes, so its root app has to allow that first", ctx());
         return 1;
     }
-    let (root, su) = (start(&dir, false), start(&dir, true));
+    let (root, su, marked) = (start(&dir, false), start(&dir, true), start_marked(&dir));
     gone(&dir);
     if root != Ok(HOLDS) {
         eprintln!("[-] a program on /data, started by root, {}, in SELinux context {}: nothing of the system could run", how(root), ctx());
@@ -119,6 +151,12 @@ pub(super) fn check() -> i32 {
         return 3;
     }
     say("[+] a user's su, passwd and doas can work");
+    // sud starts them either way, so this one holds nothing up
+    if marked == Ok(HOLDS) {
+        say("[+] and by the kernel alone, from a mount of the system's own");
+    } else {
+        say(&format!("[!] by the kernel alone, from a mount of the system's own, such a program {}: sud starts them here", how(marked)));
+    }
     0
 }
 
@@ -127,6 +165,7 @@ fn how(r: Result<i32, i32>) -> String {
         Err(s) => format!("was killed by signal {s}"),
         Ok(REFUSED) => "was refused root's own file".into(),
         Ok(NO_START) => "was not let start".into(),
+        Ok(NO_MOUNT) => "had no such mount to start from".into(),
         Ok(n) => format!("ended with {n}"),
     }
 }

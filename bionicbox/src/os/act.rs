@@ -23,7 +23,7 @@ pub fn rig_fault(_name: &str) -> bool {
 #[cfg(feature = "rig")]
 pub(crate) fn fault(name: &str) -> bool { std::path::Path::new(&format!("{}/{}", rig(), name)).exists() }
 #[cfg(feature = "rig")]
-fn failed() -> io::Error { io::Error::new(io::ErrorKind::Other, "the rig's stand-in failed") }
+pub(super) fn failed() -> io::Error { io::Error::new(io::ErrorKind::Other, "the rig's stand-in failed") }
 
 pub fn mkdir(p: &str) -> io::Result<()> {
     #[cfg(feature = "rig")]

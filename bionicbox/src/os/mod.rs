@@ -7,13 +7,14 @@
 //! Android's own paths; act.rs the acts, ids.rs the numbers read back,
 //! init.rs what Android's init is asked, network.rs the kernel's network,
 //! cgroup.rs the way out of Android's process group, memory.rs the limit on
-//! the system's memory.
+//! the system's memory, selfmount.rs the tree in a mount of its own.
 mod act;
 mod cgroup;
 mod ids;
 mod init;
 mod memory;
 mod network;
+mod selfmount;
 pub use act::*;
 use cgroup::mount_of;
 pub use cgroup::{in_process_group, leads_process_group, leave_process_group, process_groups, thaw};
@@ -21,6 +22,7 @@ pub use ids::*;
 pub use init::*;
 pub use memory::limit_memory;
 pub use network::*;
+pub use selfmount::*;
 
 // The system's folders, from its layout file, compiled in by build.sh as
 // every recipe reads them: nothing finds a path at run time.

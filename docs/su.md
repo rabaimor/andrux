@@ -5,7 +5,7 @@ How a user becomes another on andrux, and why it takes a service; started 2026-1
 ## 1. Why a setuid file can't serve
 
 - On Linux, `su`, `passwd` and `doas` are setuid files: the kernel starts them with the caller's real uid and effective uid 0, and each program applies its own policy, the target's password for `su`, `doas.conf` for `doas`.
-- `/data` is mounted `nosuid`, so no setuid file works from andrux's tree.
+- `/data` is mounted `nosuid`, so no setuid file works from andrux's tree by itself. Since 2026-12-31 `initrc` mounts the root onto itself at each boot, that one mount without `nosuid`, and there the kernel starts setuid programs for whoever is inside; sud still starts them for everyone.
 - Where one would, Samsung's DEFEX kills an app or adb's shell that a setuid file makes root (measured on the a53, a Galaxy A53 on Android 14).
 - Root solutions grant `su` by uid, and KernelSU keeps only uids that belong to an installed app: a user of andrux's own can't stay on its list (read in its source at 3.2.5).
 - A privilege change is always the kernel's act, and user space asks for one in four ways: a setuid file, a process already holding `CAP_SETUID`, a root process starting another, or kernel code. Apps have an empty capability ceiling on every Android, so only the third serves every caller: a root service.

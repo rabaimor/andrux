@@ -64,7 +64,7 @@
 #
 # The list below is made from installer/install.tmpl by installer/lines.py
 # script, in andrux's own repository, and is never edited here by hand:
-# made by installer/lines.py script from install.tmpl, sha256 d41402d4f4a30ba5, and its runner install.sh.in, sha256 f7f53bb8f3beeb49
+# made by installer/lines.py script from install.tmpl, sha256 d41402d4f4a30ba5, and its runner install.sh.in, sha256 8fb40c795efb7a12
 unset LD_PRELOAD LD_LIBRARY_PATH
 # A shell's own IFS, whatever its caller set, so every unquoted word below
 # splits as written: unset, it is space, tab and line break.
@@ -856,19 +856,23 @@ busy() {
 	[ -n "$bz" ]
 }
 # run, and tmp when etc/fstab puts it in RAM, the RAM folders initrc mounts
-# at boot, unmounted before the tree is read for its way back, once nothing
-# runs from it: what they hold goes, as at a restart. With --guide, the lines shown alone.
+# at boot, and then the root's own mount, initrc's too, unmounted before the
+# tree is read for its way back, once nothing runs from it: what the folders
+# hold goes, as at a restart; a whole disk of the owner's at the root stays. With --guide, the lines shown alone.
 ramout() {
 	rm_m=
-	for rm_p in "$R/run" "$R/tmp"; do
+	for rm_p in "$R/run" "$R/tmp" "$R"; do
 		while read -r rm_a rm_b rm_c rm_d rm_q rm_rest; do
-			[ "$rm_q" != "$rm_p" ] || { rm_m="$rm_m $rm_p"; break; }
+			[ "$rm_q" = "$rm_p" ] || continue
+			[ "$rm_p" != "$R" ] || [ "$rm_d" != / ] || continue
+			rm_m="$rm_m $rm_p"; break
 		done < /proc/self/mountinfo
 	done
 	[ -n "$rm_m" ] || return 0
 	busy && { say "[-] programs run from $R, pids$bz: end them first, as by $R/usr/bin/dinitctl shutdown, and leave every session of the door; nothing was taken"; exit 1; }
 	for rm_p in $rm_m; do
-		say "[*] $rm_p is a RAM folder initrc mounted at boot: unmounted first, what it holds gone, as at a restart"
+		if [ "$rm_p" = "$R" ]; then say "[*] $R is a mount of its own, initrc's at boot: unmounted, its files stay"
+		else say "[*] $rm_p is a RAM folder initrc mounted at boot: unmounted first, what it holds gone, as at a restart"; fi
 		say "    /system/bin/umount $rm_p"
 		[ "$mode" != guide ] || continue
 		/system/bin/umount "$rm_p" || { say "[-] $rm_p could not be unmounted: nothing was taken"; exit 1; }

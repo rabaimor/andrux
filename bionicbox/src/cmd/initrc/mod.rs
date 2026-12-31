@@ -7,7 +7,9 @@
 //! it checks that its tree can be read and that its SELinux context may run
 //! dinit, and says which is not so and why; with dinit answering already it
 //! starts nothing. It puts the tree's labels back when Android has changed
-//! them (labels.rs). Then the tree's run becomes a RAM folder, tmpfs, mounted
+//! them (labels.rs). Then, at a new boot, the root is mounted onto itself
+//! without Android's nosuid, so that the kernel honours setuid in it, and the
+//! tree's run becomes a RAM folder, tmpfs, mounted
 //! in init's view, given its owner, mode and label from the table, with
 //! run/user/<uid> for each user of etc/passwd; tmp stays on storage unless
 //! etc/fstab names it a tmpfs; dinit's OOM score is Linux's default, 0,
@@ -26,7 +28,7 @@
 //! when it could not start it, said in one line, 2 when its words are wrong;
 //! --guide shows dinit's line as any user and runs nothing. Its parts: this
 //! file the checks and dinit's start; labels.rs the tree's SELinux labels;
-//! ram.rs the boot's RAM folders, run/user, /dev/shm and machine-id;
+//! ram.rs the root's own mount, the boot's RAM folders, run/user, /dev/shm and machine-id;
 //! hostname.rs the machine's name; sshenv.rs sshd's environment.
 //!
 //! What its rig proves, test/enter-rig.sh against a stand-in kernel: dinit
@@ -185,6 +187,7 @@ pub fn main(me: String, args: Vec<String>) -> i32 {
         Err(e) => die(&format!("dinit can't be run from SELinux context {}: {e}; a root tool's own domain can, so start it from there, or give a line of an init script that domain; nothing ran", ctx())),
     }
 
+    ram::own_mount();
     let newboot = ram::ram_folders(&lay);
     ram::run_user(newboot);
     ram::dev_shm();

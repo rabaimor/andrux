@@ -66,6 +66,7 @@ extern "C" {
     fn prctl(option: c_int, ...) -> c_int;
     fn umask(mask: c::mode_t) -> c::mode_t;
     fn mount(src: *const c_char, tgt: *const c_char, fs: *const c_char, flags: c_ulong, data: *const c_void) -> c_int;
+    fn unshare(flags: c_int) -> c_int;
     fn umount2(tgt: *const c_char, flags: c_int) -> c_int;
     fn setxattr(path: *const c_char, name: *const c_char, value: *const c_void, size: usize, flags: c_int) -> c_int;
     fn setsid() -> pid_t;
@@ -146,6 +147,23 @@ pub fn mount_words(opts: &str) -> (c_ulong, String) {
         }
     }
     (f, own.join(","))
+}
+/// A folder onto itself, a mount of its own with the options of the one it is on.
+pub fn bind_itself(dir: &str) -> io::Result<()> {
+    let d = cs(dir);
+    chk(unsafe { mount(d.as_ptr(), d.as_ptr(), std::ptr::null(), c::MS_BIND, std::ptr::null()) })
+}
+/// The options of that one mount: with both flags in the call it can reach no other.
+pub fn bind_options(dir: &str, opts: &str) -> io::Result<()> {
+    let (n, d) = (cs("none"), cs(dir));
+    chk(unsafe { mount(n.as_ptr(), d.as_ptr(), std::ptr::null(), c::MS_REMOUNT | c::MS_BIND | mount_words(opts).0, std::ptr::null()) })
+}
+/// A view of the mounts of this process's own: what it mounts from here on no
+/// other process sees, and it is gone when the last one in it ends.
+pub fn own_view() -> io::Result<()> {
+    let (n, r) = (cs("none"), cs("/"));
+    chk(unsafe { unshare(c::CLONE_NEWNS) })?;
+    chk(unsafe { mount(n.as_ptr(), r.as_ptr(), std::ptr::null(), c::MS_REC | c::MS_PRIVATE, std::ptr::null()) })
 }
 pub fn unmount(tgt: &str) -> io::Result<()> { let t = cs(tgt); chk(unsafe { umount2(t.as_ptr(), 0) }) }
 /// umount -l: MNT_DETACH.

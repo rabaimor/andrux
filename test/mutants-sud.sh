@@ -66,6 +66,8 @@ k restart "Android 9's folder watched" 66 cmd/sud/restart.rs '("/data/property",
 k restart "Android 11's folder watched" 66 cmd/sud/restart.rs '("/metadata/bootstat", WRITTEN)' '("/metadata/none", WRITTEN)'
 k restart "sud waits for a caller only once one is there" 65 cmd/sud/mod.rs 'if asked == 0 { continue; }' ''
 k restart "sud serves on where no restart can be heard" sud cmd/sud/restart.rs '.map_or(-1, Folders::fd)' '.map_or_else(|| crate::sys::exit_now(1), Folders::fd)'
+k restart "setuid honoured in the root's own mount" 71 os/selfmount.rs 'format!("{},suid", options(dir))' 'options(dir)'
+k restart "--check's mount in a view of its own" 71 cmd/initrc/check.rs 'sys::own_view().and_then(|_| os::self_mount(dir))' 'os::self_mount(dir)'
 k restart "the wait for dinit outlives init's signal to all" 69 cmd/sud/restart.rs 'sys::set_signal(SIGTERM, sys::SIG_IGN);' ''
 k restart "and dinit's to sud's group" 69 cmd/sud/restart.rs 'let _ = sys::new_session();' ''
 k restart "nothing taken off before dinit's end" 69 cmd/sud/restart.rs '.status() {' '.spawn().map(|_| std::process::ExitStatus::default()) {'

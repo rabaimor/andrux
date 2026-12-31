@@ -1,9 +1,28 @@
-//! initrc's boot work, each a step of its own: run, and tmp when etc/fstab
+//! initrc's boot work, each a step of its own: the root in a mount of its own,
+//! where the kernel starts setuid programs; run, and tmp when etc/fstab
 //! names it a tmpfs, made RAM folders with the table's owner, mode and label;
 //! run/user and each user's folder in it; /dev/shm; etc/machine-id once.
 use super::{ctx, die, mounted, say};
 use crate::os;
 use crate::table;
+
+/// The root mounted onto itself without Android's nosuid, os/selfmount.rs,
+/// before anything is mounted in it: at a new boot alone. A refusal is said
+/// and the start goes on, su and the others then by sud alone.
+pub(super) fn own_mount() {
+    let r = os::root();
+    if mounted(&r) {
+        say(&format!("[+] {r} is a mount of its own already: left as it is"));
+    } else if let Some(p) = os::mounted_inside(&r) {
+        // a mount of the root over it would hide it from every new program
+        say(&format!("[!] {p} is mounted already: {r} becomes a mount of its own at the phone's next start"));
+    } else {
+        match os::self_mount(&r) {
+            Ok(()) => say(&format!("[+] {r}: a mount of its own, setuid programs honoured in it")),
+            Err(e) => say(&format!("[!] {r} could not be made a mount of its own: {e}, in SELinux context {}; the kernel starts no setuid program from it", ctx())),
+        }
+    }
+}
 
 /// run, and tmp by fstab's word, as RAM folders; whether this was a new
 /// boot, run mounted here.

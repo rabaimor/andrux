@@ -1,5 +1,5 @@
 # kernel-rig-restart.sh: kernel-rig.sh's cases 64 to 69, a restart of the
-# phone heard by sud (cmd/sud/restart.rs), sourced inside its sandbox; its
+# phone heard by sud (cmd/sud/restart.rs), and 71, initrc --check; sourced inside its sandbox; its
 # helpers are kernel-rig.sh's. inotify and poll are this machine's kernel's
 # own. A stand-in: the tree's run/sud/android, for Android's folders and
 # properties, written the way its init writes them; and dinitctl, which
@@ -106,3 +106,15 @@ down 1; sleep 0.8
 check "69 dinit's end not reached: all of it stays: $(inside)" test "$(inside)" = 2
 check "69 and it is said" eval 'sudlog | tail -n 1 | grep -q "what is mounted stays"'
 umount "$R/home/a b" "$R/run"
+
+# 71. initrc --check in a view of its own, the root's folder nosuid as Android's
+# /data: a user's start of a setuid program by the kernel, from the folder
+# mounted onto itself, real; and nothing of it left, mounted or on disk
+phone() { # phone OPTIONS: --check there, then what it left
+	unshare --mount bash -c "exec 9< '$R/usr/bin/bionicbox'; mount -t tmpfs -o $1 tmpfs $S && cat <&9 > $S/bionicbox && chmod 755 $S/bionicbox || exit 9
+		$S/bionicbox initrc --check; rc=\$?; echo \"left: \$(ls $S | tr '\\n' ' ')\$(grep -c root.check /proc/self/mountinfo)\"; exit \$rc" > "$S/o" 2>&1; rc=$?
+}
+phone nosuid,nodev,noatime
+check "71 all of it holds: exit $rc" test "$rc" = 0
+check "71 by the kernel alone" has "[+] and by the kernel alone, from a mount of the system's own"
+check "71 nothing left" has "left: bionicbox 0"

@@ -15,7 +15,7 @@
 //!
 //! Once dinit has ended them all, what is mounted inside the tree is taken off,
 //! as at any Linux's shutdown: run, a RAM folder on /data, would keep init from
-//! unmounting /data (measured on 16).
+//! unmounting /data (measured on 16). The root's own mount, initrc's, goes last.
 use super::log;
 use crate::os;
 use crate::sys::{self, event::{SIGCHLD, SIGTERM}, notify::{Folders, PLACED, WRITTEN}};
@@ -92,5 +92,9 @@ fn end_all() {
     // the last mounted first; a name's space is \040 there
     for p in all.lines().rev().filter_map(|l| l.split(' ').nth(4)).map(|p| p.replace("\\040", " ")).filter(|p| p.starts_with(&inside)) {
         if let Err(e) = os::detach(&p) { log(&format!("{p} could not be taken off: {e}")); }
+    }
+    let r = os::root();
+    if os::self_mounted(&r) {
+        if let Err(e) = os::detach(&r) { log(&format!("{r}'s own mount could not be taken off: {e}")); }
     }
 }
