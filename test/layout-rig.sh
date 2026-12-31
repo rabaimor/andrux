@@ -129,7 +129,7 @@ want "undo: a users' file by rm" /usr/bin/grep -qxF "rm /data/sysroot/etc/group"
 want "etc/shadow's the same way" /usr/bin/grep -qxF "[ -e /data/sysroot/etc/shadow ] || [ -L /data/sysroot/etc/shadow ] || /data/sysroot/usr/bin/base-layout shadow > /data/sysroot/etc/shadow.new" "$RIG/lines"
 want "expect: etc/shadow root's, 600" /usr/bin/grep -qxF "600 0 0 regular file /data/sysroot/etc/shadow" "$RIG/expect"
 L passwd > "$RIG/passwd" 2> "$RIG/err"; want "passwd: exit 0" [ $? = 0 ]
-want "passwd: root, system and shell, from the ids, then Alpine's sshd, homes under the tool's root; no line for the main user, which the take writes" [ "$(/usr/bin/cat "$RIG/passwd")" = "root:x:0:0::$RIG/root/root:
+want "passwd: root, system and shell, from the ids, then Alpine's sshd, homes under the tool's root; no line for the main user, which the take writes" [ "$(/usr/bin/cat "$RIG/passwd")" = "root:x:0:0::$RIG/root/root:$RIG/root/usr/bin/ash
 system:x:1000:1000::$RIG/root/home/system:$RIG/root/usr/bin/nologin
 shell:x:2000:2000::$RIG/root/home/shell:$RIG/root/usr/bin/nologin
 sshd:x:22:22:sshd:/dev/null:$RIG/root/usr/bin/nologin" ]
@@ -174,7 +174,7 @@ S=$RIG/s
 want "two lines make etc/passwd" [ "$(/usr/bin/wc -l < "$RIG/sp")" = 2 ]
 run_two() { while IFS= read -r l; do "$SH_FORM" -c "$l" 2>> "$RIG/serr"; done < "$RIG/sp"; }
 run_two
-want "etc/passwd written from the ids" [ "$(/usr/bin/sed -n 1p "$S/etc/passwd")" = "root:x:0:0::$S/root:" ]
+want "etc/passwd written from the ids" [ "$(/usr/bin/sed -n 1p "$S/etc/passwd")" = "root:x:0:0::$S/root:$S/usr/bin/ash" ]
 want "nothing beside it left" [ ! -e "$S/etc/passwd.new" ]
 printf '%s\n' "alice:x:7777:7777::$S/home/alice:" >> "$S/etc/passwd"
 /usr/bin/cp "$S/etc/passwd" "$RIG/passwd.had"

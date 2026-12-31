@@ -116,7 +116,7 @@ fails apk and busybox could not be made programs: put the packages in a folder o
 @bootstrap
 @labels
 do    cat {ETC}/passwd
-show  root:x:0:0::{ROOT}/root:
+show  root:x:0:0::{ROOT}/root:{BIN}/ash
 show  system:x:1000:1000::{ROOT}/home/system:{SBIN}/nologin
 show  shell:x:2000:2000::{ROOT}/home/shell:{SBIN}/nologin
 show  sshd:x:22:22:sshd:/dev/null:{SBIN}/nologin

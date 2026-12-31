@@ -135,6 +135,7 @@ Not for everyone yet: `install` is the newest, but nothing makes its packages on
 ## 6. Documents
 
 - [Layout](docs/layout.md): the tree under `/data/sysroot`.
+- [Phones](docs/phones.md): what to do first.
 - The wiki: [which user is the best pick for me?](wiki/which-user.md), and [a user of your own name](wiki/android-users.md).
 - [Every Android user](docs/users.md): what each one's number gives.
 - [bionicbox](docs/bionicbox.md): the base's own program, its commands and how each is proven.

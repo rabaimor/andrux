@@ -24,6 +24,7 @@
 #include <sys/ptrace.h>
 #include <sys/signalfd.h>
 #include <sys/socket.h>
+#include <sys/statvfs.h>
 #include <sys/syscall.h>
 #include <sys/user.h>
 #include <termios.h>
@@ -51,6 +52,7 @@ void numbers(void) {
 	N(c_int, SIGPIPE); N(c_int, SIGCONT); N(c_int, SIGSTOP); N(c_int, SIGTSTP); N(c_int, SIGTTIN); N(c_int, SIGTTOU); N(c_int, SIGWINCH);
 	N(usize, SIG_DFL); N(usize, SIG_IGN);
 	SIZE(passwd); FIELD(passwd, pw_name); FIELD(passwd, pw_passwd); FIELD(passwd, pw_uid); FIELD(passwd, pw_gid); FIELD(passwd, pw_dir); FIELD(passwd, pw_shell);
+	SIZE(statvfs); FIELD(statvfs, f_frsize); FIELD(statvfs, f_bavail);
 	/* bpf.rs: bpf_attr is a union, each command's words from its start */
 	N(c_long, __NR_bpf); N(c_int, BPF_MAP_UPDATE_ELEM); N(c_int, BPF_OBJ_GET);
 	LINE("usize", "bpf_attr_pathname", __builtin_offsetof(union bpf_attr, pathname));

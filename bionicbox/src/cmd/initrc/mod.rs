@@ -21,7 +21,8 @@
 //! session, in its container mode, -o, with SERVICE as its first service,
 //! boot without one, and returns once dinit answers.
 //!
-//! Contract: initrc [--guide] [SERVICE]. It ends 0 once dinit answers, 1
+//! Contract: initrc [--guide] [SERVICE], or initrc --check, check.rs's, which
+//! starts nothing. It ends 0 once dinit answers, 1
 //! when it could not start it, said in one line, 2 when its words are wrong;
 //! --guide shows dinit's line as any user and runs nothing. Its parts: this
 //! file the checks and dinit's start; labels.rs the tree's SELinux labels;
@@ -42,6 +43,7 @@
 //! 12-19, from adb's root shell: its mounts, and dinit with a service, in
 //! their own session, outlived Android's own stop and start, adbd's restart
 //! among it.
+mod check;
 mod hostname;
 mod labels;
 mod ram;
@@ -86,13 +88,19 @@ pub fn main(me: String, args: Vec<String>) -> i32 {
     let r = os::root();
     let mut guide = false;
     let mut svc = "boot".to_string();
+    match args.first().map(String::as_str) {
+        Some("--check") if args.len() == 1 => return check::check(),
+        Some(w @ ("--tried-start" | "--tried-su")) if args.len() == 2 => return check::tried(w, &args[1]),
+        _ => {}
+    }
     for a in &args {
         match a.as_str() {
             "--guide" => guide = true,
             "-h" | "--help" => {
-                say(&format!("usage: {me} [--guide] [SERVICE]"));
+                say(&format!("usage: {me} [--guide] [SERVICE] | --check"));
                 say("  SERVICE    dinit's first service, boot without one");
                 say("  --guide    what it would start, and nothing runs");
+                say("  --check    whether this phone lets the system work, tried; nothing starts");
                 return 0;
             }
             _ if a.starts_with('-') => { eprintln!("[-] initrc: no word {a} here; {me} -h shows them"); return 2; }

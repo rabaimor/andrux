@@ -1,9 +1,9 @@
 #!/bin/sh
 # release.sh: the installer's release folder from an apk repository, a
 # folder a processor in OUT, each the base's packages with every dependency
-# apk resolves for them, its signed APKINDEX.tar.gz and two static programs,
-# each taken out of its own package: apk, and busybox, for what an older
-# Android's own tools lack; OUT/keys the public key it is signed
+# apk resolves for them, its signed APKINDEX.tar.gz and three static programs,
+# each taken out of its own package: apk; busybox, for what an older
+# Android's own tools lack; and bionicbox, which tries the phone first; OUT/keys the public key it is signed
 # with, which the installer puts in the root before the first package.
 #
 # usage: release.sh REPO KEY OUT ARCH[,ARCH...] PACKAGE... | all
@@ -53,9 +53,11 @@ for a in $(echo "$ARCHES" | tr , ' '); do
 	# the static apk that puts the base in and the installer's busybox, each
 	# from its own package, wherever its layout has programs; the newest, where
 	# a repository that was updated holds more than one
-	for p in apk-tools/apk busybox/busybox; do
+	for p in apk-tools/apk busybox/busybox bionicbox/bionicbox; do
 		t=$(mktemp -d) || exit 1
 		f=$(ls "$o"/${p%/*}-[0-9]*.apk 2> /dev/null | sort -V | tail -n 1)
+		# the folder of tools that builds on the phone holds no bionicbox
+		[ -n "$f" ] || [ "$p" != bionicbox/bionicbox ] || { rm -rf "$t"; continue; }
 		tar -xzf "$f" -C "$t" 2> /dev/null
 		f=$(find "$t" -type f -name "${p#*/}" -perm -100)
 		[ -f "$f" ] || die "$a: no program ${p#*/} in ${p%/*}"

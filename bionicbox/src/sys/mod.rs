@@ -80,6 +80,7 @@ extern "C" {
     fn fchdir(fd: c_int) -> c_int;
     fn dup2(old: c_int, new: c_int) -> c_int;
     fn signal(sig: c_int, handler: usize) -> usize;
+    fn statvfs(path: *const c_char, buf: *mut c_void) -> c_int;
 }
 
 // bionic's struct passwd: LP64 has pw_gecos, LP32 not.
@@ -152,6 +153,15 @@ pub fn detach(tgt: &str) -> io::Result<()> { let t = cs(tgt); chk(unsafe { umoun
 pub fn set_label(path: &str, label: &str) -> io::Result<()> {
     let (p, n) = (cs(path), cs("security.selinux"));
     chk(unsafe { setxattr(p.as_ptr(), n.as_ptr(), label.as_ptr() as *const c_void, label.len(), 0) })
+}
+/// What a user may still write on a path's filesystem, in MB. C's struct is
+/// read by its fields' own places and widths, 4 bytes or 8 by the processor.
+pub fn free_mb(path: &str) -> io::Result<u64> {
+    let mut b = [0u64; c::size_statvfs / 8 + 1];
+    chk(unsafe { statvfs(cs(path).as_ptr(), b.as_mut_ptr() as *mut c_void) })?;
+    let raw = unsafe { std::slice::from_raw_parts(b.as_ptr() as *const u8, c::size_statvfs) };
+    let at = |(o, w): (usize, usize)| raw[o..o + w].iter().rev().fold(0u64, |n, x| n << 8 | *x as u64);
+    Ok(at(c::statvfs_f_frsize).saturating_mul(at(c::statvfs_f_bavail)) >> 20)
 }
 pub fn new_session() -> io::Result<()> { chk(unsafe { setsid() }) }
 pub fn parent() -> pid_t { unsafe { getppid() } }

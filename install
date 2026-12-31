@@ -30,6 +30,8 @@
 #   --user     the user to take, answered beforehand: a name of Android's
 #              own, sys the one suggested, or a new one; no for none
 #   --group    a group it joins beside inet, once a group
+#   --anyway   install even where the check before the first step says a part
+#              can't work on this phone yet
 #   --walk     each step shown; Enter runs it, b takes back the steps done,
 #              q stops there
 #   --guide    each step shown, Enter shows the next, and nothing runs; the
@@ -62,7 +64,7 @@
 #
 # The list below is made from installer/install.tmpl by installer/lines.py
 # script, in andrux's own repository, and is never edited here by hand:
-# made by installer/lines.py script from install.tmpl, sha256 85786c91dec72b18, and its runner install.sh.in, sha256 9187fa3b21c4d8e2
+# made by installer/lines.py script from install.tmpl, sha256 d41402d4f4a30ba5, and its runner install.sh.in, sha256 dd8d58a45f143e26
 unset LD_PRELOAD LD_LIBRARY_PATH
 # A shell's own IFS, whatever its caller set, so every unquoted word below
 # splits as written: unset, it is space, tab and line break.
@@ -104,6 +106,7 @@ usage() {
 	say "  --user     the user to take: Android's own, sys the one suggested, or a"
 	say "             new name; no for none, as with no terminal to ask on"
 	say "  --group    a group it joins beside inet, once a group"
+	say "  --anyway   install even where a part can't work on this phone yet"
 	say "  --walk     each step shown; Enter runs it, b takes back the steps done,"
 	say "             q stops there"
 	say "  --guide    each step shown, Enter shows the next, and nothing runs"
@@ -123,6 +126,7 @@ renew=
 R=/data/sysroot
 KEEP=$R.data
 ininit=0
+anyway=0
 # the answers given beforehand, by the word that keeps each
 a_USER=
 a_GROUPS=
@@ -146,6 +150,7 @@ while [ $# -gt 0 ]; do
 	--packages)
 		case ${2-} in /*) a_PACKAGES=${2%/}; shift ;; *) refuse "--packages needs the folder's full path after it" ;; esac ;;
 	--in-init) ininit=1 ;;
+	--anyway) anyway=1 ;;
 	-h|--help) usage; exit 0 ;;
 	*) refuse "no word '$1' here: --packages, --walk, --guide, --user, --group, --undo, --keep and --restore are, and -h shows them" ;;
 	esac
@@ -235,6 +240,7 @@ if [ "$mode" != guide ]; then
 		[ "$mode" = run ] || words="$words --$mode"
 		[ "$undo" = 0 ] || words="$words --undo"
 		[ -z "$renew" ] || words="$words --$renew $KEEP"
+		[ "$anyway" = 0 ] || words="$words --anyway"
 		[ -z "$a_PACKAGES" ] || words="$words --packages $a_PACKAGES"
 		[ -z "$a_USER" ] || words="$words --user $a_USER"
 		[ -z "$a_GROUPS" ] || words="$words --group $a_GROUPS"
@@ -246,6 +252,26 @@ if [ "$mode" != guide ]; then
 	[ "$inview" = yes ] || refuse "--in-init is its own word, and this shell does not stand in init's own view"
 fi
 cd / || refuse "it could not enter /"
+
+# Whether everything will work here, tried by the release's own bionicbox before
+# the first step; it stops with what to do first, unless --anyway was given
+if [ "$mode" != guide ] && [ "$undo" = 0 ] && [ "$renew" != keep ]; then
+	CK=${BB%/*}/bionicbox
+	if [ -f "$CK" ]; then
+		/system/bin/chmod 755 "$CK" 2>/dev/null
+		say "[*] whether this phone lets andrux work, tried first:"
+		say "    $CK initrc --check"
+		"$CK" initrc --check
+		case $? in
+		0) ;;
+		3) [ "$anyway" = 1 ] || refuse "a part of andrux could not work on this phone yet, as said above; once that is done, start this again, or add --anyway to install it without that part"
+			say "[!] going on without that part, by --anyway" ;;
+		*) refuse "andrux can't run on this phone as it is, as said above" ;;
+		esac
+	else
+		say "[!] this folder of packages is older than the check of the phone: nothing was tried first"
+	fi
+fi
 
 # --restore onto an andrux already here restores alone: the list only read
 restoreonly=0
@@ -1044,7 +1070,7 @@ e '/data/sysroot/usr/bin/apk --repositories-file /dev/null info -e base' s 'base
 e 'printf '\''%s\n'\'' '\''{SRC}'\'' > /data/sysroot/etc/apk/repositories' u 'rm -f /data/sysroot/etc/apk/repositories'
 e '/data/sysroot/usr/bin/setfiles -q /data/sysroot/etc/selinux/targeted/contexts/files/file_contexts /data/sysroot' f 'setfiles could not label the tree: without system_file on them, only root could run its programs'
 e '/data/sysroot/usr/bin/setfiles -q -n -o - /data/sysroot/etc/selinux/targeted/contexts/files/file_contexts /data/sysroot' f 'a path kept another label than file_contexts gives it: each named above'
-e 'cat /data/sysroot/etc/passwd' s 'root:x:0:0::/data/sysroot/root:' s 'system:x:1000:1000::/data/sysroot/home/system:/data/sysroot/usr/bin/nologin' s 'shell:x:2000:2000::/data/sysroot/home/shell:/data/sysroot/usr/bin/nologin' s 'sshd:x:22:22:sshd:/dev/null:/data/sysroot/usr/bin/nologin' f 'Android'\''s own names and numbers for root, system and shell are not AOSP'\''s on this phone, or Alpine'\''s sshd is not there'
+e 'cat /data/sysroot/etc/passwd' s 'root:x:0:0::/data/sysroot/root:/data/sysroot/usr/bin/ash' s 'system:x:1000:1000::/data/sysroot/home/system:/data/sysroot/usr/bin/nologin' s 'shell:x:2000:2000::/data/sysroot/home/shell:/data/sysroot/usr/bin/nologin' s 'sshd:x:22:22:sshd:/dev/null:/data/sysroot/usr/bin/nologin' f 'Android'\''s own names and numbers for root, system and shell are not AOSP'\''s on this phone, or Alpine'\''s sshd is not there'
 e 'cat /data/sysroot/etc/group' s 'root:x:0:' s 'system:x:1000:' s 'shell:x:2000:' s 'inet:x:3003:system,shell' s 'sshd:x:22:' s 'nogroup:x:65533:' f 'Android'\''s own groups for root, system, shell and inet are not AOSP'\''s on this phone, or Alpine'\''s sshd and nogroup are not there'
 e 'cat /data/sysroot/etc/shadow' s 'root:*::0:::::' s 'system:!::0:::::' s 'shell:!::0:::::' s 'sshd:!::0:::::' f 'a user of etc/passwd is not locked, as each is until its password is set'
 p '3. The door, from this root shell'

@@ -229,6 +229,8 @@ exit 0'
 	/usr/bin/cp "$RIG_BIONICBOX" "$R/usr/bin/bionicbox"
 	/usr/bin/ln -s bionicbox "$R/usr/bin/enter"
 	/usr/bin/ln -s bionicbox "$R/usr/bin/initrc"
+	# root's own shell, busybox's ash by its line, a stand-in as the others' is
+	printf '%s\n' '#!/bin/bash' "exec $RIG/bin/fakeshell \"\$@\"" > "$R/usr/bin/ash"; /usr/bin/chmod 755 "$R/usr/bin/ash"
 	: > "$RIG/log"
 }
 
