@@ -191,8 +191,10 @@ def bootstrap(part):
     # then the links, which no package owns, and their folder
     links = ['[ ! -d %s ] || ls -l %s | {BB} awk \'$(NF - 1) == "->" && $NF == "%s/busybox" { print "%s/" $(NF - 2) }\' | {BB} xargs -r rm' % (
         d, d, FOLDERS['BIN'], d) for d in BINS]
+    # a package put in from its own file stands in world as name><checksum,
+    # which del knows as no package: the name alone is given
     own = FOLDERS['SBIN'] + '/apk'
-    undo = '[ ! -x %s ] || %s %s --quiet del $(cat %s/apk/world)' % (own, own, apk, E)
+    undo = '[ ! -x %s ] || %s %s --quiet del $(sed "s/[@<>=~].*//" %s/apk/world)' % (own, own, apk, E)
     out.append(dict(entry(part, '{SRC}/{ARCH}/apk %s --initdb --arch {ARCH} --keys-dir %s/apk/keys -X {SRC} --quiet add %s' % (
                         apk, E, ' '.join(PKGS)), [undo, 'rm -f %s/shells' % E, *links, *map(gone, BINS)]),
                     partial=True,

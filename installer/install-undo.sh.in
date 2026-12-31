@@ -217,8 +217,8 @@ keepout() {
 	pk=
 	cf=
 	if [ -x "$R/@SBINDIR@/apk" ]; then
-		# installed by name: apk's world, less the base
-		for q in $(cat "$R/@SYSCONFDIR@/apk/world"); do case " $BASE " in *" $q "*) ;; *) pk="$pk $q" ;; esac; done
+		# by name: apk's world, less the base; a package's own file or a version leaves more behind the name there
+		for q in $("$BB" sed 's/[@<>=~].*//' "$R/@SYSCONFDIR@/apk/world"); do case " $BASE " in *" $q "*) ;; *) pk="$pk $q" ;; esac; done
 		# a package's config file the user changed, as apk's audit marks it
 		cflist
 		cf=$CF

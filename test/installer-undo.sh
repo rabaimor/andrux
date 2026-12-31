@@ -15,13 +15,13 @@ trap 'rm -rf "$RIG"' EXIT
 R=$RIG/root most=${MOST:-40} pass=0 fail=0
 want() { local w=$1; shift; if "$@"; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL $w"; tail -n 12 "$RIG/o" | cut -c1-200 | sed 's/^/     /'; fi; }
 has() { grep -qF -- "$1" "$RIG/o"; }
-part() { sed '1,/^$/d' "$here/installer/$1" | sed 's|/system/bin/|/usr/bin/|g; s|/usr/bin/sh|/usr/bin/mksh|g; s|@LIBDIR@|usr/lib|g; s|@SYSCONFDIR@|etc|g'; }
+part() { sed '1,/^$/d' "$here/installer/$1" | sed 's|/system/bin/|/usr/bin/|g; s|/usr/bin/sh|/usr/bin/mksh|g; s|@LIBDIR@|usr/lib|g; s|@SYSCONFDIR@|etc|g; s|@S*BINDIR@|usr/bin|g; s|@BINS@|*/usr/bin|g; s|@RUNSTATEDIR@|run|g; s|@TEMPDIR@|tmp|g'; }
 
 # the tree as an install and a hundred packages leave it
 tree() {
 	rm -rf "$R" "$R.data" "$RIG/new"; mkdir -p "$R/usr/bin" "$R/usr/lib/apk/db" "$R/usr/share" "$R/etc/apk" "$R/root"
 	cp "$RIG_BUSYBOX" "$R/usr/bin/busybox"
-	printf '%s\n' '#!/bin/bash' "R=$R" 'case " $* " in *" del "*)' \
+	printf '%s\n' '#!/bin/bash' "R=$R" 'case " $* " in *["<>="]*" del "*|*" del "*["<>="]*) echo "ERROR: No such package"; exit 1 ;; *" del "*)' \
 		'awk '"'"'/^F:/ { d = substr($0, 3); if (d != "") ds[++n] = d } /^R:/ { print "f " d "/" substr($0, 3) } END { for (i = n; i; i--) print "d " ds[i] }'"'"' "$R/usr/lib/apk/db/installed" > "$R.del"' \
 		'cd "$R" && sed -n "s/^f //p" "$R.del" | xargs rm -f; sed -n "s/^d //p" "$R.del" | xargs rmdir --ignore-fail-on-non-empty; rm "$R.del"; echo "a script of a package speaks" ;; esac' > "$R/usr/bin/apk"
 	chmod 755 "$R/usr/bin/apk"
@@ -29,7 +29,7 @@ tree() {
 	for d in $(seq 100); do echo "F:usr/share/p$d"; for f in $(seq 80); do echo "R:file$f"; done; done; } > "$R/usr/lib/apk/db/installed"
 	(cd "$R/usr/share" && for d in $(seq 100); do mkdir p$d; done && seq 100 | while read -r d; do seq -f "p$d/file%g" 80; done | xargs touch)
 	for a in $("$RIG_BUSYBOX" --list); do [ -e "$R/usr/bin/$a" ] || ln -s "$R/usr/bin/busybox" "$R/usr/bin/$a"; done
-	for f in passwd group shadow machine-id shells; do echo "$f" > "$R/etc/$f"; done; echo base > "$R/etc/apk/world"
+	for f in passwd group shadow machine-id shells; do echo "$f" > "$R/etc/$f"; done; printf '%s\n' base 'byfile><Q1iYCcQ7=' 'pinned=1.2-r0' > "$R/etc/apk/world"
 }
 {
 	printf '%s\n' "NL='" "'" 'put() { print -r -- "$1"; }' 'putn() { print -rn -- "$1"; }' 'say() { put "$*"; }' \
@@ -40,7 +40,7 @@ tree() {
 } | sed "s|/data/local/tmp/|$RIG/|g" > "$RIG/run"
 gone() { printf '%s\n' "[ ! -d $1 ] || rmdir $1"; }
 {
-	printf '%s\n' "[ ! -x $R/usr/bin/apk ] || $R/usr/bin/apk --repositories-file /dev/null --quiet del \$(cat $R/etc/apk/world)" "rm -f $R/etc/shells" \
+	printf '%s\n' "[ ! -x $R/usr/bin/apk ] || $R/usr/bin/apk --repositories-file /dev/null --quiet del \$(sed \"s/[@<>=~].*//\" $R/etc/apk/world)" "rm -f $R/etc/shells" \
 		"[ ! -d $R/usr/bin ] || ls -l $R/usr/bin | $RIG_BUSYBOX awk '\$(NF - 1) == \"->\" && \$NF == \"$R/usr/bin/busybox\" { print \"$R/usr/bin/\" \$(NF - 2) }' | $RIG_BUSYBOX xargs -r rm"
 	gone "$R/usr/bin"; for f in passwd group shadow machine-id apk/world; do echo "rm -f $R/etc/$f"; done; gone "$R/etc/apk"; gone "$R/etc"
 	echo "rm -f $R/usr/lib/apk/db/installed"; for d in usr/lib/apk/db usr/lib/apk usr/lib usr/share usr root; do gone "$R/$d"; done
@@ -59,6 +59,7 @@ want "nothing taken" [ "$(find "$R/usr/share" -type f | wc -l)" = 8000 ]
 go RENEW=keep
 want "--keep: whole within $most s, took $took" [ "$rc" = 0 ]
 want "the owner's file and the system's id aside, the tree gone" eval '[ "$(cat "$R.data/tree/root/note")" = mine ] && [ -f "$R.data/tree/etc/machine-id" ] && [ ! -e "$R" ]'
+want "a package put in from its file, or at a version, by its name alone" [ "$(tr '\n' ' ' < "$R.data/identity/packages")" = "byfile pinned " ]
 want "no file of a package's with them" [ "$(find "$R.data/tree" -type f | wc -l)" = 2 ]
 echo "installer-undo: $pass passed, $fail failed, $(date '+%F %T')"
 [ "$fail" = 0 ]
