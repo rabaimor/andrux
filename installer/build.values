@@ -12,6 +12,10 @@ WORK      run       --work's folder
 # the owner's layout file, --layout's or the default one the tools came with
 LAYOUT    run       --layout's file
 
+# the packages beyond the base to build too, --add's and those of the build
+# before this one, or nothing
+ADD       run       --add's names
+
 # the tools' own busybox for the phone's processor, as install.values says
 BB        run       busybox in SRC's folder of the phone's processor
 

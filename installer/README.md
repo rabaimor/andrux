@@ -13,6 +13,7 @@ How `install`, at the top of this repository, is made, and what each file here i
 - `install.values`: the words the list uses that the installer fills itself: the folder of packages, its busybox for the phone's processor, and its key.
 - `build.tmpl`, `build.sh.in`, `build.values`: the same three for `build`, which builds the base on the phone and ends in a folder of packages with its own `install`, below;
 - `tools.sh`: makes the folder of tools `build` starts from;
+- `order.py`: the recipes a package needs, each after what it is built against, for `build --add` and `tools.sh`;
 - `release.sh`: makes the folder of packages from an apk repository, below;
 - `lines.py`: makes the installer from those three, and prints the list for one phone, as plain lines, as JSON for a test rig, or as a page; its parts beside it, by topic:
     - `lines_common.py`: the layout's root, the values' words, base-layout run from this tree;
@@ -46,10 +47,11 @@ python3 -I -B installer/lines.py script installer/install.tmpl installer/install
 ## 3. Building on the phone
 
 ```sh
-sh installer/tools.sh <repository> <private key> <folder> aarch64 <the recipes' repository>
+sh installer/tools.sh <repository> <private key> <folder> aarch64 <the recipes' repository> [package...]
 ```
 
 - On the phone, as root, `sh <folder>/build --layout <file>`: the compiler and `abuild` put in a folder of their own, the base's recipes built in order for that file's root and folders, then the folder of packages and its installer made, `/data/local/build/release/install`, and the tools taken away.
+- `--add <package>`, more than one with a comma between, builds those beyond the base too, with what they need, each for the same folders; the folder of tools has to hold their recipes, which `tools.sh` puts in when they are named after its other words. They are remembered, so an update builds them again by itself.
 - Only what goes away again is fetched built. The sources come from their own sites, each checked by the sum in its recipe; the key that signs what is built is made on the phone.
 - Begun again by the same line, a build that stopped goes on after the last package built. An update is the same line from a newer folder of tools: what changed is built, signed by the same key, for `apk upgrade`. `--undo` takes everything of it away.
 - The tools run from the default root alone, so each command sees them there in a view of the mounts of its own; whatever ends it, nothing stays mounted.

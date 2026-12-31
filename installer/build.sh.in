@@ -12,7 +12,8 @@
 # The owner's root and folders are a layout file, the form of default.layout
 # in this project; without one they are that file's.
 #
-# usage: sh build [--tools DIR] [--layout FILE] [--work DIR] [--walk | --guide]
+# usage: sh build [--tools DIR] [--layout FILE] [--work DIR] [--add NAME[,NAME...]]
+#                 [--walk | --guide]
 #        sh build [--work DIR] --undo
 #   (nothing)  each step shown, then run; it stops only at a step that shows
 #              anything else than it must. Begun again, by the same line, it
@@ -21,6 +22,8 @@
 #   --tools    the folder of tools, its full path, in place of this file's own
 #   --layout   the layout file, its full path
 #   --work     where all of it happens, on /data: /data/local/build without it
+#   --add      packages beyond the base to build too, with what they need; an
+#              update builds them again by itself
 #   --walk     each step shown; Enter runs it, q stops there
 #   --guide    each step shown, Enter shows the next, and nothing runs
 #   --undo     everything of a build taken away, its packages too
@@ -57,7 +60,8 @@ refuse() { put "[-] build: $*; nothing was done" >&2; exit 2; }
 usage() {
 	say "build: the base built on this phone, for its owner's own root and folders, as root."
 	say ""
-	say "usage: sh $0 [--tools DIR] [--layout FILE] [--work DIR] [--walk | --guide]"
+	say "usage: sh $0 [--tools DIR] [--layout FILE] [--work DIR] [--add NAME[,NAME...]]"
+	say "       [--walk | --guide]"
 	say "       sh $0 [--work DIR] --undo"
 	say "  (nothing)  each step shown, then run; begun again, it goes on after"
 	say "             the last package built"
@@ -65,6 +69,8 @@ usage() {
 	say "  --layout   the layout file, the owner's root and folders; without it the"
 	say "             default ones, @ROOT@"
 	say "  --work     where all of it happens, on /data; /data/local/build without it"
+	say "  --add      packages beyond the base to build too, with what they need; an"
+	say "             update builds them again by itself"
 	say "  --walk     each step shown; Enter runs it, q stops there"
 	say "  --guide    each step shown, Enter shows the next, and nothing runs"
 	say "  --undo     everything of a build taken away, its packages too"
@@ -78,6 +84,7 @@ mode=run
 undo=0
 c_WORK=/data/local/build
 c_LAYOUT=
+c_ADD=
 SRC=
 while [ $# -gt 0 ]; do
 	case $1 in
@@ -87,8 +94,12 @@ while [ $# -gt 0 ]; do
 		plain "$1" "${2-}"
 		case $1 in --tools) SRC=${2%/} ;; --layout) c_LAYOUT=$2 ;; --work) c_WORK=${2%/} ;; esac
 		shift ;;
+	--add)
+		case ${2-} in ''|*[!A-Za-z0-9+._,-]*) refuse "--add needs packages' names after it, a comma between two" ;; esac
+		c_ADD="$c_ADD,$2"
+		shift ;;
 	-h|--help) usage; exit 0 ;;
-	*) refuse "no word '$1' here: --tools, --layout, --work, --walk, --guide and --undo are, and -h shows them" ;;
+	*) refuse "no word '$1' here: --tools, --layout, --work, --add, --walk, --guide and --undo are, and -h shows them" ;;
 	esac
 	shift
 done
@@ -96,6 +107,13 @@ done
 [ -n "$c_LAYOUT" ] || [ ! -f "$c_WORK/layout" ] || c_LAYOUT=$c_WORK/layout
 : "${c_LAYOUT:=@ROOT@/@DATADIR@/abuild/layout}"
 case $c_WORK in /data/?*) ;; *) refuse "$c_WORK is not on /data, where programs can run" ;; esac
+# and what the build before this one added, once each
+[ ! -f "$c_WORK/add" ] || c_ADD="$(/system/bin/cat "$c_WORK/add") $c_ADD"
+IFS=", $NL"
+add=
+for q in $c_ADD; do case " $add " in *" $q "*) ;; *) add="$add${add:+ }$q" ;; esac; done
+unset IFS
+c_ADD=$add
 me=$(/system/bin/id -u)
 if [ "$undo" = 1 ]; then
 	[ -d "$c_WORK/packages" ] && [ -d "$c_WORK/log" ] || refuse "$c_WORK is no build's folder"
@@ -135,7 +153,7 @@ again="${0} --work $c_WORK"
 R=$c_WORK
 BASE=
 n=0
-caps="KEY WORK LAYOUT"
+caps="KEY WORK LAYOUT ADD"
 ans=
 eof=0
 back_cmd=
@@ -149,7 +167,7 @@ all_u=
 end() {
 	[ "$mode" != guide ] || { say ""; say "[*] guide: nothing ran"; exit 0; }
 	say ""
-	say "[+] the base is built, for these folders:"
+	say "[+] the base is built${c_ADD:+, and $c_ADD}, for these folders:"
 	showout "$c_FOLDERS" '      '
 	say "[*] Put it on this phone, as root:"
 	say "      sh $c_WORK/release/install"

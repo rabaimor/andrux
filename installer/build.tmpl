@@ -25,7 +25,8 @@ note Every step of the build, as it runs, with what it must show; the build is m
 do    id -u
 show  0
 fails this shell is not root
-do    ls -1 /system/bin/chmod /system/bin/cp /system/bin/df /system/bin/grep /system/bin/id /system/bin/ls /system/bin/mkdir /system/bin/printf /system/bin/rm /system/bin/rmdir /system/bin/sed /system/bin/sh /system/bin/uname /system/bin/wc
+do    ls -1 /system/bin/cat /system/bin/chmod /system/bin/cp /system/bin/df /system/bin/grep /system/bin/id /system/bin/ls /system/bin/mkdir /system/bin/printf /system/bin/rm /system/bin/rmdir /system/bin/sed /system/bin/sh /system/bin/uname /system/bin/wc
+show  /system/bin/cat
 show  /system/bin/chmod
 show  /system/bin/cp
 show  /system/bin/df
@@ -57,7 +58,7 @@ fails the recipes are not what SHA256SUMS says: copy the folder of tools again, 
 do    mkdir -p {ROOT} {WORK}/log {WORK}/packages {WORK}/tools/etc/apk/keys && chmod 755 {WORK} {WORK}/tools
 do    cp {SRC}/keys/{KEY} {WORK}/tools/etc/apk/keys/{KEY}
 do    printf '%s\n' '# view COMMAND...: the command run where {ROOT} shows the tools, in a view of the mounts of its own' '[ "${VIEW-}" = own ] || VIEW=own exec {BB} unshare -m --propagation private /system/bin/sh "$0" "$@"' '{BB} mount -o bind {WORK}/tools {ROOT} || exit 1' 'exec {BB} env -u VIEW PATH={BIN}:/system/bin HOME={ROOT}/root TMPDIR={TMP} "$@"' > {WORK}/view
-do    sh {WORK}/view {SRC}/{ARCH}/apk --repositories-file /dev/null --initdb --arch {ARCH} --keys-dir {ETC}/apk/keys -X {SRC} --quiet add baselayout busybox-binsh abuild abuild-rootbld
+do    sh {WORK}/view {SRC}/{ARCH}/apk --repositories-file /dev/null --initdb --arch {ARCH} --keys-dir {ETC}/apk/keys -X {SRC} --quiet add --upgrade baselayout busybox-binsh abuild abuild-rootbld
 fails apk did not put the tools in: what it showed above says why
 
 == 3. The owner's folders, a key, and the recipes
@@ -76,7 +77,15 @@ do    mkdir -p {WORK}/recipes && {BB} tar xzf {SRC}/recipes.tar.gz -C {WORK}/rec
 == 4. The base, package by package; the longest, openssl, takes a phone some 20 minutes
 @builds
 
-== 5. The folder of packages, and its installer
+== 5. What --add names beyond the base, each after what it needs; none, and nothing is built
+do    printf '%s\n' {ADD} > {WORK}/add
+do    sh {WORK}/view python3 -I -B {WORK}/recipes/andrux/installer/order.py {WORK}/recipes/main {WORK}/layout {ADD} > {WORK}/order
+fails the tools have no recipe for one that --add names, or for one it needs: named above
+do    for r in $(cat {WORK}/order); do cd {WORK}/recipes/main/$r && sh {WORK}/view abuild -k -F rootbld > {WORK}/log/$r.txt 2>&1 || { echo "$r: the end of {WORK}/log/$r.txt says why"; exit 1; }; done && echo built
+show  built
+fails a recipe was not built, named above; begun again, the build goes on there
+
+== 6. The folder of packages, and its installer
 do    sh {WORK}/view env CBUILD={ARCH}-linux-android sh {WORK}/recipes/andrux/installer/release.sh {WORK}/packages/main {WORK}/key/*.rsa {WORK}/release {ARCH} all > {WORK}/log/release.txt 2>&1 && echo made
 show  made
 fails the folder of packages was not made: {WORK}/log/release.txt says why
@@ -84,7 +93,7 @@ do    cd {WORK}/recipes/andrux && sh {WORK}/view env LAYOUT={WORK}/layout python
 show  made
 fails the installer for these folders was not made
 
-== 6. The tools away again; kept are the packages, the key, the recipes and the layout
+== 7. The tools away again; kept are the packages, the key, the recipes and the layout
 do    rm -r {WORK}/tools {WORK}/view
 do    for r in {ROOT} $(sed -n 's/^ROOT=//p' {WORK}/layout); do [ ! -d $r ] || [ -n "$(ls -A $r)" ] || rmdir $r || exit 1; done
 fails an empty root the builds were shown at could not be taken away, and install wants none there
