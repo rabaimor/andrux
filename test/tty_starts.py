@@ -38,7 +38,9 @@ def held(t):
     os.unlink(hold)
     time.sleep(0.4)
     if act not in ("close", "kill"):
-        t.wait(0.3)
+        # at the last step the key is the program's own and changes the job;
+        # Ctrl+\\ first has the kernel write a core, slow on a busy machine
+        t.wait(5 if hold.endswith("-go") else 0.3)
     marked()
     print("real root", len([u for name in ("sud-tty", "bionicbox") for d, u in procs(name) if u == 0 and str(d) != sud and act in ("close", "su", "kill")]))
     if act != "close":

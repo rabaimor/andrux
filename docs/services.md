@@ -23,8 +23,9 @@ chmod 755 /data/adb/post-fs-data.d/initrc
 ## When the phone restarts or goes off
 
 - dinit ends the services in order, each asked by its stop signal, as on any Linux. Android's init gives it 6 seconds; what still runs then ends by force.
-- From Android 16's second quarterly release on, init asks every program itself too, some seconds after `sud` did, and ends what still runs 3 seconds later. A service gets its stop signal twice there.
-- Android tells nobody but its own services in time that it goes down, so `sud` listens for it: before anything else, init writes the reason into a file, and sud waits for that beside its socket. No process or thread runs for it. On an idle phone the wait on Android's settings would have woken 8 times a minute, this one not once in 10 minutes (measured).
+- From Android 16's second quarterly release on, init asks every program itself too, some seconds after dinit did, and ends what still runs 3 seconds later. A service gets its stop signal twice there.
+- Android tells nobody but its own services in time that it goes down, so a small service listens for it, `phone-down`, which runs `initrc --phone-down` as root: before anything else, init writes the reason into a file, and this waits for that file. On an idle phone a wait on Android's settings would have woken 8 times a minute, this one not once in 10 minutes (measured).
+- `phone-down` stands apart from `sud`, so the services end in order with `sud` or without it. Until 2026-12-31 `sud` did both.
 - Tried by real restarts, in an emulator's Android 8, 9, 14, 16 and 17 (measured 2026-12-22): by `reboot`, by the power menu's own way and by a power-off, the services were asked at most 0.35 seconds after init began. One that saves and ends had done so a second later; one that never ends had 4.7 seconds or more. With `sud` off nobody was asked, but on 16 by init itself, 5 to 8 seconds after it began.
 - Android 7 writes nothing down, so there the services still end by force.
 - A program started from a session is no service: as before, it ends with the phone.

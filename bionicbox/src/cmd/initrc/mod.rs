@@ -23,13 +23,14 @@
 //! session, in its container mode, -o, with SERVICE as its first service,
 //! boot without one, and returns once dinit answers.
 //!
-//! Contract: initrc [--guide] [SERVICE], or initrc --check, check.rs's, which
-//! starts nothing. It ends 0 once dinit answers, 1
+//! Contract: initrc [--guide] [SERVICE]; initrc --check, check.rs's, which
+//! starts nothing; initrc --phone-down, down.rs's, a service's own process. It ends 0 once dinit answers, 1
 //! when it could not start it, said in one line, 2 when its words are wrong;
 //! --guide shows dinit's line as any user and runs nothing. Its parts: this
 //! file the checks and dinit's start; labels.rs the tree's SELinux labels;
 //! ram.rs the root's own mount, the boot's RAM folders, run/user, /dev/shm and machine-id;
-//! hostname.rs the machine's name; sshenv.rs sshd's environment.
+//! hostname.rs the machine's name; sshenv.rs sshd's environment; down.rs the
+//! end of it all, when the phone goes down.
 //!
 //! What its rig proves, test/enter-rig.sh against a stand-in kernel: dinit
 //! started with one environment, in its own session, from another view of
@@ -46,6 +47,7 @@
 //! their own session, outlived Android's own stop and start, adbd's restart
 //! among it.
 mod check;
+mod down;
 mod hostname;
 mod labels;
 mod ram;
@@ -92,6 +94,7 @@ pub fn main(me: String, args: Vec<String>) -> i32 {
     let mut svc = "boot".to_string();
     match args.first().map(String::as_str) {
         Some("--check") if args.len() == 1 => return check::check(),
+        Some("--phone-down") if args.len() == 1 => return down::wait(),
         Some(w @ ("--tried-start" | "--tried-su")) if args.len() == 2 => return check::tried(w, &args[1]),
         _ => {}
     }

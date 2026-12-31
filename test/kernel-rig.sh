@@ -15,7 +15,7 @@
 # test/kernel-rig.layout, whose ROOT is /tmp/kernel-rig/root; RIG_BIONICBOX
 # names one built so elsewhere, as enter-mutants.sh does for each mutant. That
 # build also reads the folders Android's init writes a restart into, and its
-# word for one, under run/sud/android, since no rig has Android's own.
+# word for one, under run/android, since no rig has Android's own.
 #
 # Its stock programs: test/sud-ids.c, built here by the NDK's clang, a setuid
 # program that prints what the kernel gave it; and RIG_BUSYBOX, a static
@@ -32,8 +32,8 @@
 # step, sud's restart, stock su and login on a terminal, 51 to 56;
 # kernel-rig-net.sh, the kernel's routing rules and dead addresses after af stop, 58 to 60 and 70;
 # kernel-rig-mem.sh, an owner's limit on the system's memory, 61 to 63;
-# kernel-rig-restart.sh, a restart of the phone heard by sud, 64 to 69, and
-# initrc --check, 71.
+# kernel-rig-restart.sh, a restart of the phone heard by initrc --phone-down, 64
+# to 69, and initrc --check, 71.
 # RIG_CASES="tty" runs those of one alone, hold only after tty.
 # RIG_KERNEL=4.9, or another of test/old-kernel.c's, runs them all as on such a
 # kernel, an older Android's: this machine's then answers as that one would.
