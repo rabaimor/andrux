@@ -173,7 +173,7 @@ def bootstrap(part):
     # etc's own parents first, in a layout that has any
     above = [ROOT + '/' + etc[:i] for i, c in enumerate(etc) if c == '/']
     out = [entry(part, 'mkdir ' + d, [gone(d)]) for d in (*above, E, E + '/apk', E + '/apk/keys')]
-    left = ['rm -f %s/dinit.d/boot.d/sud' % E, gone(E + '/dinit.d/boot.d'), gone(E + '/dinit.d'),
+    left = [*('rm -f %s/dinit.d/boot.d/%s' % (E, s) for s in ('sud', 'phone-down')), gone(E + '/dinit.d/boot.d'), gone(E + '/dinit.d'),
             *('rm -f %s/%s%s' % (E, f, b) for f in ('passwd', 'group', 'shadow') for b in ('', '-')),
             'rm -f %s/machine-id' % E, 'rm -rf %s/%s' % (ROOT, layout_value('RUNSTATEDIR')),
             'rm -f %s/apk/world' % E, 'rm -f %s/apk/arch' % E, gone(E + '/apk/protected_paths.d'),
