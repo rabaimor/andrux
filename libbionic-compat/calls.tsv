@@ -252,6 +252,13 @@ strfmon	monetary.h	-	own
 strfmon_l	monetary.h	-	own
 fmtmsg	fmtmsg.h	-	own
 
+# patterns, by musl's matcher (musl-regex.h): bionic's knows no \| \+ \? \w \b
+# in a basic one, and takes a letter outside ASCII as two
+regcomp	regex.h	0	own
+regexec	regex.h	0	own
+regerror	regex.h	0	own
+regfree	regex.h	0	own
+
 # the language a program is asked for (locale.c)
 setlocale	locale.h	0	wrap
 newlocale	locale.h	0	wrap

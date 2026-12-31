@@ -152,6 +152,42 @@ static void text(void)
 	T(fmtmsg(MM_PRINT, "", MM_NOSEV, "", "", "") != MM_NOTOK);
 }
 
+/* where a pattern matches in S: its first and last place as FROM * 100 + TO,
+ * -1 where it doesn't, -2 where the pattern is refused */
+static int at(const char *re, int flags, const char *s)
+{
+	regex_t r;
+	regmatch_t m[1];
+	int n;
+
+	if (regcomp(&r, re, flags))
+		return -2;
+	n = regexec(&r, s, 1, m, 0) ? -1 : (int)(m[0].rm_so * 100 + m[0].rm_eo);
+	regfree(&r);
+	return n;
+}
+
+static void patterns(void)
+{
+	char s[64];
+	regex_t r;
+
+	T(at("a\\|b", 0, "xb") == 102 && at("a\\+", 0, "xaaa") == 104 && at("ba\\?c", 0, "xbc") == 103);
+	T(at("\\w\\w*", 0, "- ab_1 ") == 206 && at("\\bfoo\\b", 0, "afoo foo") == 508 && at("\\<foo\\>", 0, "afoo foo") == 508);
+	T(at("(a|b)+", REG_EXTENDED, "xabz") == 103 && at("\\(a*\\)b\\1", 0, "aabaa") == 5 && at("a\\{2,3\\}", 0, "aaaa") == 3);
+	T(at("a.c", REG_NEWLINE, "a\nc") == -1 && at("[z-a]", 0, "") == -2);
+	T(regcomp(&r, "(", REG_EXTENDED) == REG_EPAREN && regerror(REG_EPAREN, 0, s, sizeof s) == strlen(s) + 1 && S(s, "Missing ')'"));
+	/* a letter is one letter, and a byte is one under LC_ALL=C alone */
+	T(at("^.$", 0, "\u00e1") == 2 && at("\u00c1", REG_ICASE, "x\u00e1") == 103 && at("^[[:alpha:]]$", 0, "\u0151") == 2);
+	T(at("x.y", 0, "x\xe9y") == -1);
+	setlocale(LC_ALL, "C");
+	T(at("x.y", 0, "\xe9x\xe9y") == 104 && at("\xe9y", 0, "x\xe9y") == 103 && at("^..$", 0, "\u00e1") == 2);
+	setlocale(LC_ALL, "C.UTF-8");
+#if defined(REG_STARTEND) || defined(REG_PEND) || defined(REG_NOSPEC)
+	T(!"a flag of bionic's own that the matcher doesn't know");
+#endif
+}
+
 /* a catalog of two texts, one with its plural, as msgfmt writes it */
 static void catalog(const char *path)
 {
@@ -216,7 +252,7 @@ int main(int argc, char **argv)
 	if (getenv("AGAIN"))
 		return 7;
 	setvbuf(stdout, 0, _IOLBF, 0);
-	rights(), shell(), files(), streams(), text(), translations(), languages(), system_calls(argv);
+	rights(), shell(), files(), streams(), text(), patterns(), translations(), languages(), system_calls(argv);
 	printf("%d tried, %d failed\n", tried, failed);
 	return !!failed;
 }

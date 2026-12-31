@@ -22,6 +22,7 @@
 #include <pthread.h>
 #include <pty.h>
 #include <pwd.h>
+#include <regex.h>
 #include <sched.h>
 #include <search.h>
 #include <signal.h>
