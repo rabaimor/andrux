@@ -151,11 +151,11 @@ pub(super) fn check() -> i32 {
         return 3;
     }
     say("[+] a user's su, passwd and doas can work");
-    // sud starts them either way, so this one holds nothing up
+    // sud starts them either way, for who adds it, so this one holds nothing up
     if marked == Ok(HOLDS) {
         say("[+] and by the kernel alone, from a mount of the system's own");
     } else {
-        say(&format!("[!] by the kernel alone, from a mount of the system's own, such a program {}: sud starts them here", how(marked)));
+        say(&format!("[!] by the kernel alone, from a mount of the system's own, such a program {}: here they go by the package sud, {} and the rest", how(marked), os::lib("sud/su")));
     }
     0
 }

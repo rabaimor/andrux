@@ -73,11 +73,11 @@ dinitctl enable crond
 lsof | grep deleted | cut -f1,2 | sort -u
 ```
 
-- A service gets its new program by a restart. When its service file changed too, dinit says so, and takes the new one by `reload`, before the restart. For `sud`, whose restart ends no session, not even one inside `su`:
+- A service gets its new program by a restart. When its service file changed too, dinit says so, and takes the new one by `reload`, before the restart. For `phone-down`:
 
 ```sh
-dinitctl reload sud
-dinitctl restart sud
+dinitctl reload phone-down
+dinitctl restart phone-down
 ```
 
 - dinit itself is new after the phone's next restart. Without one, with Android running, from a root shell; every service stops and starts once, and the sessions stay:

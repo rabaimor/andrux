@@ -7,21 +7,23 @@ use crate::os;
 use crate::table;
 
 /// The root mounted onto itself without Android's nosuid, os/selfmount.rs,
-/// before anything is mounted in it: at a new boot alone. A refusal is said
-/// and the start goes on, su and the others then by sud alone.
-pub(super) fn own_mount() {
+/// once a boot, whatever is mounted in it by then coming along. A refusal is
+/// said and the start goes on, su and the others then by sud alone, a package
+/// of its own. Whether the root is such a mount now.
+pub(super) fn own_mount() -> bool {
     let r = os::root();
     if mounted(&r) {
         say(&format!("[+] {r} is a mount of its own already: left as it is"));
-    } else if let Some(p) = os::mounted_inside(&r) {
-        // a mount of the root over it would hide it from every new program
-        say(&format!("[!] {p} is mounted already: {r} becomes a mount of its own at the phone's next start"));
-    } else {
-        match os::self_mount(&r) {
-            Ok(()) => say(&format!("[+] {r}: a mount of its own, setuid programs honoured in it")),
-            Err(e) => say(&format!("[!] {r} could not be made a mount of its own: {e}, in SELinux context {}; the kernel starts no setuid program from it", ctx())),
+        return true;
+    }
+    match os::self_mount(&r) {
+        Ok(()) => say(&format!("[+] {r}: a mount of its own, setuid programs honoured in it")),
+        Err(e) => {
+            say(&format!("[!] {r} could not be made a mount of its own: {e}, in SELinux context {}; the kernel starts no setuid program from it", ctx()));
+            return false;
         }
     }
+    true
 }
 
 /// run, and tmp by fstab's word, as RAM folders; whether this was a new

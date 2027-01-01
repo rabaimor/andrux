@@ -189,8 +189,8 @@ def bootstrap(part):
     # the packages go first, while the links their own scripts call still
     # stand; then etc/shells, which busybox's remove-shell in them makes anew;
     # then the links, which no package owns, and their folder
-    links = ['[ ! -d %s ] || ls -l %s | {BB} awk \'$(NF - 1) == "->" && $NF == "%s/busybox" { print "%s/" $(NF - 2) }\' | {BB} xargs -r rm' % (
-        d, d, FOLDERS['BIN'], d) for d in BINS]
+    links = ['[ ! -d %s ] || ls -l %s | {BB} awk \'$(NF - 1) == "->" && ($NF == "%s/busybox" || $NF == "%s/busybox.suid") { print "%s/" $(NF - 2) }\' | {BB} xargs -r rm' % (
+        d, d, FOLDERS['BIN'], FOLDERS['BIN'], d) for d in BINS]
     # a package put in from its own file stands in world as name><checksum,
     # which del knows as no package: the name alone is given
     own = FOLDERS['SBIN'] + '/apk'

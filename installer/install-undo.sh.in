@@ -174,18 +174,20 @@ busy() {
 	[ -n "$bz" ]
 }
 # run, and tmp when etc/fstab puts it in RAM, the RAM folders initrc mounts
-# at boot, and then the root's own mount, initrc's too, unmounted before the
+# at boot, and the root's own mount, initrc's too, the last made first, since
+# one made under a running system has run on either side of it; unmounted before the
 # tree is read for its way back, once nothing runs from it: what the folders
 # hold goes, as at a restart; a whole disk of the owner's at the root stays. With --guide, the lines shown alone.
 ramout() {
 	rm_m=
-	for rm_p in "$R/@RUNSTATEDIR@" "$R/@TEMPDIR@" "$R"; do
-		while read -r rm_a rm_b rm_c rm_d rm_q rm_rest; do
-			[ "$rm_q" = "$rm_p" ] || continue
-			[ "$rm_p" != "$R" ] || [ "$rm_d" != / ] || continue
-			rm_m="$rm_m $rm_p"; break
-		done < /proc/self/mountinfo
-	done
+	while read -r rm_a rm_b rm_c rm_d rm_q rm_rest; do
+		case $rm_q in
+		"$R") [ "$rm_d" != / ] || continue ;;
+		"$R/@RUNSTATEDIR@" | "$R/@TEMPDIR@") ;;
+		*) continue ;;
+		esac
+		rm_m="$rm_q $rm_m"
+	done < /proc/self/mountinfo
 	[ -n "$rm_m" ] || return 0
 	busy && { say "[-] programs run from $R, pids$bz: end them first, as by $R/@BINDIR@/dinitctl shutdown, and leave every session of the door; nothing was taken"; exit 1; }
 	for rm_p in $rm_m; do

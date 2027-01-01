@@ -59,22 +59,22 @@ if run_case 75; then
 	afend
 fi
 
-# 76. A package's setuid program in usr/lib/sud and its link in usr/bin: run
-# by the link's name, its words whole; a link with no program there is refused.
+# 76. A stock setuid program in the bin and its stand-in, a link in usr/lib/sud:
+# run by the link's name, its words whole; a name with no such link is refused.
 if run_case 76; then
 	/usr/bin/mkdir -p "$R/usr/lib/sud"
-	printf '%s\n' '#!/bin/sh' "echo \"chsh: \$*\" > $RIG/asked" 'exit 7' > "$R/usr/lib/sud/chsh"
-	/usr/bin/chmod 4755 "$R/usr/lib/sud/chsh"
-	/usr/bin/ln -s bionicbox "$R/usr/bin/chsh"; /usr/bin/ln -s bionicbox "$R/usr/bin/chfn"
+	printf '%s\n' '#!/bin/sh' "echo \"chsh: \$*\" > $RIG/asked" 'exit 7' > "$R/usr/bin/chsh"
+	/usr/bin/chmod 4755 "$R/usr/bin/chsh"
+	/usr/bin/ln -s ../../bin/bionicbox "$R/usr/lib/sud/chsh"; /usr/bin/ln -s bionicbox "$R/usr/bin/chfn"
 	if [ "$(/usr/bin/id -u)" = 0 ]; then
-		PROG=chsh door init 0 -s '/a b/sh' bob
+		DOORPATH=$R/usr/lib/sud/chsh door init 0 -s '/a b/sh' bob
 		want "started, its exit code handed on, got $rc" [ "$rc" = 7 ]
 		want "its words" exact "$RIG/asked" "chsh: -s /a b/sh bob"
 	else
-		PROG=chsh door init 2000 -s /bin/sh bob
+		DOORPATH=$R/usr/lib/sud/chsh door init 2000 -s /bin/sh bob
 		want "asked of sud, got $rc: $(/usr/bin/cat "$RIG/err")" has "$RIG/err" "chsh: sud does not answer at @"
 	fi
-	PROG=chfn door init 0
+	DOORPATH=$R/usr/bin/chfn door init 0
 	want "no program there: exit 2, got $rc" [ "$rc" = 2 ]
 	want "said" has "$RIG/err" "a name it has no command for"
 fi

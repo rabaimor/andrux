@@ -26,7 +26,7 @@ like() {
 	local n=$1 c=$2 t=$3 f
 	shift 3
 	tty_case "$c" "$S/suid/sud-tty" m
-	tty_case "$c" "$R/usr/bin/su" o
+	tty_case "$c" "$R/usr/lib/sud/su" o
 	for f in "$@"; do
 		grep -qxF -- "$f" "$S/m" || { bad "$n $t: the kernel's own start does not show '$f'" "$(cat "$S/m")"; return; }
 	done
@@ -58,9 +58,9 @@ like 48 long "more words than one buffer of a socket holds" "job exit 6" "mark i
 like 49 words "its words' own bytes and the caller's umask" "job exit 4"
 like 57 secret "typed the moment a program asks, its echo off by then: never shown" "shown 0 of 40"
 # the caller's own process killed: no model, since the kernel's start has none
-tty_case gone "$R/usr/bin/su" o; rc=0
+tty_case gone "$R/usr/lib/sud/su" o; rc=0
 check "50 su killed: the program and its child are hung up" eval 'has "job signal 9" && has "left 0"'
-tty_case deaf "$R/usr/bin/su" o; rc=0
+tty_case deaf "$R/usr/lib/sud/su" o; rc=0
 check "50 su killed under one that ignores the hangup: it lives on" has "mark ids 2000 0 0"
-GID=0 tty_case deaf "$R/usr/bin/su" o; rc=0
+GID=0 tty_case deaf "$R/usr/lib/sud/su" o; rc=0
 check "50 the same for a caller of group 0" has "mark ids 2000 0 0"

@@ -100,13 +100,7 @@ fn end_all() {
         Ok(s) => return log(&format!("dinit did not end the services, {s}: what is mounted stays")),
         Err(e) => return log(&format!("dinit could not be told: {e}")),
     }
-    let (inside, all) = (os::root() + "/", std::fs::read_to_string(os::sysp("/proc/self/mountinfo")).unwrap_or_default());
-    // the last mounted first; a name's space is \040 there
-    for p in all.lines().rev().filter_map(|l| l.split(' ').nth(4)).map(|p| p.replace("\\040", " ")).filter(|p| p.starts_with(&inside)) {
+    for p in os::mounts_of(&os::root()) {
         if let Err(e) = os::detach(&p) { log(&format!("{p} could not be taken off: {e}")); }
-    }
-    let r = os::root();
-    if os::self_mounted(&r) {
-        if let Err(e) = os::detach(&r) { log(&format!("{r}'s own mount could not be taken off: {e}")); }
     }
 }

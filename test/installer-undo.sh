@@ -29,6 +29,7 @@ tree() {
 	for d in $(seq 100); do echo "F:usr/share/p$d"; for f in $(seq 80); do echo "R:file$f"; done; done; } > "$R/usr/lib/apk/db/installed"
 	(cd "$R/usr/share" && for d in $(seq 100); do mkdir p$d; done && seq 100 | while read -r d; do seq -f "p$d/file%g" 80; done | xargs touch)
 	for a in $("$RIG_BUSYBOX" --list); do [ -e "$R/usr/bin/$a" ] || ln -s "$R/usr/bin/busybox" "$R/usr/bin/$a"; done
+	ln -sfn "$R/usr/bin/busybox.suid" "$R/usr/bin/su"
 	for f in passwd group shadow machine-id shells; do echo "$f" > "$R/etc/$f"; done; printf '%s\n' base 'byfile><Q1iYCcQ7=' 'pinned=1.2-r0' > "$R/etc/apk/world"
 }
 {
@@ -41,7 +42,7 @@ tree() {
 gone() { printf '%s\n' "[ ! -d $1 ] || rmdir $1"; }
 {
 	printf '%s\n' "[ ! -x $R/usr/bin/apk ] || $R/usr/bin/apk --repositories-file /dev/null --quiet del \$(sed \"s/[@<>=~].*//\" $R/etc/apk/world)" "rm -f $R/etc/shells" \
-		"[ ! -d $R/usr/bin ] || ls -l $R/usr/bin | $RIG_BUSYBOX awk '\$(NF - 1) == \"->\" && \$NF == \"$R/usr/bin/busybox\" { print \"$R/usr/bin/\" \$(NF - 2) }' | $RIG_BUSYBOX xargs -r rm"
+		"[ ! -d $R/usr/bin ] || ls -l $R/usr/bin | $RIG_BUSYBOX awk '\$(NF - 1) == \"->\" && \$NF == \"$R/usr/bin/busybox\" || \$NF == \"$R/usr/bin/busybox.suid\" { print \"$R/usr/bin/\" \$(NF - 2) }' | $RIG_BUSYBOX xargs -r rm"
 	gone "$R/usr/bin"; for f in passwd group shadow machine-id apk/world; do echo "rm -f $R/etc/$f"; done; gone "$R/etc/apk"; gone "$R/etc"
 	echo "rm -f $R/usr/lib/apk/db/installed"; for d in usr/lib/apk/db usr/lib/apk usr/lib usr/share usr root; do gone "$R/$d"; done
 	echo -; echo "$RIG_BUSYBOX mv -n -T $R $RIG/new"; echo "rmdir $RIG/new"

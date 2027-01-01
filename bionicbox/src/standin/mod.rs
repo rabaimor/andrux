@@ -1,5 +1,39 @@
-//! The part the four stand-ins share, su, passwd, doas and login; each
-//! command's own module, cmd/<name>.rs, holds its contract and its rig.
+//! A stand-in: this program by a link in sud's folder, usr/lib/sud/su, passwd,
+//! doas, login or another's name, for whoever calls from outside the tree's own
+//! mount, adb's shell or an app, where the kernel starts no setuid program. It
+//! stands for the stock program of its name in the tree's bin. Inside, nobody
+//! needs it: the kernel starts that program itself.
+//!
+//! Contract: run by root, it starts the program itself, as a setuid file run by
+//! root changes nothing, the caller's environment kept. Run by anyone else, it
+//! asks sud, at the abstract socket @<root>/run/sud/socket and only when that
+//! socket's holder is root, to start it as the kernel would start a setuid
+//! file: its words, umask, standard input, output and error and its folder
+//! handed over. With a terminal the program gets one of its own in its place,
+//! as sudo's and run0's do, a pair this process opens and stands behind: keys,
+//! size, Ctrl+C, Ctrl+Z, fg and bg work as with a setuid file, and what the
+//! program leaves running loses that terminal with it. SIGHUP, SIGINT,
+//! SIGQUIT, SIGTERM and SIGTSTP to this process are passed on, one it came with
+//! ignored is not. It ends as the program does, by its exit code or by its
+//! signal, or 1 with one line saying why nothing ran: sud not answering, the
+//! socket not root's, or sud's refusal.
+//!
+//! What its rig proves, test/kernel-rig.sh: uid 2000 with groups 1015 and 3003
+//! reaches a setuid program as real 2000, effective and saved 0, those groups
+//! (1), a setgid one with the file's group (2); neither bit or not root's,
+//! refused (3, 4); only LANG, PATH and TERM reach it (5); its input, folder and
+//! exit code are the caller's (1, 6); SIGINT goes on (7), and its end hangs the
+//! program up (8); a caller whose real and effective numbers differ, or whose
+//! pid is taken over, gains nothing (9, 10); each injected call failed ends the
+//! start with nothing run (12); root starts it directly, and never this program
+//! once more (13); sud gone, said (14); a holder of the socket that is not
+//! root, sent nothing (14); stock busybox su lets 2000 in as sys by sys's
+//! password and refuses a wrong one (15, 16, 19), and its passwd changes the
+//! caller's own alone (17, 18); on a terminal, each case the same to the byte as
+//! the kernel's own setuid start of the same program: its size, keys, stops,
+//! pipes, a megabyte each way, its end and the terminal's (29 to 50), and stock
+//! su's and login's shell with its jobs (55).
+//!
 //! Here the request to sud; term.rs is the caller's terminal, relay.rs what
 //! passes between it and the program until its end.
 mod relay;
@@ -42,9 +76,19 @@ fn request(name: &str, args: &[OsString], front: Option<bool>, status: bool) -> 
     msg
 }
 
+/// Whether a path leads to this very program.
+fn own(path: &str) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let at = |p: &str| std::fs::metadata(p).map(|m| (m.dev(), m.ino())).ok();
+    at(path).is_some_and(|a| Some(a) == at("/proc/self/exe"))
+}
+
 pub fn run(name: &str, args: Vec<OsString>) -> i32 {
-    let path = os::lib(&format!("sud/{name}"));
+    let path = os::bin(name);
     if sys::uid() == 0 {
+        // a link to this program there, as older packages have it, would start
+        // it for ever
+        if own(&path) { return say(name, &format!("{path} is this stand-in itself, no program: nothing was started")); }
         let e = std::process::Command::new(&path).arg0(name).args(&args).exec();
         return say(name, &format!("{path} could not be started: {e}"));
     }

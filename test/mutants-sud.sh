@@ -54,6 +54,8 @@ old() { RIG_KERNEL=3.10 k "$@"; }
 old sud "a caller's groups from its own status file alone" 10 cmd/sud/request.rs 'if place(own.metadata().map_err(not)?) != place(std::fs::metadata(os::sysp(&format!("/proc/{pid}/status"))).map_err(not)?) {' 'if false {'
 old tty "a terminal's other side by its number" 50 sys/tty.rs 'if !matches!(e.raw_os_error(), Some(c::ENOTTY | c::EINVAL)) { return Err(e); }' 'if e.raw_os_error().is_some() { return Err(e); }'
 
+k sud "root's stand-in never starts itself" 13 standin/mod.rs 'if own(&path) {' 'if false {'
+
 # ---------------------------------------------------------------- a restart heard
 k restart "a property kept needs init's word" 64 cmd/initrc/down.rs 'if written.is_none() && !ends_all(&word) { return None; }' ''
 k restart "the reason's own file says a restart by itself" 66 cmd/initrc/down.rs 'written.is_none() && ' ''
@@ -71,5 +73,8 @@ k restart "the wait for dinit outlives init's signal to all" 69 cmd/initrc/down.
 k restart "and dinit's to the service's group" 69 cmd/initrc/down.rs 'let _ = sys::new_session();' ''
 k restart "nothing taken off before dinit's end" 69 cmd/initrc/down.rs '.status() {' '.spawn().map(|_| std::process::ExitStatus::default()) {'
 k restart "nothing taken off when dinit did not end" 69 cmd/initrc/down.rs 'Ok(s) if s.success() => {}' 'Ok(_) if true => {}'
-k restart "a mount's name with a space" 69 cmd/initrc/down.rs '.map(|p| p.replace("\\040", " "))' '.map(String::from)'
+k restart "a mount's name with a space" 69 os/selfmount.rs '.map(|x| x.replace("\\040", " "))' '.map(String::from)'
+k mount "what is mounted inside the root comes along" 80 sys/mod.rs 'c::MS_BIND | c::MS_REC, std::ptr::null()' 'c::MS_BIND, std::ptr::null()'
+k mount "the root's own mount taken off, and what lay under it" 80 os/selfmount.rs ' || (m.at == dir && m.from != "/")' ''
+k mount "the last mounted taken off first" 80 os/selfmount.rs 'mounts().into_iter().rev()' 'mounts().into_iter()'
 k restart "what is mounted inside the tree taken off" 69 cmd/initrc/down.rs 'os::detach(&p)' 'std::io::Result::Ok(())'

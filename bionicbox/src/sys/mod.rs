@@ -148,10 +148,11 @@ pub fn mount_words(opts: &str) -> (c_ulong, String) {
     }
     (f, own.join(","))
 }
-/// A folder onto itself, a mount of its own with the options of the one it is on.
+/// A folder onto itself, a mount of its own with the options of the one it is
+/// on; what is mounted inside it comes along, so nothing there is hidden.
 pub fn bind_itself(dir: &str) -> io::Result<()> {
     let d = cs(dir);
-    chk(unsafe { mount(d.as_ptr(), d.as_ptr(), std::ptr::null(), c::MS_BIND, std::ptr::null()) })
+    chk(unsafe { mount(d.as_ptr(), d.as_ptr(), std::ptr::null(), c::MS_BIND | c::MS_REC, std::ptr::null()) })
 }
 /// The options of that one mount: with both flags in the call it can reach no other.
 pub fn bind_options(dir: &str, opts: &str) -> io::Result<()> {

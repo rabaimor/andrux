@@ -9,7 +9,7 @@ UNDO_FORMS = (re.compile(r'rmdir (/\S+)'), re.compile(r'rm (/\S+)'), re.compile(
               re.compile(r'rm -rf (/\S+|\{WORK\})'),
               re.compile(r'\{BB\} mv -n -T (/\S+) (/\S+)'), re.compile(r'\[ ! -d (/\S+) \] \|\| rmdir \1'),
               re.compile(r'\[ ! -x (/\S+/apk) \] \|\| \1 --repositories-file /dev/null --quiet del \$\(sed "s/\[@<>=~\]\.\*//" /\S+/apk/world\)'),
-              re.compile(r'\[ ! -d (/\S+) \] \|\| ls -l \1 \| \{BB\} awk \'\$\(NF - 1\) == "->" && \$NF == "/\S+/busybox" \{ print "\1/" \$\(NF - 2\) \}\' \| \{BB\} xargs -r rm'))
+              re.compile(r'\[ ! -d (/\S+) \] \|\| ls -l \1 \| \{BB\} awk \'\$\(NF - 1\) == "->" && \(\$NF == "(/\S+/busybox)" \|\| \$NF == "\2\.suid"\) \{ print "\1/" \$\(NF - 2\) \}\' \| \{BB\} xargs -r rm'))
 
 
 def sq(s):

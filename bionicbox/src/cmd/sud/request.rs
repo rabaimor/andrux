@@ -22,7 +22,7 @@ use std::os::unix::net::UnixStream;
 
 pub struct Request {
     pub name: String,
-    /// The program's own file, usr/lib/sud/<name>.
+    /// The program's own file, <name> in the tree's bin.
     pub path: String,
     pub ids: Ids,
     pub term: String,
@@ -125,9 +125,9 @@ pub fn read(c: &UnixStream) -> Result<Request, String> {
         r => r.map_err(|e| format!("the caller's groups can't be read: {e}"))?,
     };
 
-    // the program: usr/lib/sud/<name>, by the kernel's own rule
+    // the program: the tree's own of that name, by the kernel's own rule
     if !crate::users::plain_name(&name) { return Err(format!("'{name}' is no plain name")); }
-    let path = os::lib(&format!("sud/{name}"));
+    let path = os::bin(&name);
     let m = std::fs::metadata(&path).map_err(|_| format!("{name} is no program sud starts: {path} is not there"))?;
     let mode = m.permissions().mode();
     if !m.is_file() || m.uid() != 0 || mode & 0o6000 == 0 || mode & 0o111 == 0 {

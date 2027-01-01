@@ -47,7 +47,7 @@ if run_case 43; then
 	echo phone-1 > "$R/etc/hostname"
 	door init 0
 	want "the same boot: exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
-	want "nothing mounted again" [ "$(lines "$RIG/log" 'mount ')" = 0 ]
+	want "no RAM folder mounted again" [ "$(lines "$RIG/log" 'mount -t')" = 0 ]
 	want "no rule of the boot again" [ "$(lines "$RIG/log" 'tmpfiles ')" = 0 ]
 	want "said" has "$RIG/out" "$R/run is a RAM folder already: left as it is"
 	want "/dev/shm left as it is" has "$RIG/out" "/dev/shm is a RAM folder already: left as it is"
@@ -77,8 +77,8 @@ if run_case 43; then
 fi
 
 # 79. The root in a mount of its own, before run: the options of the mount it
-# lies on kept, nosuid alone gone; left as it is when made, not made over a
-# mount inside it, and a refusal ends in a start all the same.
+# lies on kept, nosuid alone gone, what is mounted in it along; left as it is
+# when made, and a refusal ends in a start all the same.
 if run_case 79; then
 	dinitstand
 	PROG=initrc
@@ -88,7 +88,7 @@ if run_case 79; then
 	again() { /usr/bin/rm -f "$RIG/dinit-up" "$RIG/dinit.args"; : > "$RIG/log"; door init 0; }
 	again
 	want "exit 0, got $rc: $(/usr/bin/head -3 "$RIG/err")" [ "$rc" = 0 ]
-	want "the root onto itself" exact "$RIG/log" "mount -o bind $R $R"
+	want "the root onto itself" exact "$RIG/log" "mount -o rbind $R $R"
 	want "its options kept, setuid honoured" exact "$RIG/log" "mount -o remount,bind,rw,nosuid,nodev,noatime,suid $R"
 	want "before anything is mounted in it" [ "$(/usr/bin/grep -n '^mount ' "$RIG/log" | /usr/bin/grep -n "tmpfs $R/run" | /usr/bin/cut -d: -f1)" = 3 ]
 	want "said" has "$RIG/out" "$R: a mount of its own, setuid programs honoured in it"
@@ -98,9 +98,12 @@ if run_case 79; then
 	want "said" has "$RIG/out" "$R is a mount of its own already: left as it is"
 	/usr/bin/cp "$RIG/mi.before" "$mi"; echo "31 22 0:40 / $R/run rw - tmpfs tmpfs rw" >> "$mi"
 	again
-	want "run mounted already: none over it" [ "$(lines "$RIG/log" 'bind')" = 0 ]
-	want "said, with when" has "$RIG/out" "$R/run is mounted already: $R becomes a mount of its own at the phone's next start"
+	want "run mounted already: made all the same" exact "$RIG/log" "mount -o rbind $R $R"
+	want "and run left as it is" [ "$(lines "$RIG/log" "tmpfs $R/run")" = 0 ]
 	want "dinit started" [ -e "$RIG/dinit.args" ]
+	: > "$RIG/log"; door init 0 --own-mount
+	want "--own-mount: that alone, exit 0, got $rc" [ "$rc$(lines "$RIG/log" 'mount -t')" = 00 ]
+	want "made" exact "$RIG/log" "mount -o rbind $R $R"
 	/usr/bin/cp "$RIG/mi.before" "$mi"
 	for f in bind remount; do
 		: > "$RIG/fail-$f"

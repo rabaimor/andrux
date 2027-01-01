@@ -267,7 +267,6 @@ rs "no process for the hostname with Android up" 18 cmd/initrc/hostname.rs ' || 
 rs "a new boot only when initrc mounted run" 18 cmd/initrc/ram.rs 'if *p == "run" { newboot = true; }' ''
 rs "the root's own mount before run" 79 cmd/initrc/mod.rs $'    ram::own_mount();\n    let newboot = ram::ram_folders(&lay);' $'    let newboot = ram::ram_folders(&lay);\n    ram::own_mount();'
 rs "the root's own mount left as it is when made" 79 cmd/initrc/ram.rs 'if mounted(&r) {' 'if false {'
-rs "no mount of the root over one inside it" 79 cmd/initrc/ram.rs '} else if let Some(p) = os::mounted_inside(&r) {' '} else if let Some(p) = None::<String> {'
 rs "the root's mount keeps the options it had" 79 os/selfmount.rs 'let opts = format!("{},suid", options(dir));' 'let opts = "suid".to_string();'
 rs "a refused mount of the root taken off again" 79 os/selfmount.rs 'if fault("fail-remount") { let _ = super::umount(dir);' 'if fault("fail-remount") {'
 rs "a RAM folder already mounted left as it is" 43 cmd/initrc/ram.rs $'left as it is"));\n            continue;' $'left as it is"));'

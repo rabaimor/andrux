@@ -8,7 +8,10 @@
 //! would reach /data for every program on the phone.
 //!
 //! A file can't be hard-linked or renamed across a mount's edge, so the whole
-//! root is one mount, never a folder of it.
+//! root is one mount, never a folder of it. What is mounted inside it, run and
+//! tmp, comes along, so it can be made under a running system too, as an
+//! upgrade does: a program of before keeps its folder and its files, and every
+//! path looked up from / on goes through the new mount.
 use super::sysp;
 #[cfg(feature = "rig")]
 use super::{act::failed, fault, log};
@@ -26,14 +29,13 @@ fn mounts() -> Vec<Mount> {
     }).collect()
 }
 
-/// Whether a folder is mounted onto itself, or another's folder onto it; a
-/// whole filesystem there, an owner's own disk for the root, is not that.
-pub fn self_mounted(dir: &str) -> bool { mounts().iter().any(|m| m.at == dir && m.from != "/") }
-
-/// What is mounted inside a folder, the first of it.
-pub fn mounted_inside(dir: &str) -> Option<String> {
+/// The tree's mounts, the last made first: what is mounted inside a folder, and
+/// the folder's own; a whole filesystem there, an owner's own disk for the
+/// root, is not that. Each comes off by its path alone in this order, what lay
+/// under a mount made later included, run above all, once on either side of it.
+pub fn mounts_of(dir: &str) -> Vec<String> {
     let inside = format!("{dir}/");
-    mounts().into_iter().map(|m| m.at).find(|p| p.starts_with(&inside))
+    mounts().into_iter().rev().filter(|m| m.at.starts_with(&inside) || (m.at == dir && m.from != "/")).map(|m| m.at).collect()
 }
 
 /// The options of the mount a folder lies on: the longest mount point above
@@ -53,7 +55,7 @@ pub fn self_mount(dir: &str) -> io::Result<()> {
     let opts = format!("{},suid", options(dir));
     #[cfg(feature = "rig")]
     {
-        log(&format!("mount -o bind {dir} {dir}"));
+        log(&format!("mount -o rbind {dir} {dir}"));
         if fault("fail-bind") { return Err(failed()); }
         log(&format!("mount -o remount,bind,{opts} {dir}"));
         if fault("fail-remount") { let _ = super::umount(dir); return Err(failed()); }

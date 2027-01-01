@@ -25,7 +25,7 @@
 # From the environment, with no default: NDK and RUST_TOOLS, as
 # bionicbox/build.sh reads them.
 #
-# Its cases are seven files beside it, sourced inside the sandbox:
+# Its cases are eight files beside it, sourced inside the sandbox:
 # kernel-rig-sud.sh, sud and its stand-ins, 1 to 19; kernel-rig-door.sh, the
 # door, 20 to 27, and the commands' names, 28; kernel-rig-tty.sh, the caller's
 # terminal under sud, 29 to 50 and 57; kernel-rig-hold.sh, a start held at each
@@ -33,7 +33,8 @@
 # kernel-rig-net.sh, the kernel's routing rules and dead addresses after af stop, 58 to 60 and 70;
 # kernel-rig-mem.sh, an owner's limit on the system's memory, 61 to 63;
 # kernel-rig-restart.sh, a restart of the phone heard by initrc --phone-down, 64
-# to 69, and initrc --check, 71.
+# to 69, and initrc --check, 71;
+# kernel-rig-mount.sh, the root's own mount made under a running system, 80.
 # RIG_CASES="tty" runs those of one alone, hold only after tty.
 # RIG_KERNEL=4.9, or another of test/old-kernel.c's, runs them all as on such a
 # kernel, an older Android's: this machine's then answers as that one would.
@@ -89,7 +90,7 @@ if [ "${1-}" != --inside ]; then
 	# every signal's handling the default inside, whatever the rig was started
 	# under: nohup's ignored hangup would hide a guard against one
 	unshare --user --map-root-user --map-auto --setgroups allow --pid --fork --mount-proc --mount --net \
-		env -i --default-signal PATH=/usr/bin RIG_BUSYBOX="$bb" RIG_CG="$cg" RIG_CASES="${RIG_CASES:-sud door tty hold net mem restart}" \
+		env -i --default-signal PATH=/usr/bin RIG_BUSYBOX="$bb" RIG_CG="$cg" RIG_CASES="${RIG_CASES:-sud door tty hold net mem restart mount}" \
 		RIG_KERNEL="$RIG_KERNEL" ${RIG_KERNEL:+"$S/out/old-kernel" "$RIG_KERNEL"} bash "$0" --inside
 	rc=$?
 	rm -f "$S/lock"
@@ -112,7 +113,9 @@ mount -t tmpfs -o mode=755,nosuid,nodev tmpfs "$R" || { echo "no tmpfs on $R"; e
 mkdir -p "$R/usr/bin" "$R/usr/lib/sud" "$R/usr/lib/test" "$R/run" "$R/etc" "$R/tmp" "$R/root" "$R/home" "$S/w"
 chmod 1777 "$R/tmp"; chmod 755 "$S/w"
 cp "$S/out/x86_64-linux-android/bionicbox" "$R/usr/bin/bionicbox"
-for n in sud su passwd; do ln -s bionicbox "$R/usr/bin/$n"; done
+ln -s bionicbox "$R/usr/bin/sud"
+# the stand-ins, in sud's folder; the programs they stand for are in the bin
+for n in su passwd; do ln -s ../../bin/bionicbox "$R/usr/lib/sud/$n"; done
 cp "$S/out/sud-ids" "$R/usr/lib/test/ids"
 # the users: sys taken, in inet and media_rw, its home made by the door's
 # first entry; guest a line alone; an app has no line
@@ -127,16 +130,18 @@ cp "$S/out/sud-ids" "$R/usr/bin/ids-sh"
 echo 'a skel file' > "$R/etc/skel/.profile"
 if [ -n "$RIG_BUSYBOX" ]; then
 	cp "$RIG_BUSYBOX" "$R/usr/bin/busybox"
-	chmod 4755 "$R/usr/bin/busybox"
+	# as busybox-suid has them, a second one for su, passwd and login
+	cp "$RIG_BUSYBOX" "$R/usr/bin/busybox.suid"
+	chmod 755 "$R/usr/bin/busybox"; chmod 4755 "$R/usr/bin/busybox.suid"
 	for n in sh id; do ln -s busybox "$R/usr/bin/$n"; done
 	h0=$("$R/usr/bin/busybox" cryptpw rootpw) h3=$("$R/usr/bin/busybox" cryptpw syspw)
 	printf 'root:%s:20000:0:99999:7:::\nsys:%s:20000:0:99999:7:::\n' "$h0" "$h3" > "$R/etc/shadow"
 	chmod 600 "$R/etc/shadow"
 fi
-# the program sud starts as su, for the cases that name it
+# the program of the name su, for the cases that ask sud for it
 target() { # target MODE [OWNER:GROUP] [FILE]
 	local f=${3:-$R/usr/lib/test/ids}
-	chown "${2:-0:0}" "$f" && chmod "$1" "$f" && ln -sfn "$(realpath --relative-to="$R/usr/lib/sud" "$f")" "$R/usr/lib/sud/su"
+	chown "${2:-0:0}" "$f" && chmod "$1" "$f" && ln -sfn "$(realpath --relative-to="$R/usr/bin" "$f")" "$R/usr/bin/su"
 }
 # every call bounded: a start that hangs fails its case, never the rig
 as2000() { timeout -s KILL 20 setpriv --reuid 2000 --regid 2000 --groups 3003,1015 "$@"; }

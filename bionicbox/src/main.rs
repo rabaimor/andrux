@@ -2,9 +2,9 @@
 //! to it; it runs the one it was started as, by its name, followed through
 //! links to a name it knows, or by its first word: bionicbox enter ...
 //! bionicbox --list prints the names, one a line, as busybox --list does.
-//! A name of none, for which a package has put its setuid program into sud's
-//! folder, usr/lib/sud, is asked of sud as su and passwd are: the package
-//! brings the program and the link, and no list here knows of it.
+//! A name of none that has a link to this program in sud's folder,
+//! usr/lib/sud, is asked of sud: su, passwd, doas and login there, which the
+//! package sud brings, and any other an owner links. No list here knows them.
 //! Each command is a module of cmd/, its contract and its rig in its doc;
 //! beside them the parts they share: conf, environ, os, say, standin, sys,
 //! table, users.
@@ -32,10 +32,6 @@ const COMMANDS: &[(&str, Entry)] = &[
     ("enter", |p, a| cmd::enter::main(p, a)),
     ("initrc", |p, a| cmd::initrc::main(p, text(a))),
     ("sud", |_, a| cmd::sud::main(text(a))),
-    ("su", |_, a| cmd::su::main(a)),
-    ("passwd", |_, a| cmd::passwd::main(a)),
-    ("doas", |_, a| cmd::doas::main(a)),
-    ("login", |_, a| cmd::login::main(a)),
     ("af", |p, a| cmd::android::main(p, text(a))),
 ];
 

@@ -24,7 +24,9 @@
 //! boot without one, and returns once dinit answers.
 //!
 //! Contract: initrc [--guide] [SERVICE]; initrc --check, check.rs's, which
-//! starts nothing; initrc --phone-down, down.rs's, a service's own process. It ends 0 once dinit answers, 1
+//! starts nothing; initrc --phone-down, down.rs's, a service's own process;
+//! initrc --own-mount, the root's own mount alone, as the package's upgrade
+//! asks for it under a running system: 0 once it is there. It ends 0 once dinit answers, 1
 //! when it could not start it, said in one line, 2 when its words are wrong;
 //! --guide shows dinit's line as any user and runs nothing. Its parts: this
 //! file the checks and dinit's start; labels.rs the tree's SELinux labels;
@@ -87,6 +89,35 @@ fn quiet(cmd: &str, args: &[&str]) -> bool {
     Command::new(cmd).args(args).env_clear().stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false)
 }
 
+/// As root, in init's own view of the mounts, where dinit runs: gone on there,
+/// or ended with nothing run.
+fn in_init_view(me: &str) {
+    // As root only, read from the kernel, not from a tool.
+    let uid = os::me();
+    if uid != Some(0) {
+        let m = uid.map(|x| x.to_string()).unwrap_or_else(|| "unknown".into());
+        die(&format!("as root only, and this is uid {m}: start it from a root shell; nothing ran"));
+    }
+
+    // Init's own view of the mounts, once its own path names this same file there.
+    let vme = os::view_of("self").unwrap_or_default();
+    let vinit = os::view_of("1").unwrap_or_default();
+    if vinit.is_empty() {
+        die(&format!("init's view of the mounts can't be read, /proc/1/ns/mnt, in SELinux context {}: a root tool's own domain can, so start it from there; nothing ran", ctx()));
+    }
+    if vme != vinit {
+        if !same_file(&format!("{}{me}", os::sysp("/proc/1/root")), me) {
+            die(&format!("{me} does not name this file in init's own view, where dinit runs; nothing ran"));
+        }
+        if let Err(e) = os::enter_init_view() {
+            die(&format!("it could not go on in init's view: {e}; nothing ran"));
+        }
+        if os::view_of("self").unwrap_or_default() != vinit {
+            die("it could not go on in init's view: setns left it in another; nothing ran");
+        }
+    }
+}
+
 pub fn main(me: String, args: Vec<String>) -> i32 {
     let _ = std::env::set_current_dir("/");
     let r = os::root();
@@ -95,6 +126,8 @@ pub fn main(me: String, args: Vec<String>) -> i32 {
     match args.first().map(String::as_str) {
         Some("--check") if args.len() == 1 => return check::check(),
         Some("--phone-down") if args.len() == 1 => return down::wait(),
+        // what an upgrade asks for, so that a running system has it at once
+        Some("--own-mount") if args.len() == 1 => { in_init_view(&me); return if ram::own_mount() { 0 } else { 1 }; }
         Some(w @ ("--tried-start" | "--tried-su")) if args.len() == 2 => return check::tried(w, &args[1]),
         _ => {}
     }
@@ -128,30 +161,7 @@ pub fn main(me: String, args: Vec<String>) -> i32 {
         return 0;
     }
 
-    // As root only, read from the kernel, not from a tool.
-    let uid = os::me();
-    if uid != Some(0) {
-        let m = uid.map(|x| x.to_string()).unwrap_or_else(|| "unknown".into());
-        die(&format!("as root only, and this is uid {m}: start it from a root shell; nothing ran"));
-    }
-
-    // Init's own view of the mounts, once its own path names this same file there.
-    let vme = os::view_of("self").unwrap_or_default();
-    let vinit = os::view_of("1").unwrap_or_default();
-    if vinit.is_empty() {
-        die(&format!("init's view of the mounts can't be read, /proc/1/ns/mnt, in SELinux context {}: a root tool's own domain can, so start it from there; nothing ran", ctx()));
-    }
-    if vme != vinit {
-        if !same_file(&format!("{}{me}", os::sysp("/proc/1/root")), &me) {
-            die(&format!("{me} does not name this file in init's own view, where dinit runs; nothing ran"));
-        }
-        if let Err(e) = os::enter_init_view() {
-            die(&format!("it could not go on in init's view: {e}; nothing ran"));
-        }
-        if os::view_of("self").unwrap_or_default() != vinit {
-            die("it could not go on in init's view: setns left it in another; nothing ran");
-        }
-    }
+    in_init_view(&me);
 
     // The tree, read: /data not mounted yet, its key not yet in, or a file
     // that can't be read, each said by its cause.

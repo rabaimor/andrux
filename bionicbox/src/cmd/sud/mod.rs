@@ -1,10 +1,13 @@
-//! sud: setuid as a service. dinit runs it as root. It listens on an
+//! sud: setuid as a service, for callers from outside the tree's own mount,
+//! where the kernel starts no setuid program of /data's: adb's shell, an app. A
+//! package of its own; inside, the kernel starts su and the others itself.
+//! dinit runs it as root. It listens on an
 //! abstract socket named by the tree's run/sud/socket, @<root>/run/sud/socket:
 //! no file, so no file's label stands between a caller's SELinux domain and
 //! it (measured on the a53 on 12-16: adb's shell may write no socket file
 //! under /data, and reaches an abstract one held by root), and a name of the
-//! tree's own, so two trees never meet. A stand-in, su, passwd, doas or
-//! login, sends its words, its terminal's kind and its umask, its standard
+//! tree's own, so two trees never meet. A stand-in, usr/lib/sud/su, passwd,
+//! doas or login (standin/mod.rs), sends its words, its terminal's kind and its umask, its standard
 //! input, output and error, its folder and, when it has a terminal, a new one
 //! for the program, and states its real uid and gid beside them as
 //! SCM_CREDENTIALS, which the kernel lets through only from a process that
@@ -14,7 +17,7 @@
 //! process that connected; nothing is read by pid. Linux before 4.13 keeps no
 //! groups with a socket: there the caller sends its own status file open, and
 //! sud reads them in it (request.rs). It starts
-//! usr/lib/sud/<name>, a link to the real program, only as the kernel would
+//! the program of that name in the tree's bin, only as the kernel would
 //! on a mount without nosuid: root's with the setuid bit, effective and
 //! saved uid 0, the real uid the caller's; the setgid bit, the file's group
 //! as effective and saved gid; neither, refused. A bit not set leaves that
@@ -39,8 +42,8 @@
 //! signal ended it, the code 128 and the signal; "E <code>" when it ended.
 //!
 //! What its rig proves, test/kernel-rig.sh, by the kernel itself in a user
-//! namespace: cases 1 to 19, each of the stand-ins' cases (cmd/su.rs), the
-//! refusals of names with a slash, a dot first or a space, or no link (11),
+//! namespace: cases 1 to 19, each of the stand-ins' cases (standin/mod.rs), the
+//! refusals of names with a slash, a dot first or a space, or no program (11),
 //! a real uid kept apart from the effective one and a false one refused by
 //! the kernel (9), a request sent by another process than the connector
 //! refused (10), and each of the three injected calls failed by the kernel
