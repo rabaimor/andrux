@@ -35,7 +35,7 @@ NEW=/data/other
 # the base and what it is built against, pkgconf among it, which abuild makes
 # every -dev package need; one missing here is one release.sh can't find
 # below, and says so
-base="android-system libbionic-compat libc++ pkgconf zlib openssl ca-certificates apk-tools baselayout busybox bionicbox dinit opentmpfiles base"
+base="android-system bionic-dev libbionic-compat libc++ pkgconf zlib openssl ca-certificates apk-tools baselayout busybox bionicbox dinit opentmpfiles base"
 G=$(mktemp -d "${B%/*}/layout-guard.XXXXXX") || exit 2
 over() { if [ -n "${GUARD_KEEP:-}" ]; then echo "kept: $G"; else chmod -R u+w "$G" 2>/dev/null; rm -rf "$G"; fi; }
 trap over EXIT
