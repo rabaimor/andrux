@@ -100,7 +100,10 @@ fn end_all() {
         Ok(s) => return log(&format!("dinit did not end the services, {s}: what is mounted stays")),
         Err(e) => return log(&format!("dinit could not be told: {e}")),
     }
-    for p in os::mounts_of(&os::root()) {
-        if let Err(e) = os::detach(&p) { log(&format!("{p} could not be taken off: {e}")); }
+    // read anew after each: where /data is shared, one of run takes the other,
+    // on the far side of the root's own mount, with it
+    let mut kept = vec![];
+    while let Some(p) = os::mounts_of(&os::root()).into_iter().find(|p| !kept.contains(p)) {
+        if let Err(e) = os::detach(&p) { log(&format!("{p} could not be taken off: {e}")); kept.push(p); }
     }
 }

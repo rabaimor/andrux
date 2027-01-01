@@ -178,19 +178,26 @@ busy() {
 # one made under a running system has run on either side of it; unmounted before the
 # tree is read for its way back, once nothing runs from it: what the folders
 # hold goes, as at a restart; a whole disk of the owner's at the root stays. With --guide, the lines shown alone.
-ramout() {
-	rm_m=
+rammounts() {
+	rm_l=' '
 	while read -r rm_a rm_b rm_c rm_d rm_q rm_rest; do
 		case $rm_q in
 		"$R") [ "$rm_d" != / ] || continue ;;
 		"$R/@RUNSTATEDIR@" | "$R/@TEMPDIR@") ;;
 		*) continue ;;
 		esac
-		rm_m="$rm_q $rm_m"
+		rm_l=" $rm_q$rm_l"
 	done < /proc/self/mountinfo
+}
+ramout() {
+	rammounts
+	rm_m=${rm_l# }
 	[ -n "$rm_m" ] || return 0
 	busy && { say "[-] programs run from $R, pids$bz: end them first, as by $R/@BINDIR@/dinitctl shutdown, and leave every session of the door; nothing was taken"; exit 1; }
 	for rm_p in $rm_m; do
+		# where /data is shared, one of run takes the other with it
+		rammounts
+		case $rm_l in *" $rm_p "*) ;; *) continue ;; esac
 		if [ "$rm_p" = "$R" ]; then say "[*] $R is a mount of its own, initrc's at boot: unmounted, its files stay"
 		else say "[*] $rm_p is a RAM folder initrc mounted at boot: unmounted first, what it holds gone, as at a restart"; fi
 		say "    /system/bin/umount $rm_p"
