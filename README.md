@@ -35,7 +35,7 @@ Every decision, with what is still open: [direction](docs/direction.md).
 
 ### The way to 1.0: stages 0 to 5, now in stage 0
 
-As of 2026-12-31, of 49 steps: 27 done, 4 under way, 5 built and not yet run, 8 decided, 1 being looked into, 4 open.
+As of 2027-01-02, of 49 steps: 27 done, 4 under way, 5 built and not yet run, 8 decided, 1 being looked into, 4 open.
 A check means it runs on a real phone; what is still missing is a step of its own.
 
 #### Stage 0: the base and its tools, 25 of 30 done
@@ -59,7 +59,7 @@ A check means it runs on a real phone; what is still missing is a step of its ow
 - [ ] **SELinux**: sessions and services in domains of their own, as on Fedora, in place of the root solution's. Decided 2026-12-15, still to do.
 - [x] **`af stop` and `af start`**: Android's own side, its apps and its screen, stopped and brought back without a reboot. Runs on a phone since 2026-12-19.
 - [x] What stays of Android is its owner's list, `etc/solo.conf`: five services, each with what breaks without it. Runs on a phone since 2026-12-23.
-- [x] **A network of its own** while Android is stopped, a service its owner turns on once: Wi-Fi 13 seconds after `af stop`, gone before Android returns. Runs on a phone since 2026-12-22.
+- [x] **A network of its own** while Android is stopped, turned on once by its owner: a cable and Wi-Fi, each taking over when the other goes. Runs on a phone since 2026-12-22.
 - [x] **Android's killers**: all that can reach andrux, each tried on a phone. A service with a user number under 10000 is safe, unless it has a file open in `/sdcard`: Android ends that one as it starts, and `af stop` names it. Works since 2026-12-22.
 - [x] **A limit on andrux's memory**, one value its owner sets, off as shipped: a job past it is ended by the kernel, where Android would close the apps instead. Runs on a phone since 2026-12-22.
 - [ ] **Services asked to stop in order** when the phone restarts or goes off, as on Linux, from Android 8 on. Built 2026-12-22, not yet run on a phone; left: a phone's own restart.
