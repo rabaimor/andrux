@@ -30,8 +30,9 @@
 //! init's states for a service restarting. A stop that went well says so in
 //! a line; names by the dozen and the kernel's errors since, most of them a
 //! driver's usual talk, are said with -v, the errors also when something
-//! did go wrong. By default Android comes back by itself after RETURN_MINUTES,
-//! since a stop takes Wi-Fi and with it a way in over ssh.
+//! did go wrong. Android stays stopped until start; only a caller who asks, by
+//! --for, has it come back by itself after that many minutes, for work over a
+//! network the stop takes.
 //!
 //! start ends solo and what runs in it, then asks init, by ctl.start, for
 //! every service the stop took, in the reverse order, and waits until each
@@ -45,7 +46,8 @@
 //! never leaves it half done; the caller shows its lines.
 //!
 //! Contract: af stop [-f] [-v] [--for MINUTES | --stay] | stop --guide |
-//! start [-v] | (no word: the state). As root only. 0 done, 1 refused or a service that did
+//! start [-v] | (no word: the state). --stay says the default aloud, and ends
+//! a timer set before. As root only. 0 done, 1 refused or a service that did
 //! not stop or come back, said in its line, 2 when its words are wrong.
 //! The record: run/android/stopped, its boot id, the timer's process and
 //! each service stopped, in RAM once andrux runs.
@@ -69,8 +71,6 @@ pub const CONF: &str = "solo.conf";
 pub const LAST: &[&str] = &["vndservicemanager", "hwservicemanager", "servicemanager"];
 /// Android's own stop's services, in its order; started again in reverse.
 pub const FRAMEWORK: &[&str] = &["zygote", "zygote_secondary", "audioserver", "surfaceflinger", "netd"];
-/// Minutes until Android comes back by itself after a stop, by default.
-pub const RETURN_MINUTES: u64 = 10;
 
 /// This command's name, its link's, as it was started, for the lines that
 /// say what to type.
@@ -89,7 +89,8 @@ pub fn main(me: String, args: Vec<String>) -> i32 {
     let w: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
     let usage = || { eprintln!("usage: {me} stop [-f] [-v] [--for MINUTES | --stay] | stop --guide | start [-v]"); 2 };
     let (verb, rest) = match w.split_first() { Some((v, r)) => (*v, r), None => ("", &[][..]) };
-    let mut minutes = Some(RETURN_MINUTES);
+    // none: stopped until start, which --stay says aloud
+    let mut minutes = None;
     let (mut guide, mut force) = (false, false);
     match verb {
         "start" | "" if rest.is_empty() => {}

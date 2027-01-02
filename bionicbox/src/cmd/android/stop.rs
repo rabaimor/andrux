@@ -4,7 +4,7 @@
 //! shared storage, the watchdogs let go, the kernel's errors since, the
 //! timer, and last what is enabled in solo.
 use super::watchdog::{self, Fed};
-use super::{apps, name, network, plan, record, say, solo, storage, verbose, RETURN_MINUTES};
+use super::{apps, name, network, plan, record, say, solo, storage, verbose};
 use crate::{os, sys};
 use std::io::{Read, Seek, SeekFrom};
 use std::time::Instant;
@@ -34,7 +34,7 @@ pub fn run(minutes: Option<u64>, force: bool) -> i32 {
         r.timer = minutes.and_then(record::timer);
         if record::write(&r).is_err() { say(&format!("[-] {}: {} can't be written; the timer is as it was", name(), record::path())); return 1; }
         say(&format!("[*] Android is stopped already, since a stop of this boot: {} services", r.stopped.len()));
-        match minutes { Some(m) => say(&format!("[*] it comes back by itself in {m} minutes")), None => say("[*] no timer: it stays stopped until start") }
+        match minutes { Some(m) => say(&format!("[*] it comes back by itself in {m} minutes")), None => say(&format!("[*] it stays stopped until: {} start", name())) }
         return 0;
     }
     let run = running();
@@ -102,9 +102,9 @@ pub fn run(minutes: Option<u64>, force: bool) -> i32 {
     rec.timer = minutes.and_then(record::timer);
     let _ = record::write(&rec);
     match (minutes, rec.timer) {
-        (Some(m), Some(pid)) => say(&format!("[*] Android comes back by itself in {m} minutes, process {pid}: {n} stop --stay keeps it stopped, {n} start brings it now", n = name())),
+        (Some(m), Some(pid)) => say(&format!("[*] Android comes back by itself in {m} minutes, process {pid}: {n} stop keeps it stopped, {n} start brings it now", n = name())),
         (Some(_), None) => { say(&format!("[-] the timer could not start: {} start brings Android back", name())); code = 1; }
-        _ => say(&format!("[*] no timer: {} start brings Android back; a stop without --stay comes back in {RETURN_MINUTES}", name())),
+        _ => say(&format!("[*] it stays stopped until: {} start", name())),
     }
     // the timer runs by now: a service slow to start keeps nothing waiting
     solo::on();

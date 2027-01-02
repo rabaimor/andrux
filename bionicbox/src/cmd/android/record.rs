@@ -1,7 +1,7 @@
 //! The stop's record, run/android/stopped: this boot's id, the timer's
 //! process or none, its start, each watchdog feeder's process as a line
 //! feed PID, then each service the stop took, in its order. A record of
-//! another boot is stale: that boot's stop ended with it. And the timer: a
+//! another boot is stale: that boot's stop ended with it. And the timer of stop --for: a
 //! process of its own that starts Android again once its minutes are up,
 //! unless the record is gone or names another timer by then.
 use super::{name, plan, say};
@@ -74,7 +74,7 @@ pub fn state() -> i32 {
         Some(r) => {
             say(&format!("[*] Android stopped {} minutes ago: {} services, {}", (now().saturating_sub(r.since)) / 60, r.stopped.len(), path()));
             match r.timer {
-                Some(p) => say(&format!("[*] it comes back by itself: the timer is process {p}; stop --stay ends it")),
+                Some(p) => say(&format!("[*] it comes back by itself: the timer is process {p}; stop ends it")),
                 None => say("[*] it stays stopped until: start"),
             }
         }

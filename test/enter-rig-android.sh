@@ -104,12 +104,12 @@ if run_case 50; then
 	want "and no rule touched" [ "$(prefs 4)|$(prefs 6)" = "0 5210 10000 32000 |0 5210 10000 32000 " ]
 fi
 
-# 51. stop --stay, then start: the order there and back, the watchdog fed
-# between, the record.
+# 51. stop, then start: the order there and back, the watchdog fed between,
+# the record, and no return by itself unless asked for.
 if run_case 51; then
 	afstand
 	echo 200 > "$RIG/proc/self/oom_score_adj"
-	door init 0 stop --stay
+	door init 0 stop
 	want "exit 0, got $rc: $(/usr/bin/tail -3 "$RIG/out")" [ "$rc" = 0 ]
 	want "asked in the plan's order, then the boot animation: $(asked stop)" [ "$(asked stop)" = "${STOPPED}bootanim " ]
 	want "storage runs on" exact "$RIG/props" "init.svc.vold=running"
@@ -118,6 +118,8 @@ if run_case 51; then
 	want "said" has "$RIG/out" "[+] /dev/watchdog1: its holder gone, fed by busybox's watchdog, process "
 	want "the record: the twelve, in order" [ "$(/usr/bin/sed -n '/^feed /,$p' "$R/run/android/stopped" | /usr/bin/tail -n +2 | /usr/bin/tr '\n' ' ')" = "$STOPPED" ]
 	want "with its feeder" [ "$(/usr/bin/grep -c '^feed [0-9]' "$R/run/android/stopped")" = 1 ]
+	want "no timer: $(/usr/bin/sed -n 2p "$R/run/android/stopped")" exact "$R/run/android/stopped" "timer 0"
+	want "and said: $(/usr/bin/tail -n 1 "$RIG/out")" has "$RIG/out" "[*] it stays stopped until: "
 	want "nobody in the shared storage: nothing said of it" hasnt "$RIG/out" "/sdcard"
 	fed=$(/usr/bin/sed -n 's/^feed //p' "$R/run/android/stopped")
 	want "the feeder lives" [ -e "$RIG/proc/$fed/ours" ]
@@ -133,8 +135,11 @@ if run_case 51; then
 	want "a session while zygote is stopped has Android's variables: $(/usr/bin/cat "$RIG/out")" exact "$RIG/out" "/system /apex/a.jar:/apex/b.jar"
 	want "and says nothing" [ ! -s "$RIG/err" ]
 	: > "$RIG/log"
-	door init 0 stop --stay
+	door init 0 stop --for 1
 	want "a second stop asks nothing" hasnt "$RIG/log" "setprop"
+	want "a return asked for has its timer" hasnt "$R/run/android/stopped" "timer 0"
+	door init 0 stop
+	want "a plain stop ends it" exact "$R/run/android/stopped" "timer 0"
 	door init 0 start
 	want "start: exit 0, got $rc: $(/usr/bin/tail -3 "$RIG/out")" [ "$rc" = 0 ]
 	want "the feeder ended by SIGTERM first" [ "$(/usr/bin/grep '^setprop \|^kill ' "$RIG/log" | /usr/bin/head -n 1)" = "kill -15 $fed" ]
