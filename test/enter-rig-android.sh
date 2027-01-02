@@ -1,5 +1,6 @@
 # enter-rig-android.sh: enter-rig.sh's cases of af, Android's userspace
-# stopped and started: 50 to 60, 73 and 77; sourced by it after the others.
+# stopped and started: 50 to 57, 73 and 81; sourced by it after the others.
+# The network's are enter-rig-net.sh's, which uses what is set up here.
 #
 # init is a file, props, a line NAME=VALUE each, which the stand-in setprop
 # changes as init would: zygote stopped takes its child system_server with
@@ -29,8 +30,10 @@ afstand() {
 	# a versioned folder is the same package mounted a second time: init reads the plain one
 	printf '%s\n' 'service logd /system/bin/logd' '    critical' > "$RIG/apex/com.android.net@34/etc/old.rc"
 	for s in adbd audioserver bpfd horae hwservicemanager lmkd logd netd sec-thermal-1-0 servicemanager surfaceflinger ueventd \
-		vendor.ThermalGuard vendor.wifi_hal vold watchdogd zygote zygote_secondary; do echo "init.svc.$s=running"; done > "$RIG/props"
-	printf '%s\n' 'init.svc.bootanim=stopped' 'init.svc.apexd=stopped' 'ro.product.model=rig' >> "$RIG/props"
+		vendor.ThermalGuard vendor.wifi_hal vold watchdogd zygote zygote_secondary; do printf '%s\n' "init.svc.$s=running" "init.svc_debug_pid.$s=1"; done > "$RIG/props"
+	printf '%s\n' 'init.svc.bootanim=stopped' 'init.svc_debug_pid.bootanim=' 'init.svc.apexd=stopped' 'init.svc_debug_pid.apexd=' 'ro.product.model=rig' >> "$RIG/props"
+	# a label an .rc file copies for old programs, of no service: init never numbered it
+	echo 'init.svc.mediadrm=running' >> "$RIG/props"
 	# the kernel's network as netd leaves it, and a rule of the tree's own, a VPN's
 	printf '%s\n' '0:	from all lookup local' '5210:	from all fwmark 0x80000/0xff0000 lookup main' '10000:	from all fwmark 0xc0000/0xd0000 lookup 99' '32000:	from all unreachable' | /usr/bin/tee "$RIG/rules4" > "$RIG/rules6"
 	/usr/bin/mkdir -p "$RIG/proc/sys/net/ipv6/conf/all" "$RIG/proc/sys/net/ipv6/conf/default" "$RIG/proc/sys/net/ipv6/conf/wlan0" "$RIG/proc/sys/net/ipv6/conf/lo" "${LISTS%/*}"
@@ -210,73 +213,25 @@ open(sys.argv[3], "a").write("the first is done\n")' "$R/run/android/lock" "$RIG
 	afend
 done
 
-# 58. netd that init refuses to stop: its rules, its settings and its lists
-# stay, and that is said.
-if run_case 58; then
+# 81. What a stop says: that it went well, in few lines, the names with -v;
+# and an Android whose init numbers no service, where every label counts.
+if run_case 81; then
 	afstand
-	: > "$RIG/refuse-netd"
 	door init 0 stop --stay
 	want "exit 0, got $rc" [ "$rc" = 0 ]
-	want "said" has "$RIG/out" "[!] netd still runs: the kernel's network stays as Android has it"
-	want "no rule touched" [ "$(prefs 4)|$(prefs 6)" = "0 5210 10000 32000 |0 5210 10000 32000 " ]
-	want "no setting" [ "$(/usr/bin/cat "$RIG/proc/sys/net/ipv6/conf/wlan0/accept_ra_rt_table")" = -1000 ]
-	want "no list" [ "$(/usr/bin/cat "$LISTS")" = "0 528" ]
-	afend
-fi
-
-# 59. A kernel that refuses each change: every one said with its reason, the
-# rest done, the stop itself whole.
-if run_case 59; then
-	afstand
-	: > "$RIG/refuse-rules"
-	: > "$RIG/refuse-bpf"
-	door init 0 stop --stay
-	want "exit 0, got $rc" [ "$rc" = 0 ]
-	want "the rules of IPv4" has "$RIG/out" "[!] the kernel's network, not as Linux has it: IPv4's routing rules: Operation not permitted"
-	want "of IPv6" has "$RIG/out" "[!] the kernel's network, not as Linux has it: IPv6's routing rules: Operation not permitted"
-	want "the lists, once" [ "$(lines "$RIG/out" "[!] the kernel's network, not as Linux has it: Android's firewall lists: Operation not permitted")" = 1 ]
-	want "what went right is said alone" exact "$RIG/out" "[+] the kernel's network as Linux has it: a router's IPv6 routes into the main table, IPv6 on for rmnet9"
-	want "the watchdog fed after it" exact "$RIG/log" "watchdog -F /dev/watchdog1"
-	afend
-fi
-
-# 60. Android 10 to 12, whose lists' word is entry 1 of a map in another
-# place, on a kernel that has Linux's rules already and no setting of
-# Android's: the one entry written, no rule put in twice.
-if run_case 60; then
-	afstand
-	/usr/bin/rm -rf "${LISTS%/*}" "$RIG"/proc/sys/net/ipv6/conf/*/accept_ra_rt_table
-	echo '1 528' > "$RIG/sys/fs/bpf/map_netd_configuration_map"
-	printf '%s\n' '0:	from all lookup local' '32766:	from all lookup main' '32767:	from all lookup default' > "$RIG/rules4"
-	printf '%s\n' '0:	from all lookup local' '32766:	from all lookup main' > "$RIG/rules6"
-	door init 0 stop --stay
-	want "exit 0, got $rc" [ "$rc" = 0 ]
-	want "entry 1 of its map: $(/usr/bin/cat "$RIG/sys/fs/bpf/map_netd_configuration_map")" [ "$(/usr/bin/cat "$RIG/sys/fs/bpf/map_netd_configuration_map")" = "1 0" ]
-	want "no rule touched" hasnt "$RIG/log" "ip "
-	want "only that said" exact "$RIG/out" "[+] the kernel's network as Linux has it: IPv6 on for rmnet9, Android's firewall lists off"
-	afend
-fi
-
-# 77. The addresses Android leaves: gone where netd's rules name the interface
-# and its link is dead; kept on a link that stands, on one netd never ran, and
-# on one that only a rule of the tree's own names.
-if run_case 77; then
-	afstand
-	printf '%s\n' '6000:	from all iif lo oif tun0 lookup 52' '11000:	from all iif lo oif wlan0 lookup 1016' '17000:	from all iif lo oif wlan0 lookup 1016' '17000:	from all iif lo oif rmnet9 lookup 1009' >> "$RIG/rules4"
-	for s in wlan0:0 rmnet9:1 eth0:0 tun0:0; do /usr/bin/mkdir -p "$RIG/sys/class/net/${s%:*}"; echo "${s#*:}" > "$RIG/sys/class/net/${s%:*}/carrier"; done
-	printf '%s\n' 'wlan0 192.0.2.20/24' 'rmnet9 198.51.100.9/32' 'wlan0 192.0.2.30/24' 'eth0 192.0.2.40/24' 'tun0 203.0.113.4/32' > "$RIG/addr4"
-	/usr/bin/cp "$RIG/addr4" "$RIG/addr4.was"
-	: > "$RIG/refuse-addr"
-	door init 0 stop --stay
-	want "refused: exit 0, got $rc" [ "$rc" = 0 ]
-	want "and said" has "$RIG/out" "[!] the kernel's network, not as Linux has it: wlan0's old address: Operation not permitted"
+	want "that it went well" exact "$RIG/out" "[+] Android is stopped, and nothing went wrong"
+	want "a label of no service: not asked, not named" hasnt "$RIG/log" "mediadrm"
+	want "nor named" hasnt "$RIG/out" "mediadrm"
+	want "no name of each service" hasnt "$RIG/out" "setprop ctl.stop NAME"
+	want "nor the kernel's errors" hasnt "$RIG/out" "the kernel's log"
 	door init 0 start
-	/usr/bin/rm "$RIG/refuse-addr"
-	printf '%s\n' '17000:	from all iif lo oif wlan0 lookup 1016' '17000:	from all iif lo oif rmnet9 lookup 1009' >> "$RIG/rules4"
-	door init 0 stop --stay
-	want "wlan0's two gone, every other one there: $(/usr/bin/tr '\n' ';' < "$RIG/addr4")" [ "$(/usr/bin/cat "$RIG/addr4")" = "$(/usr/bin/grep -v wlan0 "$RIG/addr4.was")" ]
-	want "said once" [ "$(lines "$RIG/out" "[+] the kernel's network as Linux has it: 2 of Android's routing rules out for IPv4, the old address off wlan0, which has no link")" = 1 ]
+	door init 0 stop -v --stay
+	want "with -v each is named" has "$RIG/out" "setprop ctl.stop NAME, for each of: ${STOPPED% }"
 	afend
+	/usr/bin/rm -rf "$R/run/android"
+	/usr/bin/sed -i -e '/^init\.svc_debug_pid\./d' -e 's/^\(init\.svc\..*\)=stopped/\1=running/' -e '/bootanim\|apexd/d' "$RIG/props"
+	door init 2000 stop --guide
+	want "without numbers every label counts: $(/usr/bin/head -n 1 "$RIG/out")" has "$RIG/out" "init runs 19 services; a stop asks init for 13 of them"
 fi
 
 # 73. With no word: what Android does now, not only what the record holds:

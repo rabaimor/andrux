@@ -1,5 +1,5 @@
 # kernel-rig-net.sh: kernel-rig.sh's cases of the kernel's network after af
-# stop, 58 to 60 and 70, in the sandbox's own network namespace: netd's rules put in
+# stop, 58 to 60, 70 and 83, in the sandbox's own network namespace: netd's rules put in
 # by iproute2 as a phone held them on 2026-12-22, then taken out by the
 # program through rtnetlink; the model is what the kernel itself had there at
 # the start. Sourced inside the sandbox. No Android runs here, so the stop has
@@ -92,6 +92,27 @@ check "70 the router is asked for on the cable: $(ip route get 192.0.2.1 | head 
 check "70 every other address there" [ "$(ip -4 -o addr show | grep -c 'eth0 .*192.0.2.21/24\|eth1 .*203.0.113.1/24\|rmnet8 .*198.51.100.1/24')" = 3 ]
 check "70 said, wlan0 alone: $(grep 'as Linux has it' "$S/o")" has "the old address off wlan0, which has no link"
 check "70 and nothing refused" hasnt "not as Linux has it"
+"$R/usr/bin/af" start > "$S/o" 2>&1
+
+# 83. IPv4's way out, in the table of Android's default network: in main after
+# the stop, whole, never another table's, never one over a dead link.
+ip route add default dev rmnet8 table 1024
+ip route add default via 192.0.2.1 dev eth0 mtu 1400 table 1023
+ip rule add pref 21000 fwmark 0x0/0xffff iif lo uidrange 10100-10100 lookup 1024
+netd_rules -4
+"$R/usr/bin/af" stop --stay > "$S/o" 2>&1
+rc=$?
+check "83 the stop goes on, 0" [ "$rc" = 0 ]
+check "83 one way out in main, as Android had it: $(ip -4 route show table main default | tr '\n' ';')" [ "$(ip -4 route show table main default | sed 's/ *$//')" = "default via 192.0.2.1 dev eth0 mtu 1400" ]
+check "83 an address beyond goes by it" eval 'ip route get 203.0.114.9 | grep -q "via 192.0.2.1 dev eth0"'
+check "83 said" has "IPv4's default route into the main table"
+"$R/usr/bin/af" start > "$S/o" 2>&1
+ip route del default table main
+netd_rules -4
+ip link set far-eth0 down; n=0; while [ "$(cat /sys/class/net/eth0/carrier)" != 0 ] && [ $n -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
+"$R/usr/bin/af" stop --stay > "$S/o" 2>&1
+check "83 over a dead link none: $(ip -4 route show table main default)" [ -z "$(ip -4 route show table main default)" ]
+check "83 and nothing refused" hasnt "not as Linux has it"
 "$R/usr/bin/af" start > "$S/o" 2>&1
 for i in wlan0 eth0 eth1 rmnet8; do ip link del $i; done
 umount /sys

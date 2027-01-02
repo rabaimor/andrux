@@ -1,8 +1,9 @@
 //! The kernel's routing rules by rtnetlink(7), what ip rule shows and sets:
 //! all read, one taken out by the very bytes the kernel gave for it, as
 //! netd's own flush does, so of eight alike but for a user's range the right
-//! one goes, and one put in; and an interface's IPv4 addresses, taken out the
-//! same way. Each request is answered before the next.
+//! one goes, and one put in; an interface's IPv4 addresses, taken out the
+//! same way; and a table's IPv4 default route, put into main as the kernel
+//! gave it. Each request is answered before the next.
 use super::c;
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
@@ -27,9 +28,14 @@ const _: () = assert!(c::size_nlattr == 4 && c::nlattr_nla_len == 0 && c::nlattr
 const ADDR_HEAD: usize = c::size_ifaddrmsg;
 const _: () = assert!(ADDR_HEAD == 8 && c::ifaddrmsg_ifa_index == 4, "an address's head not as C has it");
 
-/// A rule as the kernel gave it, its priority read out of it, and the
-/// interface it is for, if it names one a packet leaves by.
-pub struct Rule { pub pref: u32, pub out: Option<String>, bytes: Vec<u8> }
+/// A route's head.
+const ROUTE_HEAD: usize = c::size_rtmsg;
+const _: () = assert!(ROUTE_HEAD == 12 && c::rtmsg_rtm_dst_len == 1 && c::rtmsg_rtm_table == 4 && c::rtmsg_rtm_type == 7 && c::rtmsg_rtm_flags == 8, "a route's head not as C has it");
+
+/// A rule as the kernel gave it, its priority read out of it, the interface
+/// it is for, if it names one a packet leaves by, and, when it is the one
+/// netd sends every packet by that chose no network, its table.
+pub struct Rule { pub pref: u32, pub out: Option<String>, pub default: Option<u32>, bytes: Vec<u8> }
 
 fn family(v6: bool) -> u8 { if v6 { c::AF_INET6 } else { c::AF_INET } }
 fn at<const N: usize>(b: &[u8], i: usize) -> Option<[u8; N]> { b.get(i..i + N)?.try_into().ok() }
@@ -40,21 +46,34 @@ fn attribute(to: &mut Vec<u8>, kind: u16, value: &[u8]) {
     to.extend(value);
     to.resize(padded(to.len()), 0);
 }
-/// The value of a rule's attribute of this kind.
-fn value(rule: &[u8], wanted: u16) -> Option<&[u8]> {
-    let mut i = RULE_HEAD;
-    while let (Some(n), Some(kind)) = (at::<2>(rule, i).map(u16::from_ne_bytes), at::<2>(rule, i + 2).map(u16::from_ne_bytes)) {
-        if n < 4 { break; }
-        if kind == wanted { return rule.get(i + 4..i + n as usize); }
-        i += padded(n as usize);
-    }
-    None
+/// The attributes of a message's body, each its kind and value, from `i` on.
+fn attributes(body: &[u8], mut i: usize) -> impl Iterator<Item = (u16, &[u8])> {
+    std::iter::from_fn(move || {
+        let n = at::<2>(body, i).map(u16::from_ne_bytes)? as usize;
+        let kind = at::<2>(body, i + 2).map(u16::from_ne_bytes)?;
+        let value = body.get(i + 4..i + n)?;
+        i += padded(n);
+        Some((kind, value))
+    })
 }
+/// The value of a rule's attribute of this kind.
+fn value(rule: &[u8], wanted: u16) -> Option<&[u8]> { attributes(rule, RULE_HEAD).find(|(k, _)| *k == wanted).map(|(_, v)| v) }
+fn word(v: &[u8]) -> Option<u32> { at::<4>(v, 0).map(u32::from_ne_bytes) }
 /// Without FRA_PRIORITY it is 0.
 fn priority(rule: &[u8]) -> u32 { value(rule, c::FRA_PRIORITY).and_then(|v| at::<4>(v, 0)).map_or(0, u32::from_ne_bytes) }
 fn leaves_by(rule: &[u8]) -> Option<String> {
     let name = value(rule, c::FRA_OIFNAME)?;
     Some(String::from_utf8_lossy(name.split(|b| *b == 0).next()?).into_owned())
+}
+
+/// netd's rule for the default network, the same on every Android from 7 to
+/// 16 but for its priority: no network in the packet's mark, 0 under the mask
+/// 0xffff, and every user's (read in AOSP's RouteController).
+fn default_network(rule: &[u8]) -> Option<u32> {
+    let mark = value(rule, c::FRA_FWMARK).and_then(word).unwrap_or(0);
+    let ours = rule[c::fib_rule_hdr_action] == c::FR_ACT_TO_TBL && mark == 0
+        && value(rule, c::FRA_FWMASK).and_then(word) == Some(0xffff) && value(rule, c::FRA_UID_RANGE).is_none();
+    if ours { value(rule, c::FRA_TABLE).and_then(word) } else { None }
 }
 
 struct Netlink { fd: OwnedFd, seq: u32 }
@@ -114,7 +133,7 @@ pub fn rules(v6: bool) -> io::Result<Vec<Rule>> {
     let mut head = [0u8; RULE_HEAD];
     head[0] = family(v6);
     Netlink::open()?.ask(c::RTM_GETRULE, c::NLM_F_DUMP, &head, |b| {
-        if b.len() >= RULE_HEAD { all.push(Rule { pref: priority(b), out: leaves_by(b), bytes: b.to_vec() }); }
+        if b.len() >= RULE_HEAD { all.push(Rule { pref: priority(b), out: leaves_by(b), default: default_network(b), bytes: b.to_vec() }); }
     })?;
     Ok(all)
 }
@@ -138,6 +157,33 @@ pub fn drop_ipv4(index: u32) -> io::Result<usize> {
         }
     }
     Ok(all.len())
+}
+/// The IPv4 default route of `table` into main, as the kernel gave it but for
+/// its table; whether one went. One over a dead link stays out, and one main
+/// has already is left as it is.
+pub fn default_to_main(table: u32) -> io::Result<bool> {
+    let mut all: Vec<Vec<u8>> = vec![];
+    let mut head = [0u8; ROUTE_HEAD];
+    head[0] = c::AF_INET;
+    let mut link = Netlink::open()?;
+    link.ask(c::RTM_GETROUTE, c::NLM_F_DUMP, &head, |b| {
+        let Some(flags) = at::<4>(b, c::rtmsg_rtm_flags).map(u32::from_ne_bytes) else { return };
+        let its = attributes(b, ROUTE_HEAD).find(|(k, _)| *k == c::RTA_TABLE).and_then(|(_, v)| word(v));
+        if b[c::rtmsg_rtm_dst_len] != 0 || b[c::rtmsg_rtm_type] != c::RTN_UNICAST || its != Some(table) || flags & (c::RTNH_F_DEAD | c::RTNH_F_LINKDOWN) != 0 { return; }
+        let mut m = b[..ROUTE_HEAD].to_vec();
+        m[c::rtmsg_rtm_table] = c::RT_TABLE_MAIN;
+        for (kind, v) in attributes(b, ROUTE_HEAD).filter(|(k, _)| *k != c::RTA_TABLE) { attribute(&mut m, kind, v); }
+        attribute(&mut m, c::RTA_TABLE, &u32::from(c::RT_TABLE_MAIN).to_ne_bytes());
+        all.push(m);
+    })?;
+    let mut went = false;
+    for m in &all {
+        match link.ask(c::RTM_NEWROUTE, c::NLM_F_ACK | c::NLM_F_CREATE | c::NLM_F_EXCL, m, |_| ()) {
+            Err(e) if e.raw_os_error() == Some(c::EEXIST) => {}
+            r => { r?; went = true; }
+        }
+    }
+    Ok(went)
 }
 /// A rule in, as the kernel makes its own at boot: from all, look up `table`.
 pub fn add_rule(v6: bool, pref: u32, table: u8) -> io::Result<()> {

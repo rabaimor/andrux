@@ -74,12 +74,15 @@ void numbers(void) {
 	SIZE(flock); FIELD(flock, l_type); FIELD(flock, l_whence); FIELD(flock, l_start); FIELD(flock, l_len); FIELD(flock, l_pid);
 	/* netlink.rs */
 	N(c_int, AF_NETLINK); N(c_int, SOCK_RAW); N(c_int, SOCK_CLOEXEC); N(c_int, NETLINK_ROUTE); N(u8, AF_INET); N(u8, AF_INET6);
-	N(u16, NLMSG_ERROR); N(u16, NLMSG_DONE); N(u16, RTM_NEWRULE); N(u16, RTM_DELRULE); N(u16, RTM_GETRULE); N(u16, RTM_DELADDR); N(u16, RTM_GETADDR);
+	N(u16, NLMSG_ERROR); N(u16, NLMSG_DONE); N(u16, RTM_NEWRULE); N(u16, RTM_DELRULE); N(u16, RTM_GETRULE); N(u16, RTM_DELADDR); N(u16, RTM_GETADDR); N(u16, RTM_NEWROUTE); N(u16, RTM_GETROUTE);
 	N(u16, NLM_F_REQUEST); N(u16, NLM_F_ACK); N(u16, NLM_F_DUMP); N(u16, NLM_F_CREATE); N(u16, NLM_F_EXCL);
 	N(u16, FRA_PRIORITY); N(u16, FRA_OIFNAME); N(u16, FRA_TABLE); N(u16, FRA_PROTOCOL); N(u8, FR_ACT_TO_TBL); N(u8, RTPROT_KERNEL);
 	SIZE(nlmsghdr); AT(nlmsghdr, nlmsg_len); AT(nlmsghdr, nlmsg_type); AT(nlmsghdr, nlmsg_flags); AT(nlmsghdr, nlmsg_seq); AT(nlmsghdr, nlmsg_pid);
 	SIZE(fib_rule_hdr); AT(fib_rule_hdr, family); AT(fib_rule_hdr, table); AT(fib_rule_hdr, action);
+	N(u16, FRA_FWMARK); N(u16, FRA_FWMASK); N(u16, FRA_UID_RANGE);
 	SIZE(ifaddrmsg); AT(ifaddrmsg, ifa_index); N(i32, EADDRNOTAVAIL);
+	SIZE(rtmsg); AT(rtmsg, rtm_dst_len); AT(rtmsg, rtm_table); AT(rtmsg, rtm_type); AT(rtmsg, rtm_flags); N(u16, RTA_TABLE);
+	N(u8, RTN_UNICAST); N(u8, RT_TABLE_MAIN); N(u32, RTNH_F_DEAD); N(u32, RTNH_F_LINKDOWN); N(i32, EEXIST);
 	SIZE(nlattr); AT(nlattr, nla_len); AT(nlattr, nla_type); N(usize, NLA_ALIGNTO); N(usize, NLMSG_ALIGNTO);
 	/* sock.rs */
 	N(c_int, SOL_SOCKET); N(c_int, SO_PEERCRED); N(c_int, SO_PASSCRED); N(c_int, SO_PEERGROUPS);

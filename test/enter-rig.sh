@@ -18,9 +18,9 @@
 # rig refuses to run outside a scope that caps its tasks and memory:
 #   systemd-run --user --scope -q -p TasksMax=300 -p MemoryMax=1G timeout 600 bash test/enter-rig.sh
 # One case alone: add its number, as  bash test/enter-rig.sh 2
-# Its cases are ten files beside it, by topic, sourced after the harness
+# Its cases are eleven files beside it, by topic, sourced after the harness
 # below: enter-rig-door.sh, -boot.sh, -ram.sh, -users.sh, -env.sh, -group.sh,
-# -android.sh, -solo.sh and -storage.sh.
+# -android.sh, -net.sh, -solo.sh, -storage.sh and -kept.sh.
 # The stand-ins' shell: RIG_SH, its full path, as
 #   RIG_SH=$HOME/tmp/andrux-switch/bin/ash bash test/enter-rig.sh
 # The rig reads it once and writes the path into the stand-ins' text.
@@ -281,6 +281,7 @@ run_case() {
 . "$HERE/test/enter-rig-env.sh"
 . "$HERE/test/enter-rig-group.sh"
 . "$HERE/test/enter-rig-android.sh"
+. "$HERE/test/enter-rig-net.sh"
 . "$HERE/test/enter-rig-solo.sh"
 . "$HERE/test/enter-rig-storage.sh"
 . "$HERE/test/enter-rig-kept.sh"

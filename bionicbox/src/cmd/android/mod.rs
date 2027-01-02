@@ -26,9 +26,11 @@
 //! nothing of it, or with -f every one of them but its own callers and their
 //! session, andrux's processes and init's own helpers, the root solution's
 //! daemons and other root shells among them; it names who of it stands in the
-//! shared storage, which Android's return ends (storage.rs); and it reads the
-//! kernel's log since the stop for errors, and init's states for a service
-//! restarting. By default Android comes back by itself after RETURN_MINUTES,
+//! shared storage, which Android's return ends (storage.rs); and it looks at
+//! init's states for a service restarting. A stop that went well says so in
+//! a line; names by the dozen and the kernel's errors since, most of them a
+//! driver's usual talk, are said with -v, the errors also when something
+//! did go wrong. By default Android comes back by itself after RETURN_MINUTES,
 //! since a stop takes Wi-Fi and with it a way in over ssh.
 //!
 //! start ends solo and what runs in it, then asks init, by ctl.start, for
@@ -41,7 +43,7 @@
 //! root of its own, so a caller that ends with Android, an app's root shell,
 //! never leaves it half done; the caller shows its lines.
 //!
-//! Contract: af stop [-f] [--for MINUTES | --stay] | stop --guide | start |
+//! Contract: af stop [-f] [-v] [--for MINUTES | --stay] | stop --guide | start |
 //! (no word: the state). As root only. 0 done, 1 refused or a service that did
 //! not stop or come back, said in its line, 2 when its words are wrong.
 //! The record: run/android/stopped, its boot id, the timer's process and
@@ -74,13 +76,17 @@ pub const RETURN_MINUTES: u64 = 10;
 static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 pub fn name() -> &'static str { NAME.get().map_or("", |n| n.as_str()) }
 
+static VERBOSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Whether -v asked for the long lines.
+pub fn verbose() -> bool { VERBOSE.load(std::sync::atomic::Ordering::Relaxed) }
+
 /// A line for the caller; a caller gone is no fault of the work's.
 pub fn say(s: &str) { let _ = writeln!(std::io::stdout(), "{s}"); }
 
 pub fn main(me: String, args: Vec<String>) -> i32 {
     let _ = NAME.set(me.rsplit('/').next().unwrap_or_default().to_string());
     let w: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
-    let usage = || { eprintln!("usage: {me} stop [-f] [--for MINUTES | --stay] | stop --guide | start"); 2 };
+    let usage = || { eprintln!("usage: {me} stop [-f] [-v] [--for MINUTES | --stay] | stop --guide | start"); 2 };
     let (verb, rest) = match w.split_first() { Some((v, r)) => (*v, r), None => ("", &[][..]) };
     let mut minutes = Some(RETURN_MINUTES);
     let (mut guide, mut force) = (false, false);
@@ -94,6 +100,7 @@ pub fn main(me: String, args: Vec<String>) -> i32 {
                     "--stay" => minutes = None,
                     "--guide" => guide = true,
                     "-f" => force = true,
+                    "-v" => VERBOSE.store(true, std::sync::atomic::Ordering::Relaxed),
                     "--for" => match rest.get(i + 1).and_then(|m| m.parse::<u64>().ok()) {
                         Some(n) if (1..=1440).contains(&n) => { minutes = Some(n); i += 1; }
                         _ => { eprintln!("[-] {me}: --for takes minutes, 1 to 1440; nothing ran"); return 2; }

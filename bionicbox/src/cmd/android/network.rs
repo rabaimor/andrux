@@ -15,6 +15,12 @@
 //!   rests (both measured 2026-12-23). They go, for the interfaces netd's own
 //!   rules name alone; an address on a link that stands stays, since nothing
 //!   would ask for it anew.
+//! - IPv4's default route, in the table of the interface Android had as its
+//!   default network, where no rule of Linux's looks: on a cable, whose link
+//!   and address outlive the stop, the home network answers and nothing beyond
+//!   it does (measured 2027-01-02, Android 18). It goes into main as it is;
+//!   over a dead link it stays out. The address is a lease nothing renews
+//!   until a network service of the owner's takes the interface over.
 //! - accept_ra_rt_table, a setting only Android's kernels have: it sends the
 //!   IPv6 routes a router announces to a table for each interface. At 0 they
 //!   go to main, as on Linux; and each interface that had another value
@@ -50,6 +56,7 @@ pub fn guide() {
     say("[*] then the kernel's network as Linux has it, and Android's firewall lists off; by hand, but for the lists:");
     say("    ip rule del pref N, for each N from 10000 to 32000; ip rule add pref 32766 table main; ip rule add pref 32767 table default");
     say("    ip -4 addr flush dev NAME, for each interface those rules name whose /sys/class/net/NAME/carrier is not 1");
+    say("    ip route add default via ROUTER dev NAME, as ip route show table N has it, N the table of the rule with fwmark 0x0/0xffff and no uidrange");
     say("    the same with ip -6 rule, without default; in each folder of /proc/sys/net/ipv6/conf echo 0 > accept_ra_rt_table, then disable_ipv6 to 1 and back to 0");
 }
 
@@ -60,9 +67,9 @@ pub fn as_linux() {
         say("[!] netd still runs: the kernel's network stays as Android has it, and a network beside Android's will not work");
         return;
     }
-    let (mut done, mut not, mut theirs) = (vec![], vec![], BTreeSet::new());
+    let (mut done, mut not, mut theirs, mut way) = (vec![], vec![], BTreeSet::new(), None);
     for (v6, name) in [(false, "IPv4"), (true, "IPv6")] {
-        match rules(v6, &mut theirs) {
+        match rules(v6, &mut theirs, &mut way) {
             Ok(0) => {}
             Ok(n) => done.push(format!("{n} of Android's routing rules out for {name}")),
             Err(e) => not.push(format!("{name}'s routing rules: {e}")),
@@ -74,6 +81,11 @@ pub fn as_linux() {
             Ok(_) => done.push(format!("the old address off {name}, which has no link")),
             Err(e) => not.push(format!("{name}'s old address: {e}")),
         }
+    }
+    match way.map(os::default_to_main) {
+        Some(Ok(true)) => done.push("IPv4's default route into the main table".to_string()),
+        Some(Err(e)) => not.push(format!("IPv4's default route: {e}")),
+        _ => {}
     }
     let (main, on) = ipv6(&mut not);
     if main { done.push("a router's IPv6 routes into the main table".to_string()); }
@@ -90,8 +102,9 @@ pub fn as_linux() {
 
 /// Linux's rules in where they are missing, then netd's out; how many went,
 /// or the first refusal, once every rule was tried. The interfaces netd's
-/// name go into `theirs`.
-fn rules(v6: bool, theirs: &mut BTreeSet<String>) -> io::Result<usize> {
+/// name go into `theirs`, the table of Android's default network for IPv4
+/// into `way`.
+fn rules(v6: bool, theirs: &mut BTreeSet<String>, way: &mut Option<u32>) -> io::Result<usize> {
     let all = os::rules(v6)?;
     let own = if v6 { &LINUX[..1] } else { &LINUX[..] };
     let mut first = Ok(());
@@ -99,6 +112,7 @@ fn rules(v6: bool, theirs: &mut BTreeSet<String>) -> io::Result<usize> {
     let mut out = 0;
     for r in all.iter().filter(|r| NETD.contains(&r.pref)) {
         theirs.extend(r.out.clone());
+        if !v6 { *way = way.or(r.default); }
         match os::drop_rule(r) { Ok(()) => out += 1, Err(e) => first = first.and(Err(e)) }
     }
     first.map(|_| out)

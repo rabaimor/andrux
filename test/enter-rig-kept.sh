@@ -10,7 +10,7 @@ if run_case 55; then
 	afstand
 	printf '%s\n' '# logd' 'sec-thermal-1-0 lmkd # vendor.wifi_hal' 'watchdogd' '  nosuch' > "$R/etc/solo.conf"
 	printf '%s\n' 'service watchdogd-gsi /system/bin/watchdogd 10 20' 'service vold /system/bin/vold' '    reboot_on_failure reboot,vold-failed' > "$RIG/vendor/etc/init/gsi.rc"
-	/usr/bin/sed -i 's/^init.svc.watchdogd=/init.svc.watchdogd-gsi=/' "$RIG/props"
+	/usr/bin/sed -i 's/^\(init.svc[a-z_]*\).watchdogd=/\1.watchdogd-gsi=/' "$RIG/props"
 	door init 2000 stop --guide
 	want "the feeder by its program, and no more: $(/usr/bin/grep 'services stay' "$RIG/out")" exact "$RIG/out" "[*] 5 services stay, by $R/etc/solo.conf: bpfd lmkd sec-thermal-1-0 vold watchdogd-gsi"
 	want "storage can't go" has "$RIG/out" "on its end: bpfd vold"

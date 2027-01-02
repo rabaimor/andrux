@@ -4,7 +4,7 @@
 //! shared storage, the watchdogs let go, the kernel's errors since, the
 //! timer, and last what is enabled in solo.
 use super::watchdog::{self, Fed};
-use super::{apps, name, network, plan, record, say, solo, storage, RETURN_MINUTES};
+use super::{apps, name, network, plan, record, say, solo, storage, verbose, RETURN_MINUTES};
 use crate::{os, sys};
 use std::io::{Read, Seek, SeekFrom};
 use std::time::Instant;
@@ -55,7 +55,7 @@ pub fn run(minutes: Option<u64>, force: bool) -> i32 {
     let mut kmsg = std::fs::OpenOptions::new().read(true).custom_flags_nonblock().open(os::sysp("/dev/kmsg")).ok();
     if let Some(k) = kmsg.as_mut() { let _ = k.seek(SeekFrom::End(0)); }
     say(&format!("[*] Android's userspace stopped through init: {} of its {} running services, nothing written", p.len(), run.len()));
-    say(&format!("    setprop ctl.stop NAME, for each of: {}", p.join(" ")));
+    if verbose() { say(&format!("    setprop ctl.stop NAME, for each of: {}", p.join(" "))); }
     say("[!] Wi-Fi goes with it: an ssh session over it stands still until a network is up again, and ends once Android is back");
     planned.say_cant();
     planned.say_unknown();
@@ -78,7 +78,8 @@ pub fn run(minutes: Option<u64>, force: bool) -> i32 {
     let mut code = 0;
     if !refused.is_empty() { say(&format!("[!] init refused ctl.stop for {}, still running by its property; the reason is init's line in the kernel's log below", refused.join(" "))); }
     if !left.is_empty() { say(&format!("[-] not stopped after 20 s: {}", left.join(" "))); code = 1; }
-    say(&format!("[+] stopped: {} services; kept: {}", rec.stopped.len() - left.len(), running().join(" ")));
+    let kept = running();
+    say(&format!("[+] stopped: {} services; kept: {}", rec.stopped.len() - left.len(), if verbose() { kept.join(" ") } else { kept.len().to_string() }));
     apps::end();
     network::as_linux();
     // -f may end a watchdog's holder too, so the feeders come after it
@@ -95,7 +96,9 @@ pub fn run(minutes: Option<u64>, force: bool) -> i32 {
     os::nap(5_000);
     let again: Vec<String> = plan::services().into_iter().filter(|(_, s)| s == "restarting").map(|(n, _)| n).collect();
     if !again.is_empty() { say(&format!("[!] restarting: {}", again.join(" "))); code = 1; }
-    if let Some(k) = kmsg.as_mut() { errors(k); }
+    let well = code == 0 && refused.is_empty();
+    if well { say("[+] Android is stopped, and nothing went wrong"); }
+    if let Some(k) = kmsg.as_mut().filter(|_| verbose() || !well) { errors(k); }
     rec.timer = minutes.and_then(record::timer);
     let _ = record::write(&rec);
     match (minutes, rec.timer) {
@@ -160,7 +163,7 @@ fn outside(force: bool) {
         let Ok(pid) = n.parse::<i32>() else { continue };
         if os::signal(pid, sys::SIGKILL).is_ok() { killed.push(who); } else { named.push(who); }
     }
-    if !named.is_empty() { say(&format!("[*] outside init's services, left as they are: {}", named.join(", "))); }
+    if !named.is_empty() && (verbose() || force) { say(&format!("[*] outside init's services, left as they are: {}", named.join(", "))); }
     if !kept.is_empty() { say(&format!("[*] outside init's services, kept: {}", kept.join(", "))); }
     if !killed.is_empty() { say(&format!("[!] outside init's services, killed by -f: {}", killed.join(", "))); }
 }

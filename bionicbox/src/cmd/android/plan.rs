@@ -5,10 +5,17 @@ use super::{say, CONF, FRAMEWORK, LAST};
 use crate::os;
 
 /// Every service init has started this boot, by name, with its state:
-/// running, stopped, restarting, stopping.
+/// running, stopped, restarting, stopping. A label of the same form that
+/// init never set is none, as init.svc.mediadrm, which an .rc file copies from
+/// media's for old programs: init keeps a process number beside each service
+/// it has started, init.svc_debug_pid.NAME, and beside no such label. Where
+/// no service has one, on an Android before that, every label counts.
 pub fn services() -> Vec<(String, String)> {
-    let mut v: Vec<(String, String)> = os::props().into_iter()
-        .filter_map(|(k, s)| k.strip_prefix("init.svc.").map(|n| (n.to_string(), s)))
+    let all = os::props();
+    let started: std::collections::BTreeSet<&str> = all.iter().filter_map(|(k, _)| k.strip_prefix("init.svc_debug_pid.")).collect();
+    let mut v: Vec<(String, String)> = all.iter()
+        .filter_map(|(k, s)| k.strip_prefix("init.svc.").map(|n| (n.to_string(), s.clone())))
+        .filter(|(n, _)| started.is_empty() || started.contains(n.as_str()))
         .collect();
     v.sort();
     v
