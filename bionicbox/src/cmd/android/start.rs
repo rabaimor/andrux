@@ -4,7 +4,7 @@
 //! watchdog still fed; then the stop's watchdog feeders, by their magic
 //! close, so the framework can open its watchdog again; then the record
 //! goes, which also ends the timer.
-use super::{plan, record, say, solo, watchdog, FRAMEWORK};
+use super::{plan, record, say, solo, verbose, watchdog, FRAMEWORK};
 use crate::os;
 use std::time::Instant;
 
@@ -38,7 +38,7 @@ fn all() -> i32 {
     };
     record::remove();
     say(&format!("[*] Android started again through init: {} services", back.len()));
-    say(&format!("    setprop ctl.start NAME, for each of: {}", back.join(" ")));
+    if verbose() { say(&format!("    setprop ctl.start NAME, for each of: {}", back.join(" "))); }
     let mut refused = vec![];
     for s in &back { if !os::set_prop("ctl.start", s) { refused.push(s.clone()); } }
     let t = Instant::now();

@@ -36,15 +36,16 @@
 //! start ends solo and what runs in it, then asks init, by ctl.start, for
 //! every service the stop took, in the reverse order, and waits until each
 //! runs; with no stop of this boot on
-//! record, Android's own start, the framework's services.
+//! record, Android's own start, the framework's services. It too names them
+//! with -v alone.
 //!
 //! One stop or start at a time: a second waits until the first has ended.
 //! The work runs apart from its caller, in a session and at the cgroups'
 //! root of its own, so a caller that ends with Android, an app's root shell,
 //! never leaves it half done; the caller shows its lines.
 //!
-//! Contract: af stop [-f] [-v] [--for MINUTES | --stay] | stop --guide | start |
-//! (no word: the state). As root only. 0 done, 1 refused or a service that did
+//! Contract: af stop [-f] [-v] [--for MINUTES | --stay] | stop --guide |
+//! start [-v] | (no word: the state). As root only. 0 done, 1 refused or a service that did
 //! not stop or come back, said in its line, 2 when its words are wrong.
 //! The record: run/android/stopped, its boot id, the timer's process and
 //! each service stopped, in RAM once andrux runs.
@@ -86,12 +87,13 @@ pub fn say(s: &str) { let _ = writeln!(std::io::stdout(), "{s}"); }
 pub fn main(me: String, args: Vec<String>) -> i32 {
     let _ = NAME.set(me.rsplit('/').next().unwrap_or_default().to_string());
     let w: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
-    let usage = || { eprintln!("usage: {me} stop [-f] [-v] [--for MINUTES | --stay] | stop --guide | start"); 2 };
+    let usage = || { eprintln!("usage: {me} stop [-f] [-v] [--for MINUTES | --stay] | stop --guide | start [-v]"); 2 };
     let (verb, rest) = match w.split_first() { Some((v, r)) => (*v, r), None => ("", &[][..]) };
     let mut minutes = Some(RETURN_MINUTES);
     let (mut guide, mut force) = (false, false);
     match verb {
         "start" | "" if rest.is_empty() => {}
+        "start" if rest == ["-v"] => VERBOSE.store(true, std::sync::atomic::Ordering::Relaxed),
         "-h" | "--help" if rest.is_empty() => { usage(); return 0; }
         "stop" => {
             let mut i = 0;

@@ -58,6 +58,7 @@ rs "network: a second address gone with the first" 70 sys/netlink.rs 'Some(c::EA
 rs "services: a label of no service" 81 cmd/android/plan.rs '.filter(|(n, _)| started.is_empty() || started.contains(n.as_str()))' ''
 rs "services: an init that numbers none" 81 cmd/android/plan.rs 'started.is_empty() || started' 'started'
 rs "stop: the long lines with -v alone" 81 cmd/android/stop.rs 'if verbose() { say(&format!("    setprop' 'if true { say(&format!("    setprop'
+rs "start: the long line with -v alone" 81 cmd/android/start.rs 'if verbose() { say(&format!("    setprop' 'if true { say(&format!("    setprop'
 rs "network: a way out main has already" 82 cmd/android/network.rs 'Some(Ok(true)) => done' 'Some(Ok(_)) => done'
 rs "network: the default network's table, not a user's" 83 sys/netlink.rs ' && value(rule, c::FRA_UID_RANGE).is_none()' '' kernel-rig net
 rs "network: no way out over a dead link" 83 sys/netlink.rs ' || flags & (c::RTNH_F_DEAD | c::RTNH_F_LINKDOWN) != 0' '' kernel-rig net

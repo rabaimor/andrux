@@ -225,8 +225,11 @@ if run_case 81; then
 	want "no name of each service" hasnt "$RIG/out" "setprop ctl.stop NAME"
 	want "nor the kernel's errors" hasnt "$RIG/out" "the kernel's log"
 	door init 0 start
+	want "a start names none either" hasnt "$RIG/out" "setprop ctl.start NAME"
 	door init 0 stop -v --stay
 	want "with -v each is named" has "$RIG/out" "setprop ctl.stop NAME, for each of: ${STOPPED% }"
+	door init 0 start -v
+	want "a start -v names them too: $(asked start)" has "$RIG/out" "setprop ctl.start NAME, for each of: "
 	afend
 	/usr/bin/rm -rf "$R/run/android"
 	/usr/bin/sed -i -e '/^init\.svc_debug_pid\./d' -e 's/^\(init\.svc\..*\)=stopped/\1=running/' -e '/bootanim\|apexd/d' "$RIG/props"
